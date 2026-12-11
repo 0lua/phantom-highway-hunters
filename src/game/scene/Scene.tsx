@@ -6,12 +6,13 @@ import { World } from './World';
 import { Player, type PlayerHandle } from './Player';
 import { Vehicle, type VehicleHandle } from './Vehicle';
 import { Monsters, type MonstersHandle } from './Monsters';
+import { Policeman } from './Policeman';
 import { useGame } from '../store';
 import { CASES, WEAPON_ORDER, terrainHeight } from '../sim/content';
-import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, type Input } from '../sim/engine';
-import { cameraOffsetDrag, decayCameraOffset, mergeMoveInput } from '../sim/input';
-import { segmentHitT } from '../sim/world';
-import { controls, resetCameraOffset, resetTouchControls } from '../controls';
+import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, toggleFlashlight, type Input } from '../sim/engine';
+import { cameraOffsetDrag, decayCameraOffset, mergeDriveInput, mergeMoveInput } from '../sim/input';
+import { interiorAt, segmentHitT } from '../sim/world';
+import { controls, resetCameraOffset } from '../controls';
 import { roadAudio } from '../audio/mixer';
 import type { Palette } from './palette';
 function FilmPass() {
@@ -48,8 +49,8 @@ function Inputs() {
       if (e.code === 'Tab') { g.toggleJournal(); if (document.pointerLockElement) document.exitPointerLock(); return; }
       if (e.code === 'Escape') { g.pause(); return; }
       if (s.mode !== 'playing' || s.result !== null) return;
-      if (e.code === 'KeyE') { if (interact(s) === 'save') g.save(); roadAudio.tone(400, .1); }
-      if (e.code === 'KeyF') s.flashlight = !s.flashlight;
+      if (e.code === 'KeyE') { roadAudio.start(); if (interact(s) === 'save') g.save(); roadAudio.tone(400, .1); }
+      if (e.code === 'KeyF') toggleFlashlight(s);
       if (e.code === 'KeyR') reloadWeapon(s);
       if (e.code === 'KeyC') laySalt(s);
       const index = Number(e.code.replace('Digit', '')) - 1; const w = WEAPON_ORDER[index];
@@ -74,7 +75,10 @@ function Inputs() {
       g.sim.player.yaw = controls.yaw;
       if (fire(g.sim, controls.yaw)) roadAudio.shot(g.sim.weapon); g.refresh();
     };
-    const blur = () => { controls.keys.clear(); resetTouchControls(); };
+    // Blur só solta o teclado: zerar o toque aqui travava o joystick com o
+    // dedo ainda na tela (sem novo pointerdown p/ retomar). Quem encerra o
+    // toque é o TouchPointerTracker (up/cancel com graça/expiração).
+    const blur = () => { controls.keys.clear(); };
     const lockChange = () => { if (!document.pointerLockElement && useGame.getState().sim.mode === 'playing') useGame.getState().pause(); };
     window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('mousemove', move); window.addEventListener('mousedown', down); window.addEventListener('blur', blur); document.addEventListener('pointerlockchange', lockChange);
     return () => { window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('mousemove', move); window.removeEventListener('mousedown', down); window.removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', lockChange); controls.keys.clear(); };
@@ -86,6 +90,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
   const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
+  const prevDriving = useRef(false); const prevCarSpeed = useRef(0);
   const focus = useMemo(() => new Vector3(), []); const cameraTarget = useMemo(() => new Vector3(), []); const fogColor = useMemo(() => p.fog.clone(), [p]);
   const rainGeometry = useMemo(() => { const g = new BufferGeometry(); const positions = new Float32Array(700 * 3); for (let i = 0; i < 700; i++) { positions[i * 3] = Math.sin(i * 137.4) * 35; positions[i * 3 + 1] = (i % 40) / 2; positions[i * 3 + 2] = Math.cos(i * 73.3) * 35; } g.setAttribute('position', new Float32BufferAttribute(positions, 3)); return g; }, []);
   const flyGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 160; i++) pos.push(Math.sin(i * 123.5) * 180, 1 + (i % 8) * .3, Math.cos(i * 87.1) * 240); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
@@ -95,10 +100,16 @@ function SceneContent({ palette: p }: { palette: Palette }) {
   useFrame(({ camera, scene, gl, clock }, rawDelta) => {
     const g = useGame.getState(); const s = g.sim; const dt = Math.min(rawDelta, .05); menuTime.current += dt;
     if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; resetCameraOffset(); prevSim.current = s; }
-    const movement = mergeMoveInput((controls.keys.has('KeyW') ? 1 : 0) - (controls.keys.has('KeyS') ? 1 : 0), (controls.keys.has('KeyD') ? 1 : 0) - (controls.keys.has('KeyA') ? 1 : 0), controls.touchForward, controls.touchStrafe);
+    const keyForward = (controls.keys.has('KeyW') ? 1 : 0) - (controls.keys.has('KeyS') ? 1 : 0);
+    const keyStrafe = (controls.keys.has('KeyD') ? 1 : 0) - (controls.keys.has('KeyA') ? 1 : 0);
+    const movement = s.driving
+      ? mergeDriveInput(keyForward, keyStrafe, controls.touchForward, controls.touchStrafe)
+      : mergeMoveInput(keyForward, keyStrafe, controls.touchForward, controls.touchStrafe);
     const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: controls.yaw };
     step(s, input, dt);
-    roadAudio.update(s.time, s.emf, s.driving, s.car.speed, g.muted, s.mode === 'playing', s.weather === 'chuva');
+    roadAudio.update(s.time, s.emf, s.driving, s.car.speed, g.muted, s.mode === 'playing', s.weather === 'chuva', s.driving ? movement.forward : 0);
+    if (s.driving && prevCarSpeed.current - Math.abs(s.car.speed) > 7 && prevCarSpeed.current > 9) roadAudio.crash();
+    prevCarSpeed.current = s.driving ? Math.abs(s.car.speed) : 0;
     player.current?.draw(s); car.current?.draw(s); monsters.current?.draw(s);
     const daylight = Math.max(0, Math.sin((s.hour - 6) / 12 * Math.PI));
     fogColor.copy(p.fog).lerp(p.day, daylight * .7); scene.background = fogColor;
@@ -110,12 +121,19 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (s.mode === 'menu') {
       camera.position.set(23 + Math.sin(menuTime.current * .04) * 2, 6.5, 35); camera.lookAt(-5, 2.5, -2);
     } else {
+      if (s.driving !== prevDriving.current) {
+        // Entrou: câmera centrada atrás do carro. Desceu: olhar alinhado ao
+        // rumo do carro (antes voltava p/ a direção de antes de entrar).
+        if (!s.driving) controls.yaw = s.car.yaw;
+        controls.pitch = .12; resetCameraOffset(); prevDriving.current = s.driving;
+      }
       if (!s.driving) resetCameraOffset();
       else if (performance.now() - controls.lastLookAt > 500) { const decayed = decayCameraOffset(controls.camYawOffset, controls.camPitchOffset, dt); controls.camYawOffset = decayed.yaw; controls.camPitchOffset = decayed.pitch; }
       const yaw = s.driving ? s.car.yaw + controls.camYawOffset : controls.yaw;
       const pitch = controls.pitch + (s.driving ? controls.camPitchOffset : 0);
-      const back = s.driving ? 11 : 7.5; const y = terrainHeight(s.player.x, s.player.z);
-      cameraTarget.set(s.player.x - Math.sin(yaw) * back - Math.cos(yaw) * 1.7, y + (s.driving ? 5.2 : 3.9) + pitch * 5, s.player.z - Math.cos(yaw) * back + Math.sin(yaw) * 1.7);
+      const back = s.driving ? 10.5 + Math.min(3.5, Math.abs(s.car.speed) * .09) : 7.5; const y = terrainHeight(s.player.x, s.player.z);
+      const side = s.driving ? 0 : 1.7;
+      cameraTarget.set(s.player.x - Math.sin(yaw) * back - Math.cos(yaw) * side, y + (s.driving ? 4.4 + pitch * 4.5 : 3.9 + pitch * 5), s.player.z - Math.cos(yaw) * back + Math.sin(yaw) * side);
       // Fase 3: a câmera não entra em parede/prédio — encurta o braço até o impacto.
       const head = { x: s.player.x, z: s.player.z };
       const hitT = segmentHitT(head, cameraTarget, .45);
@@ -123,7 +141,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         const t = Math.max(.16, hitT * .92);
         cameraTarget.x = head.x + (cameraTarget.x - head.x) * t;
         cameraTarget.z = head.z + (cameraTarget.z - head.z) * t;
-        cameraTarget.y = y + 2.1 + (cameraTarget.y - y - 2.1) * t;
+        cameraTarget.y = y + 2.1 + (cameraTarget.y - y - 2.1) * t + (s.driving ? (1 - t) * 3.2 : 0);
       }
       camera.position.lerp(cameraTarget, 1 - Math.exp(-6 * dt));
       const floorY = terrainHeight(camera.position.x, camera.position.z) + .7;
@@ -143,7 +161,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (fireflies.current) { fireflies.current.visible = daylight < .3; fireflies.current.rotation.y = Math.sin(clock.elapsedTime * .04) * .03; }
     if (rain.current) { rain.current.visible = s.weather === 'chuva'; rain.current.position.set(s.player.x, 0, s.player.z); const pos = rainGeometry.attributes['position']; if (pos && s.weather === 'chuva') { for (let i = 0; i < pos.count; i++) pos.setY(i, (pos.getY(i) - dt * 19 + 20) % 20); pos.needsUpdate = true; } }
     hudClock.current += dt;
-    if (hudClock.current > .15) { hudClock.current = 0; g.refresh(); }
+    if (hudClock.current > (s.driving ? .08 : .15)) { hudClock.current = 0; g.refresh(); }
     if (!ready.current && car.current) { const wrapper = gl.domElement.parentElement; if (wrapper) wrapper.dataset['sceneReady'] = '1'; ready.current = true; }
   });
   return <>
@@ -157,7 +175,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       <mesh><sphereGeometry args={[11.5, 18, 14]} /><meshBasicMaterial color={p.moon} transparent opacity={.14} blending={AdditiveBlending} depthWrite={false} fog={false} /></mesh>
     </group>
     <points ref={stars} geometry={starGeometry}><pointsMaterial color={p.paper} size={1.6} sizeAttenuation={false} transparent opacity={.85} fog={false} /></points>
-    <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} />
+    <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} /><Policeman />
     <spotLight ref={lamp} color={p.paper} intensity={0} angle={.48} penumbra={.55} distance={62} decay={1.35} />
     <pointLight ref={lampGlow} color={p.amber} intensity={0} distance={9} decay={1.7} />
     <group ref={lampBeam} visible={false}>

@@ -5,6 +5,8 @@ class RoadAudio {
   music: GainNode | null = null;
   sfx: GainNode | null = null;
   engine: OscillatorNode | null = null;
+  engineSub: OscillatorNode | null = null;
+  engineFilter: BiquadFilterNode | null = null;
   engineGain: GainNode | null = null;
   analyser: AnalyserNode | null = null;
   nextNote = 0; nextEmf = 0; nextAmbient = 0; beat = 0;
@@ -16,10 +18,16 @@ class RoadAudio {
     this.analyser = c.createAnalyser(); this.master.connect(limiter); limiter.connect(this.analyser); this.analyser.connect(c.destination);
     this.music = c.createGain(); this.music.gain.value = .16; this.music.connect(this.master);
     this.sfx = c.createGain(); this.sfx.gain.value = .32; this.sfx.connect(this.master);
-    this.engine = c.createOscillator(); this.engine.type = 'sawtooth'; this.engine.frequency.value = 38;
-    const filter = c.createBiquadFilter(); filter.type = 'lowpass'; filter.frequency.value = 240;
+    // Motor V8 sintetizado: dente-de-serra + sub-oscilador uma oitava abaixo,
+    // com filtro que abre conforme rotação/acelerador (update()).
+    this.engine = c.createOscillator(); this.engine.type = 'sawtooth'; this.engine.frequency.value = 42;
+    this.engineSub = c.createOscillator(); this.engineSub.type = 'square'; this.engineSub.frequency.value = 21;
+    const subGain = c.createGain(); subGain.gain.value = .55;
+    this.engineFilter = c.createBiquadFilter(); this.engineFilter.type = 'lowpass'; this.engineFilter.frequency.value = 240;
     this.engineGain = c.createGain(); this.engineGain.gain.value = 0;
-    this.engine.connect(filter); filter.connect(this.engineGain); this.engineGain.connect(this.sfx); this.engine.start();
+    this.engine.connect(this.engineFilter); this.engineSub.connect(subGain); subGain.connect(this.engineFilter);
+    this.engineFilter.connect(this.engineGain); this.engineGain.connect(this.sfx);
+    this.engine.start(); this.engineSub.start();
   }
   tone(freq: number, duration: number, type: OscillatorType = 'sine', gain = .15, bus: GainNode | null = this.sfx) {
     const c = this.context; if (!c || !bus || c.state !== 'running') return;
@@ -37,11 +45,19 @@ class RoadAudio {
     source.onended = () => { source.disconnect(); f.disconnect(); g.disconnect(); };
   }
   shot(weapon: string) { this.noise(weapon === 'sal' ? .28 : .12, .8, 2200); this.tone(weapon === 'prata' ? 450 : 65, .18, 'triangle', .25); }
-  update(time: number, emf: number, driving: boolean, speed: number, muted: boolean, active: boolean, rain: boolean) {
+  /** Batida do carro: baque grave + ruído de lata. */
+  crash() { this.noise(.35, .9, 520); this.tone(52, .32, 'triangle', .45); }
+  update(time: number, emf: number, driving: boolean, speed: number, muted: boolean, active: boolean, rain: boolean, throttle = 0) {
     const c = this.context; if (!c || !this.master || !this.engineGain || !this.engine || document.hidden) return;
     this.master.gain.setTargetAtTime(muted || !active ? 0 : .38, c.currentTime, .2);
-    this.engineGain.gain.setTargetAtTime(driving ? .22 : 0, c.currentTime, .1);
-    this.engine.frequency.setTargetAtTime(38 + Math.abs(speed) * 3, c.currentTime, .08);
+    // Rotação acompanha velocidade E pé no acelerador (subir de giro ao
+    // acelerar/frear com o pedal), filtro abre junto; marcha lenta audível.
+    const load = driving ? Math.abs(throttle) : 0;
+    const rpm = 42 + Math.abs(speed) * 3.4 + load * 20;
+    this.engineGain.gain.setTargetAtTime(driving ? .15 + Math.min(.13, Math.abs(speed) * .004) + load * .05 : 0, c.currentTime, .1);
+    this.engine.frequency.setTargetAtTime(rpm, c.currentTime, .08);
+    if (this.engineSub) this.engineSub.frequency.setTargetAtTime(rpm / 2, c.currentTime, .08);
+    if (this.engineFilter) this.engineFilter.frequency.setTargetAtTime(230 + Math.abs(speed) * 24 + load * 320, c.currentTime, .1);
     if (!active) return;
     if (time > this.nextNote) {
       this.nextNote = time + .65; const riff = [82.4, 82.4, 98, 73.4, 82.4, 110, 98, 73.4];

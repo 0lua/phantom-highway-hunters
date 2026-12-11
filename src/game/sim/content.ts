@@ -25,6 +25,11 @@ export const WOLF_VARIANTS: Record<WolfVariantId, { name: string; fur: number; s
 };
 export const LOCATIONS = [
   { id: 'diner', name: 'Diner Última Parada', x: -20, z: 5, radius: 36, icon: 'coffee' },
+  { id: 'posto', name: 'Posto Estrela Cadente', x: 22, z: 204, radius: 30, icon: 'fuel' },
+  { id: 'mercado', name: 'Mercado Hollow', x: -27, z: -78, radius: 24, icon: 'store' },
+  { id: 'capela', name: 'Capela de Santa Cinza', x: 36, z: -162, radius: 14, icon: 'church' },
+  { id: 'delegacia', name: 'Delegacia de Ashwood', x: 26, z: -150, radius: 18, icon: 'shield' },
+  { id: 'trailer', name: 'Trailer do Viajante', x: -22, z: 232, radius: 22, icon: 'trailer' },
   { id: 'cemiterio', name: 'Cemitério de Santa Cinza', x: 36, z: -88, radius: 35, icon: 'cross' },
   { id: 'cidade', name: 'Cidade de Hollow Creek', x: -30, z: -112, radius: 36, icon: 'town' },
   { id: 'casa', name: 'Casa dos Sussurros', x: -65, z: -195, radius: 38, icon: 'house' },

@@ -30,7 +30,13 @@ function useOrientationGuard() {
   const revision = useGame(g => g.revision);
   const wasFullscreen = useRef(false);
   useEffect(() => {
-    const evaluate = () => useGame.getState().applyOrientation(isCoarse(), isPortrait());
+    const evaluate = () => {
+      const g = useGame.getState();
+      g.applyOrientation(isCoarse(), isPortrait());
+      // Auto-cura: estado preso (colisor, NaN, tela inconsistente) nunca
+      // pode bloquear o movimento para sempre.
+      g.recover();
+    };
     evaluate();
     const coarseQuery = window.matchMedia('(any-pointer: coarse)');
     const portraitQuery = window.matchMedia('(orientation: portrait)');
@@ -44,21 +50,33 @@ function useOrientationGuard() {
       const g = useGame.getState();
       if (exited && isCoarse() && g.sim.mode === 'playing' && g.sim.result === null && !g.journal) g.pause();
     };
+    const onVisibility = () => { if (document.visibilityState === 'visible') evaluate(); };
     coarseQuery.addEventListener('change', evaluate);
     portraitQuery.addEventListener('change', evaluate);
     window.addEventListener('resize', evaluate);
     window.addEventListener('orientationchange', evaluate);
     document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('visibilitychange', onVisibility);
+    // Rede de segurança: mesmo se um evento de rotação/retorno se perder
+    // (ou o rAF travar), orientação e auto-cura reavaliam a cada segundo —
+    // pausa de orientação sempre retoma quando a causa some.
+    const watchdog = setInterval(evaluate, 1000);
     return () => {
       coarseQuery.removeEventListener('change', evaluate);
       portraitQuery.removeEventListener('change', evaluate);
       window.removeEventListener('resize', evaluate);
       window.removeEventListener('orientationchange', evaluate);
       document.removeEventListener('fullscreenchange', onFullscreenChange);
+      document.removeEventListener('visibilitychange', onVisibility);
+      clearInterval(watchdog);
     };
   }, []);
   // Reavalia quando o estado do jogo muda (iniciar, fechar diário, resultado…).
-  useEffect(() => { useGame.getState().applyOrientation(isCoarse(), isPortrait()); }, [revision]);
+  useEffect(() => {
+    const g = useGame.getState();
+    g.applyOrientation(isCoarse(), isPortrait());
+    g.recover();
+  }, [revision]);
 }
 
 export function OrientationNotice() {

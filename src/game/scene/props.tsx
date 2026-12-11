@@ -11,7 +11,7 @@ import {
 } from 'three';
 import { terrainHeight } from '../sim/content';
 import {
-  ABANDONED_CARS, DEAD_TREES, FENCES, LAMPS, ROCKS, SIGNS, UTILITY_POLES, seeded,
+  ABANDONED_CARS, DEAD_TREES, FENCES, LAMPS, ROCKS, SIGNS, UTILITY_POLES, interiorAt, seeded,
 } from '../sim/world';
 import { useGame } from '../store';
 import type { Palette } from './palette';
@@ -271,13 +271,13 @@ export function GroundDetail({ palette: p }: { palette: Palette }) {
     const z = (seeded(i + 47) - .5) * 720;
     const s = .5 + seeded(i + 59) * .9;
     return { pos: [x, terrainHeight(x, z) + .32 * s, z] as [number, number, number], rot: [(seeded(i) - .5) * .5, seeded(i + 3) * 3, (seeded(i + 6) - .5) * .5] as [number, number, number], scale: [s, s, s] as [number, number, number] };
-  }), []);
+  }).filter(g => !interiorAt(g.pos[0], g.pos[2])), []);
   const bushes = useMemo<Instance[]>(() => Array.from({ length: 130 }, (_, i) => {
     const x = (seeded(i + 211) - .5) * 560;
     const z = (seeded(i + 223) - .5) * 680;
     const s = .6 + seeded(i + 227) * 1.3;
     return { pos: [x, terrainHeight(x, z) + .4 * s, z] as [number, number, number], rot: [0, seeded(i) * 3, 0] as [number, number, number], scale: [s, s * .62, s] as [number, number, number] };
-  }).filter(b => Math.abs(b.pos[0]) > 9 && Math.abs((b.pos[2] ?? 0) - 270) > 9), []);
+  }).filter(b => Math.abs(b.pos[0]) > 9 && Math.abs((b.pos[2] ?? 0) - 270) > 9 && !interiorAt(b.pos[0], b.pos[2] ?? 0)), []);
   return <>
     <Instances items={ROCKS.map(r => ({
       pos: [r.x, terrainHeight(r.x, r.z) + r.r * .35, r.z],

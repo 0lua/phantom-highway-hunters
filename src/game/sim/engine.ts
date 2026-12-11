@@ -1,20 +1,30 @@
 import { BESTIARY, CASES, WEAPONS, WEAPON_ORDER, WOLF_VARIANTS, distance, terrainHeight, type MonsterKind, type WeaponId, type WolfVariantId } from './content';
-import { resolveCollisions, segmentBlocked } from './world';
+import { pointInObstacle, resolveCollisions, segmentBlocked } from './world';
+import { unstickPosition } from './recovery';
+import { createPoliceman, nearPoliceman, policemanLine, resolvePolicemanCollision, stepPoliceman, type Policeman } from './policeman';
 export const SAVE_KEY = 'estrada-sobrenatural-save-v1';
 export const PLAYER_RADIUS = .55;
-export const FEEL = { WALK: 7, RUN: 12, CAR_ACCEL: 14, CAR_DRAG: .65, CAR_MAX: 36, STEER: 1.7, GRAVITY: 22, JUMP: 8 };
+// Carro: aceleração/drag calibrados p/ velocidade final realista (~30 m/s =
+// 108 km/h; antes o drag limitava a ~21,5 m/s e o teto de 36 nunca era
+// alcançado). Ré limitada a 8 m/s, freio bem mais forte que o acelerador.
+export const FEEL = { WALK: 7, RUN: 12, CAR_ACCEL: 13, CAR_REVERSE_ACCEL: 8.5, CAR_BRAKE: 24, CAR_HANDBRAKE: 26, CAR_DRAG: .42, CAR_MAX: 30, CAR_REVERSE_MAX: 8, STEER: 1.65, GRAVITY: 22, JUMP: 8 };
+/** Distância máxima (da carroceria, não do centro) para entrar no carro. */
+export const CAR_ENTRY_RANGE = 2.3;
+/** Velocidade exibida no velocímetro do HUD. */
+export function speedKmh(speed: number) { return Math.round(Math.abs(speed) * 3.6); }
 export type Monster = {
   id: number; kind: MonsterKind; x: number; z: number; health: number; maxHealth: number; visible: boolean; phase: number; caseId: number; attack: number;
   yaw: number; recoilX: number; recoilZ: number; lunge: number; dashCooldown: number; dashTime: number; variant: WolfVariantId | null;
 };
 export type Sim = {
   player: { x: number; y: number; z: number; yaw: number; vy: number; moving: boolean; running: boolean };
-  car: { x: number; z: number; yaw: number; speed: number }; driving: boolean; health: number;
+  car: { x: number; z: number; yaw: number; speed: number; steer: number }; driving: boolean; health: number;
   hour: number; time: number; weather: 'neblina' | 'chuva'; flashlight: boolean; weapon: WeaponId;
   ammo: Record<WeaponId, number>; reserve: Record<WeaponId, number>; reload: number; shot: number; cooldown: number; action: number; actionDuration: number;
   clues: string[]; completed: number[]; discovered: MonsterKind[]; activeCase: number; monsters: Monster[];
   salt: { x: number; z: number; life: number } | null; saltCount: number; emf: number;
   notice: string; noticeUntil: number; mode: 'menu' | 'playing' | 'paused' | 'dead'; result: number | null;
+  policeman: Policeman;
 };
 export type Input = { forward: number; strafe: number; run: boolean; jump: boolean; yaw: number };
 export function spawnMonster(id: number, kind: MonsterKind, x: number, z: number, caseId: number, random: () => number = () => 0): Monster {
@@ -27,7 +37,7 @@ export function spawnMonster(id: number, kind: MonsterKind, x: number, z: number
 export function createGame(random: () => number = () => 0): Sim {
   return {
     player: { x: 5, y: 0, z: 20, yaw: Math.PI, vy: 0, moving: false, running: false },
-    car: { x: -4.8, z: 15, yaw: Math.PI, speed: 0 }, driving: false, health: 100, hour: 19.3, time: 0,
+    car: { x: -4.8, z: 15, yaw: Math.PI, speed: 0, steer: 0 }, driving: false, health: 100, hour: 19.3, time: 0,
     weather: 'neblina', flashlight: true, weapon: 'sal', ammo: { sal: 6, ferro: 12, prata: 1, estaca: 1, agua: 4 }, reserve: { sal: 36, ferro: 72, prata: 1, estaca: 1, agua: 16 },
     reload: 0, shot: 0, cooldown: 0, action: 0, actionDuration: 0, clues: [], completed: [], discovered: [], activeCase: 0,
     // Nascem fora dos prédios (com colisão, nascer dentro prenderia a criatura):
@@ -42,6 +52,7 @@ export function createGame(random: () => number = () => 0): Sim {
       spawnMonster(6, 'vampiro', 8, 272, -1, random),
     ]),
     salt: null, saltCount: 3, emf: 0, notice: '', noticeUntil: 0, mode: 'menu', result: null,
+    policeman: createPoliceman(),
   };
 }
 export function tell(s: Sim, text: string) { s.notice = text; s.noticeUntil = s.time + 5; }
@@ -51,28 +62,119 @@ export function weaponDamage(kind: MonsterKind, weapon: WeaponId) {
 }
 export function caseClues(s: Sim, id: number) { return CASES[id]?.clues.filter(c => s.clues.includes(c.id)).length ?? 0; }
 export function nearestClue(s: Sim) { return CASES.flatMap(c => c.clues).find(c => !s.clues.includes(c.id) && distance(s.player, c) < 4.8); }
+/**
+ * Distância de um ponto à carroceria: mede até o segmento central do carro
+ * (frente–traseira), então entrar pela porta, pela frente ou pela traseira
+ * exige estar perto do carro de verdade — antes eram 5 m do centro e dava
+ * para "entrar" de longe, no meio da estrada.
+ */
+export function carBodyDistance(car: Sim['car'], p: { x: number; z: number }) {
+  const fx = Math.sin(car.yaw); const fz = Math.cos(car.yaw);
+  const along = Math.max(-1.9, Math.min(1.9, (p.x - car.x) * fx + (p.z - car.z) * fz));
+  return Math.hypot(p.x - (car.x + fx * along), p.z - (car.z + fz * along));
+}
+/**
+ * Colisão do carro: cinco círculos ao longo da carroceria (5,5 m × ~2,1 m)
+ * aproximam o retângulo sem deixar o meio da lateral atravessar postes e
+ * árvores, como acontecia com só dois círculos. Retorna o empurrão total
+ * aplicado, para a resposta distinguir batida de frente de raspão lateral.
+ */
+export function resolveCarCollisions(car: { x: number; z: number; yaw: number }) {
+  const fx = Math.sin(car.yaw); const fz = Math.cos(car.yaw);
+  const startX = car.x; const startZ = car.z; let hit = false;
+  for (const offset of [-1.85, -.92, 0, .92, 1.85]) {
+    const probe = { x: car.x + fx * offset, z: car.z + fz * offset };
+    if (resolveCollisions(probe, 1.05)) {
+      hit = true;
+      car.x += probe.x - (car.x + fx * offset);
+      car.z += probe.z - (car.z + fz * offset);
+    }
+  }
+  return { hit, pushX: car.x - startX, pushZ: car.z - startZ };
+}
+/**
+ * Onde o jogador desce: porta do motorista, porta do passageiro, traseira,
+ * frente — sempre no referencial do carro (antes era sempre +3 m em X do
+ * mundo, o que jogava o jogador dentro de parede/prédio dependendo do rumo).
+ * Escolhe o primeiro ponto livre de colisão.
+ */
+export function carExitPosition(s: Sim) {
+  const fx = Math.sin(s.car.yaw); const fz = Math.cos(s.car.yaw);
+  // Eixo lateral local +x do carro (lado do motorista): (cos yaw, -sin yaw).
+  const rx = fz; const rz = -fx;
+  const candidates: [number, number][] = [[1.9, .2], [-1.9, .2], [1.9, -1.3], [-1.9, -1.3], [0, -3.7], [0, 3.7], [2.7, 0], [-2.7, 0]];
+  for (const [side, along] of candidates) {
+    const x = s.car.x + rx * side + fx * along;
+    const z = s.car.z + rz * side + fz * along;
+    if (!pointInObstacle(x, z, PLAYER_RADIUS)) return { x, z };
+  }
+  const fallback = { x: s.car.x + rx * 1.9 + fx * .2, z: s.car.z + rz * 1.9 + fz * .2 };
+  // Carro encurralado: descer nunca pode deixar o jogador dentro de parede.
+  unstickPosition(fallback, PLAYER_RADIUS);
+  return fallback;
+}
+const DINER_SAVE_POINT = { x: -15, z: 12 };
+/**
+ * Alvo do botão Ação/tecla E. Carro e diner disputam pela proximidade:
+ * estacionar no diner não pode impedir de entrar no carro (antes o diner
+ * tinha prioridade absoluta num raio de 8 m), nem o carro pode bloquear o
+ * salvamento de quem está na porta do diner.
+ */
+export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman' | null {
+  if (s.driving) return 'car';
+  const nearCar = carBodyDistance(s.car, s.player) < CAR_ENTRY_RANGE;
+  const nearDiner = distance(s.player, DINER_SAVE_POINT) < 8;
+  if (nearCar && (!nearDiner || distance(s.player, s.car) <= distance(s.player, DINER_SAVE_POINT))) return 'car';
+  if (nearDiner) return 'diner';
+  if (nearCar) return 'car';
+  if (nearestClue(s)) return 'clue';
+  // Conversa opcional com o policial: prioridade mais baixa, nunca bloqueia
+  // carro, save no diner nem pista.
+  return nearPoliceman(s.policeman, s.player) ? 'policeman' : null;
+}
 export function nearbyInteraction(s: Sim): string | null {
-  if (s.driving) return 'Sair do carro';
-  if (distance(s.player, { x: -15, z: 12 }) < 8) return 'Salvar no diner · recuperar suprimentos';
-  if (distance(s.player, s.car) < 5) return 'Entrar no carro';
-  const clue = nearestClue(s);
-  if (clue) return s.flashlight ? `Investigar ${clue.name.toLowerCase()}` : 'Ligar a lanterna para investigar';
+  const target = interactionTarget(s);
+  if (target === 'car') return s.driving ? 'Sair do carro' : 'Entrar no carro';
+  if (target === 'diner') return 'Salvar no diner · recuperar suprimentos';
+  if (target === 'clue') {
+    const clue = nearestClue(s);
+    if (clue) return s.flashlight ? `Investigar ${clue.name.toLowerCase()}` : 'Ligar a lanterna para investigar';
+  }
+  if (target === 'policeman') return 'Falar com o policial de Ashwood';
   return null;
 }
 export function interact(s: Sim): 'save' | undefined {
   if (s.mode !== 'playing' || s.result !== null) return;
-  if (s.driving) { s.driving = false; s.player.x = s.car.x + 3; s.player.z = s.car.z; resolveCollisions(s.player, PLAYER_RADIUS); s.car.speed = 0; tell(s, 'De volta à estrada.'); return; }
-  if (distance(s.player, { x: -15, z: 12 }) < 8) {
+  if (s.driving) {
+    // Nada de pular do carro a 100 km/h e parar instantaneamente.
+    if (Math.abs(s.car.speed) > 4) { tell(s, 'Pare o carro para sair.'); return; }
+    s.driving = false;
+    const exit = carExitPosition(s);
+    s.player.x = exit.x; s.player.z = exit.z; s.player.y = 0; s.player.vy = 0;
+    s.player.yaw = s.car.yaw; s.player.moving = false; s.player.running = false;
+    s.car.speed = 0; s.car.steer = 0;
+    tell(s, 'De volta à estrada.'); return;
+  }
+  const target = interactionTarget(s);
+  if (target === 'diner') {
     s.health = 100; s.saltCount = 3;
     for (const w of WEAPON_ORDER) { s.ammo[w] = WEAPONS[w].capacity; s.reserve[w] = w === 'agua' ? 16 : 48; }
     tell(s, 'Progresso salvo. Café quente, munição e uma nova chance.'); return 'save';
   }
-  if (distance(s.player, s.car) < 5) { s.driving = true; tell(s, 'Motor ligado. A estrada é sua.'); return; }
+  if (target === 'car') {
+    s.driving = true; s.car.speed = 0; s.car.steer = 0;
+    s.player.x = s.car.x; s.player.z = s.car.z; s.player.y = 0; s.player.vy = 0;
+    tell(s, 'Motor ligado. A estrada é sua.'); return;
+  }
   const clue = nearestClue(s);
   if (clue && s.flashlight) {
     s.clues.push(clue.id); const c = CASES.find(c => c.clues.some(p => p.id === clue.id));
     tell(s, `Pista encontrada: ${clue.name}. Diário atualizado.`);
     if (c && caseClues(s, c.id) === 3 && !s.discovered.includes(c.kind)) { s.discovered.push(c.kind); tell(s, `${BESTIARY[c.kind].name} identificado. ${clue.note}`); }
+  }
+  if (target === 'policeman') {
+    tell(s, policemanLine(s.policeman.talks));
+    s.policeman.talks++;
   }
   return undefined;
 }
@@ -82,7 +184,9 @@ export function interact(s: Sim): 'save' | undefined {
  * desabilitado durante a recarga e parecia quebrado no celular.
  */
 export function equipWeapon(s: Sim, weapon: WeaponId): boolean {
-  if (s.weapon === weapon) return false;
+  // Dirigindo, arma fica guardada (vale p/ toque, HUD, diário e teclado —
+  // antes só o botão de toque era desabilitado e o resto trocava no volante).
+  if (s.driving || s.weapon === weapon) return false;
   s.weapon = weapon;
   if (s.reload > 0) s.reload = 0;
   tell(s, `${WEAPONS[weapon].name} equipada.`);
@@ -95,8 +199,14 @@ export function cycleWeapon(s: Sim, direction: 1 | -1 = 1): WeaponId {
   equipWeapon(s, next);
   return s.weapon;
 }
+/** Lanterna apaga ao dirigir (faróis assumem); alternar no volante não muda o estado p/ quando descer. */
+export function toggleFlashlight(s: Sim): boolean {
+  if (s.driving) return false;
+  s.flashlight = !s.flashlight;
+  return true;
+}
 export function reloadWeapon(s: Sim) {
-  if (WEAPONS[s.weapon].melee || s.reload > 0 || s.ammo[s.weapon] >= WEAPONS[s.weapon].capacity || s.reserve[s.weapon] <= 0) return;
+  if (s.driving || WEAPONS[s.weapon].melee || s.reload > 0 || s.ammo[s.weapon] >= WEAPONS[s.weapon].capacity || s.reserve[s.weapon] <= 0) return;
   s.reload = WEAPONS[s.weapon].reload; tell(s, 'Recarregando…');
 }
 export function fire(s: Sim, aimYaw: number) {
@@ -133,7 +243,8 @@ export function fire(s: Sim, aimYaw: number) {
   return true;
 }
 export function laySalt(s: Sim) {
-  if (s.saltCount <= 0 || s.driving) { tell(s, 'Sem sal disponível. Reabasteça no diner.'); return; }
+  if (s.driving) { tell(s, 'Desça do carro para traçar o círculo de sal.'); return; }
+  if (s.saltCount <= 0) { tell(s, 'Sem sal disponível. Reabasteça no diner.'); return; }
   s.saltCount--; s.salt = { x: s.player.x, z: s.player.z, life: 35 }; tell(s, 'Círculo de sal traçado. Demônios não atravessam a barreira.');
 }
 export function monsterRadius(kind: MonsterKind) {
@@ -145,6 +256,11 @@ function approachAngle(current: number, target: number, amount: number) {
 }
 export function step(s: Sim, input: Input, dt: number) {
   if (s.mode !== 'playing' || s.result !== null) return;
+  // dt/input inválidos (aba suspensa, NaN) nunca envenenam a simulação:
+  // posição NaN não colide, não anda e não se recupera sozinha.
+  if (!Number.isFinite(dt) || dt <= 0) return;
+  const axis = (v: number) => (Number.isFinite(v) ? Math.max(-1, Math.min(1, v)) : 0);
+  input = { ...input, forward: axis(input.forward), strafe: axis(input.strafe), yaw: Number.isFinite(input.yaw) ? input.yaw : s.player.yaw };
   dt = Math.min(dt, .05); s.time += dt; s.hour = (s.hour + dt / 30) % 24;
   s.weather = Math.floor(s.time / 90) % 3 === 2 ? 'chuva' : 'neblina';
   const night = s.hour >= 18 || s.hour < 6;
@@ -155,23 +271,77 @@ export function step(s: Sim, input: Input, dt: number) {
   }
   if (s.salt) { s.salt.life -= dt; if (s.salt.life <= 0) s.salt = null; }
   if (s.driving) {
-    s.car.speed += input.forward * FEEL.CAR_ACCEL * dt;
+    const throttle = Math.max(-1, Math.min(1, input.forward));
+    const steerTarget = Math.max(-1, Math.min(1, input.strafe));
+    // Direção suavizada: o volante (e as rodas dianteiras) gira progressivo,
+    // sem tranco ao tocar/soltar o joystick ou a tecla.
+    s.car.steer += (steerTarget - s.car.steer) * (1 - Math.exp(-7 * dt));
+    if (Math.abs(s.car.steer) < .001) s.car.steer = 0;
+    if (input.jump) {
+      // Espaço/botão Freio dirigindo = freio de mão: para rápido, sem ré.
+      const decel = FEEL.CAR_HANDBRAKE * dt;
+      s.car.speed = Math.abs(s.car.speed) <= decel ? 0 : s.car.speed - Math.sign(s.car.speed) * decel;
+    } else if (throttle !== 0) {
+      // Pedal contrário ao movimento é freio (forte); só depois vira ré.
+      const braking = Math.abs(s.car.speed) > .5 && Math.sign(throttle) !== Math.sign(s.car.speed);
+      const accel = braking ? FEEL.CAR_BRAKE : throttle > 0 ? FEEL.CAR_ACCEL : FEEL.CAR_REVERSE_ACCEL;
+      s.car.speed += throttle * accel * dt;
+    } else {
+      // Sem pedal: freio-motor/rolamento, o carro não desliza para sempre.
+      const decel = 2.2 * dt;
+      s.car.speed = Math.abs(s.car.speed) <= decel ? 0 : s.car.speed - Math.sign(s.car.speed) * decel;
+    }
     s.car.speed *= Math.exp(-FEEL.CAR_DRAG * dt);
-    s.car.speed = Math.max(-12, Math.min(FEEL.CAR_MAX, s.car.speed));
-    s.car.yaw -= input.strafe * FEEL.STEER * Math.min(1, Math.abs(s.car.speed) / 8) * Math.sign(s.car.speed) * dt;
-    s.car.x += Math.sin(s.car.yaw) * s.car.speed * dt; s.car.z += Math.cos(s.car.yaw) * s.car.speed * dt;
-    // Colisão do carro: dois círculos (frente/traseira) aproximam a carroceria.
-    const fx = Math.sin(s.car.yaw); const fz = Math.cos(s.car.yaw);
-    let carHit = false;
-    for (const offset of [1.55, -1.55]) {
-      const probe = { x: s.car.x + fx * offset, z: s.car.z + fz * offset };
-      if (resolveCollisions(probe, 1.28)) {
-        carHit = true;
-        s.car.x += probe.x - (s.car.x + fx * offset);
-        s.car.z += probe.z - (s.car.z + fz * offset);
+    s.car.speed = Math.max(-FEEL.CAR_REVERSE_MAX, Math.min(FEEL.CAR_MAX, s.car.speed));
+    if (throttle === 0 && Math.abs(s.car.speed) < .02) s.car.speed = 0;
+    // Virar: sem velocidade não gira no lugar; em alta velocidade a direção
+    // fica mais pesada (antes 1,7 rad/s a qualquer velocidade = giro louco
+    // na estrada). Na ré, o sinal inverte como num carro de verdade.
+    // Subpassos: a 30 m/s com dt grande (fps baixo no celular) um passo só
+    // anda 1,5 m e tunela parede fina/cerca/porta. Cada subpasso anda no
+    // máximo ~0,35 m e resolve a colisão antes de seguir.
+    const subSteps = Math.max(1, Math.min(8, Math.ceil(Math.abs(s.car.speed) * dt / .35)));
+    const subDt = dt / subSteps;
+    for (let i = 0; i < subSteps; i++) {
+      const speedFactor = Math.min(1, Math.abs(s.car.speed) / 7);
+      const stability = 1 / (1 + Math.max(0, Math.abs(s.car.speed) - 11) * .05);
+      s.car.yaw -= s.car.steer * FEEL.STEER * speedFactor * stability * Math.sign(s.car.speed) * subDt;
+      s.car.x += Math.sin(s.car.yaw) * s.car.speed * subDt; s.car.z += Math.cos(s.car.yaw) * s.car.speed * subDt;
+      const impact = resolveCarCollisions(s.car);
+      if (impact.hit && s.car.speed !== 0) {
+        const fx = Math.sin(s.car.yaw); const fz = Math.cos(s.car.yaw);
+        const pushLength = Math.hypot(impact.pushX, impact.pushZ);
+        // Quanto do movimento era "para dentro" do obstáculo: batida de frente
+        // perde quase toda a velocidade; raspão lateral só arrasta um pouco
+        // (antes qualquer toque multiplicava a velocidade por .3 a cada frame
+        // e o carro ficava grudado, sem conseguir manobrar encostado).
+        const into = pushLength > .0001
+          ? -(impact.pushX * fx + impact.pushZ * fz) / pushLength * Math.sign(s.car.speed)
+          : 0;
+        if (into > .35) s.car.speed *= Math.max(.12, 1 - .8 * into);
+        else if (into > -.2) s.car.speed *= Math.exp(-.7 * subDt);
+        // into <= -.2: já está saindo do obstáculo (ré p/ desencostar) — não pune.
       }
     }
-    if (carHit) s.car.speed *= .3;
+    // Criatura no caminho é empurrada/derrubada pelo carro, sem dano (a
+    // fraqueza de cada caso continua valendo) e sem atravessar a carroceria.
+    for (const m of s.monsters) {
+      if (m.health <= 0) continue;
+      const fx = Math.sin(s.car.yaw); const fz = Math.cos(s.car.yaw);
+      const along = Math.max(-1.9, Math.min(1.9, (m.x - s.car.x) * fx + (m.z - s.car.z) * fz));
+      const nearX = s.car.x + fx * along; const nearZ = s.car.z + fz * along;
+      const dx = m.x - nearX; const dz = m.z - nearZ;
+      const d = Math.hypot(dx, dz); const min = 1.15 + monsterRadius(m.kind) * .6;
+      if (d >= min) continue;
+      const nx = d > .001 ? dx / d : fz; const nz = d > .001 ? dz / d : -fx;
+      m.x = nearX + nx * min; m.z = nearZ + nz * min;
+      if (Math.abs(s.car.speed) > 2) {
+        m.recoilX = fx * s.car.speed * .45 + nx * 3;
+        m.recoilZ = fz * s.car.speed * .45 + nz * 3;
+        m.lunge = Math.max(m.lunge, .3);
+      }
+      resolveCollisions(m, monsterRadius(m.kind));
+    }
     s.player.x = s.car.x; s.player.z = s.car.z;
   } else {
     const length = Math.hypot(input.forward, input.strafe) || 1;
@@ -180,12 +350,24 @@ export function step(s: Sim, input: Input, dt: number) {
     const dz = (fz * input.forward + fx * input.strafe) / length;
     s.player.moving = Math.hypot(dx, dz) > .1; s.player.running = input.run && s.player.moving;
     const speed = input.run ? FEEL.RUN : FEEL.WALK;
-    s.player.x += dx * speed * dt; s.player.z += dz * speed * dt;
-    resolveCollisions(s.player, PLAYER_RADIUS);
+    // Sub-passos curtos com colisão em cada um: desliza em parede/canto/
+    // batente de porta em vez de grudar ou atravessar num passo só
+    // (correndo a 12 m/s, um frame de 50 ms andava 0,6 m de uma vez).
+    const steps = Math.max(1, Math.min(4, Math.ceil(speed * dt / .2)));
+    for (let i = 0; i < steps; i++) {
+      s.player.x += dx * speed * dt / steps; s.player.z += dz * speed * dt / steps;
+      resolveCollisions(s.player, PLAYER_RADIUS);
+    }
     if (s.player.moving) s.player.yaw = Math.atan2(dx, dz);
     if (input.jump && s.player.y <= .01) s.player.vy = FEEL.JUMP;
     s.player.vy -= FEEL.GRAVITY * dt; s.player.y = Math.max(0, s.player.y + s.player.vy * dt);
     if (s.player.y === 0) s.player.vy = 0;
+  }
+  // Policial da delegacia: patrulha/encara o jogador; a pé, o corpo dele
+  // empurra de leve (depois o mundo resolve, p/ não enfiar na cerca).
+  stepPoliceman(s.policeman, s.player, dt);
+  if (!s.driving && resolvePolicemanCollision(s.policeman, s.player, PLAYER_RADIUS)) {
+    resolveCollisions(s.player, PLAYER_RADIUS);
   }
   s.player.x = Math.max(-390, Math.min(390, s.player.x)); s.player.z = Math.max(-390, Math.min(390, s.player.z));
   s.car.x = Math.max(-390, Math.min(390, s.car.x)); s.car.z = Math.max(-390, Math.min(390, s.car.z));
@@ -249,7 +431,15 @@ export function loadSnapshot(raw: string | null): Sim | null {
     const p = v['player']; const car = v['car'];
     if (!p || typeof p !== 'object' || !('x' in p) || !('z' in p) || typeof p.x !== 'number' || typeof p.z !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.z)) return null;
     base.player.x = Math.max(-390, Math.min(390, p.x)); base.player.z = Math.max(-390, Math.min(390, p.z));
-    if (car && typeof car === 'object' && 'x' in car && 'z' in car && typeof car.x === 'number' && typeof car.z === 'number' && Number.isFinite(car.x) && Number.isFinite(car.z)) { base.car.x = car.x; base.car.z = car.z; }
+    if (car && typeof car === 'object' && 'x' in car && 'z' in car && typeof car.x === 'number' && typeof car.z === 'number' && Number.isFinite(car.x) && Number.isFinite(car.z)) {
+      // Restaura posição E rumo (antes o carro "girava" p/ o norte ao carregar),
+      // sempre parado, dentro do mundo e fora de paredes.
+      base.car.x = Math.max(-390, Math.min(390, car.x));
+      base.car.z = Math.max(-390, Math.min(390, car.z));
+      if ('yaw' in car && typeof car.yaw === 'number' && Number.isFinite(car.yaw)) base.car.yaw = car.yaw;
+      base.car.speed = 0; base.car.steer = 0;
+      resolveCarCollisions(base.car);
+    }
     base.clues = v['clues'] as string[]; base.completed = v['completed'] as number[];
     const kinds = Object.keys(BESTIARY) as MonsterKind[];
     const savedKinds = Array.isArray(v['discovered']) ? v['discovered'].filter((x): x is MonsterKind => typeof x === 'string' && kinds.includes(x as MonsterKind)) : [];
@@ -266,7 +456,8 @@ export function loadSnapshot(raw: string | null): Sim | null {
     base.activeCase = CASES.find(c => !base.completed.includes(c.id))?.id ?? 0;
     if (typeof v['hour'] === 'number' && Number.isFinite(v['hour'])) base.hour = v['hour'] % 24;
     if (typeof v['weapon'] === 'string' && WEAPON_ORDER.includes(v['weapon'] as WeaponId)) base.weapon = v['weapon'] as WeaponId;
-    resolveCollisions(base.player, PLAYER_RADIUS);
+    // Save antigo pode ter posição dentro de colisor novo: desencalha.
+    unstickPosition(base.player, PLAYER_RADIUS);
     base.mode = 'playing'; tell(base, 'Bem-vindo de volta, Mercer. A estrada ainda espera.'); return base;
   } catch { return null; }
 }
