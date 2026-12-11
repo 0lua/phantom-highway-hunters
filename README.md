@@ -22,7 +22,7 @@ faca de prata, estaca de madeira e água benta).
 
 WASD mover · mouse câmera · Shift correr · Espaço pular · clique atirar ·
 R recarregar · F lanterna · E interagir/entrar e sair do carro ·
-1–5 trocar de arma · C círculo de sal · Tab diário · Esc pausa.
+1–5 ou Q trocar de arma · C círculo de sal · Tab diário · Esc pausa.
 
 ## Rodar localmente
 

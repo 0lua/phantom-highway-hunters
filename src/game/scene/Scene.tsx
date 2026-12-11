@@ -8,8 +8,9 @@ import { Vehicle, type VehicleHandle } from './Vehicle';
 import { Monsters, type MonstersHandle } from './Monsters';
 import { useGame } from '../store';
 import { CASES, WEAPON_ORDER, terrainHeight } from '../sim/content';
-import { fire, interact, laySalt, reloadWeapon, step, type Input } from '../sim/engine';
+import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, type Input } from '../sim/engine';
 import { cameraOffsetDrag, decayCameraOffset, mergeMoveInput } from '../sim/input';
+import { segmentHitT } from '../sim/world';
 import { controls, resetCameraOffset, resetTouchControls } from '../controls';
 import { roadAudio } from '../audio/mixer';
 import type { Palette } from './palette';
@@ -52,7 +53,8 @@ function Inputs() {
       if (e.code === 'KeyR') reloadWeapon(s);
       if (e.code === 'KeyC') laySalt(s);
       const index = Number(e.code.replace('Digit', '')) - 1; const w = WEAPON_ORDER[index];
-      if (e.code.startsWith('Digit') && w && s.reload === 0) s.weapon = w;
+      if (e.code.startsWith('Digit') && w) equipWeapon(s, w);
+      if (e.code === 'KeyQ') { const i = WEAPON_ORDER.indexOf(s.weapon); const next = WEAPON_ORDER[(i + 1) % WEAPON_ORDER.length]; if (next) equipWeapon(s, next); }
       g.refresh();
     };
     const keyUp = (e: KeyboardEvent) => controls.keys.delete(e.code);
@@ -81,13 +83,15 @@ function Inputs() {
 }
 function SceneContent({ palette: p }: { palette: Palette }) {
   const player = useRef<PlayerHandle>(null); const car = useRef<VehicleHandle>(null); const monsters = useRef<MonstersHandle>(null);
-  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const moon = useRef<Mesh>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
+  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
   const focus = useMemo(() => new Vector3(), []); const cameraTarget = useMemo(() => new Vector3(), []); const fogColor = useMemo(() => p.fog.clone(), [p]);
   const rainGeometry = useMemo(() => { const g = new BufferGeometry(); const positions = new Float32Array(700 * 3); for (let i = 0; i < 700; i++) { positions[i * 3] = Math.sin(i * 137.4) * 35; positions[i * 3 + 1] = (i % 40) / 2; positions[i * 3 + 2] = Math.cos(i * 73.3) * 35; } g.setAttribute('position', new Float32BufferAttribute(positions, 3)); return g; }, []);
   const flyGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 160; i++) pos.push(Math.sin(i * 123.5) * 180, 1 + (i % 8) * .3, Math.cos(i * 87.1) * 240); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
-  useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); }, [rainGeometry, flyGeometry]);
+  const starGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 700; i++) { const a = Math.sin(i * 91.7) * Math.PI; const e = .12 + Math.abs(Math.sin(i * 47.3)) * 1.25; const r = 420; pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
+  const stars = useRef<Points>(null);
+  useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); }, [rainGeometry, flyGeometry, starGeometry]);
   useFrame(({ camera, scene, gl, clock }, rawDelta) => {
     const g = useGame.getState(); const s = g.sim; const dt = Math.min(rawDelta, .05); menuTime.current += dt;
     if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; resetCameraOffset(); prevSim.current = s; }
@@ -102,6 +106,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (sun.current) { sun.current.intensity = .9 + daylight * 2; sun.current.color.copy(p.moon).lerp(p.amber, daylight); sun.current.position.set(s.player.x + 50, 65, s.player.z - 40); sun.current.target.position.set(s.player.x, 0, s.player.z); sun.current.target.updateMatrixWorld(); }
     if (ambient.current) ambient.current.intensity = .72 + daylight * .6;
     if (moon.current) { moon.current.visible = daylight < .25; moon.current.position.set(s.player.x - 150, 100, s.player.z - 220); }
+    if (stars.current) { stars.current.visible = daylight < .35; stars.current.position.set(s.player.x, 0, s.player.z); }
     if (s.mode === 'menu') {
       camera.position.set(23 + Math.sin(menuTime.current * .04) * 2, 6.5, 35); camera.lookAt(-5, 2.5, -2);
     } else {
@@ -111,7 +116,18 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       const pitch = controls.pitch + (s.driving ? controls.camPitchOffset : 0);
       const back = s.driving ? 11 : 7.5; const y = terrainHeight(s.player.x, s.player.z);
       cameraTarget.set(s.player.x - Math.sin(yaw) * back - Math.cos(yaw) * 1.7, y + (s.driving ? 5.2 : 3.9) + pitch * 5, s.player.z - Math.cos(yaw) * back + Math.sin(yaw) * 1.7);
+      // Fase 3: a câmera não entra em parede/prédio — encurta o braço até o impacto.
+      const head = { x: s.player.x, z: s.player.z };
+      const hitT = segmentHitT(head, cameraTarget, .45);
+      if (hitT !== null && hitT < 1) {
+        const t = Math.max(.16, hitT * .92);
+        cameraTarget.x = head.x + (cameraTarget.x - head.x) * t;
+        cameraTarget.z = head.z + (cameraTarget.z - head.z) * t;
+        cameraTarget.y = y + 2.1 + (cameraTarget.y - y - 2.1) * t;
+      }
       camera.position.lerp(cameraTarget, 1 - Math.exp(-6 * dt));
+      const floorY = terrainHeight(camera.position.x, camera.position.z) + .7;
+      if (camera.position.y < floorY) camera.position.y = floorY;
       focus.set(s.player.x + Math.sin(yaw) * 7, y + 1.6 + s.player.y * .4, s.player.z + Math.cos(yaw) * 7); camera.lookAt(focus);
     }
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
@@ -135,7 +151,12 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     <ambientLight ref={ambient} intensity={.8} /><hemisphereLight args={[p.moon, p.ground, .65]} />
     <directionalLight ref={sun} position={[50, 65, -40]} intensity={1} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-top={45} shadow-camera-bottom={-45} shadow-normalBias={.07} />
     <Suspense fallback={null}><Environment resolution={64}><Lightformer intensity={1} color={p.moon} position={[0, 15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[40, 40, 1]} /><Lightformer intensity={1.4} color={p.amber} position={[-20, 8, 0]} rotation={[0, Math.PI / 2, 0]} scale={[20, 5, 1]} /></Environment></Suspense>
-    <mesh ref={moon} position={[-150, 100, -220]}><sphereGeometry args={[7, 16, 12]} /><meshBasicMaterial color={p.moon} /></mesh>
+    <group ref={moon} position={[-150, 100, -220]}>
+      <mesh><sphereGeometry args={[7, 18, 14]} /><meshBasicMaterial color={p.moon} fog={false} /></mesh>
+      <mesh position={[-2.4, 1.8, 6.2]}><sphereGeometry args={[1.4, 10, 8]} /><meshBasicMaterial color={p.stone} fog={false} /></mesh>
+      <mesh><sphereGeometry args={[11.5, 18, 14]} /><meshBasicMaterial color={p.moon} transparent opacity={.14} blending={AdditiveBlending} depthWrite={false} fog={false} /></mesh>
+    </group>
+    <points ref={stars} geometry={starGeometry}><pointsMaterial color={p.paper} size={1.6} sizeAttenuation={false} transparent opacity={.85} fog={false} /></points>
     <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} />
     <spotLight ref={lamp} color={p.paper} intensity={0} angle={.48} penumbra={.55} distance={62} decay={1.35} />
     <pointLight ref={lampGlow} color={p.amber} intensity={0} distance={9} decay={1.7} />

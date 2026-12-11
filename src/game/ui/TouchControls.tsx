@@ -3,8 +3,8 @@ import type { PointerEvent as ReactPointerEvent } from 'react';
 import { ArrowBigUp, BookOpen, Circle, Crosshair, Flashlight, Hand, Pause, RefreshCw, Repeat2 } from 'lucide-react';
 import { controls, resetTouchControls } from '../controls';
 import { cameraOffsetDrag, joystickVector, lookDrag } from '../sim/input';
-import { WEAPON_ORDER, WEAPONS } from '../sim/content';
-import { fire, interact, laySalt, nearbyInteraction, reloadWeapon } from '../sim/engine';
+import { WEAPONS } from '../sim/content';
+import { cycleWeapon, fire, interact, laySalt, nearbyInteraction, reloadWeapon } from '../sim/engine';
 import { useGame } from '../store';
 import { roadAudio } from '../audio/mixer';
 import { Button } from '@/components/ui/button';
@@ -86,10 +86,9 @@ export function TouchControls() {
     roadAudio.start(); s.player.yaw = controls.yaw;
     if (fire(s, controls.yaw)) roadAudio.shot(s.weapon); g.refresh();
   };
-  const cycleWeapon = () => {
-    if (s.reload > 0) return;
-    const index = WEAPON_ORDER.indexOf(s.weapon); s.weapon = WEAPON_ORDER[(index + 1) % WEAPON_ORDER.length] ?? 'sal'; g.refresh();
-  };
+  // Fase 3: cicla as 5 armas mesmo durante a recarga (cancela a recarga);
+  // antes o botão ficava desabilitado e parecia não responder no celular.
+  const swapWeapon = () => { cycleWeapon(s); roadAudio.tone(520, .06); g.refresh(); };
   const action = nearbyInteraction(s);
   const jumpHandlers = {
     onPointerDown: press(() => { controls.touchJump = true; }),
@@ -120,8 +119,8 @@ export function TouchControls() {
         <Button variant="gameGhost" aria-label="Pular" disabled={s.driving} {...jumpHandlers}><ArrowBigUp /><span>Pular</span></Button>
         <Button variant="gameGhost" aria-label="Recarregar arma" disabled={s.driving || WEAPONS[s.weapon].melee || s.reload > 0}
           onPointerDown={press(() => { reloadWeapon(s); g.refresh(); })}><RefreshCw /><span>Recarga</span></Button>
-        <Button variant="gameGhost" aria-label="Trocar arma" disabled={s.driving || s.reload > 0}
-          onPointerDown={press(cycleWeapon)}><Repeat2 /><span>Arma</span><small>{WEAPONS[s.weapon].short}</small></Button>
+        <Button variant="gameGhost" aria-label="Trocar arma" disabled={s.driving}
+          onPointerDown={press(swapWeapon)}><Repeat2 /><span>Arma</span><small>{WEAPONS[s.weapon].short}</small></Button>
         <Button variant="gameGhost" className="touch-fire" aria-label="Atirar" disabled={s.driving}
           onPointerDown={press(shoot)}><Crosshair /><span>Atirar</span></Button>
       </div>

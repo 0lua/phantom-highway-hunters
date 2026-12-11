@@ -30,6 +30,7 @@ export const LOCATIONS = [
   { id: 'casa', name: 'Casa dos Sussurros', x: -65, z: -195, radius: 38, icon: 'house' },
   { id: 'celeiro', name: 'Celeiro de Red Hollow', x: 64, z: 142, radius: 36, icon: 'barn' },
   { id: 'floresta', name: 'Floresta dos Ecos', x: 110, z: -240, radius: 48, icon: 'tree' },
+  { id: 'motel', name: 'Motel Lua Crescente', x: 28, z: 50, radius: 28, icon: 'bed' },
   { id: 'cruzamento', name: 'Cruzamento do Marco 13', x: 0, z: 270, radius: 30, icon: 'road' },
 ];
 export type CaseData = { id: number; title: string; location: string; description: string; kind: MonsterKind; x: number; z: number; clues: { id: string; name: string; note: string; x: number; z: number }[] };

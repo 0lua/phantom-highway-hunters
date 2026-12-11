@@ -1,5 +1,7 @@
 import { BESTIARY, CASES, WEAPONS, WEAPON_ORDER, WOLF_VARIANTS, distance, terrainHeight, type MonsterKind, type WeaponId, type WolfVariantId } from './content';
+import { resolveCollisions, segmentBlocked } from './world';
 export const SAVE_KEY = 'estrada-sobrenatural-save-v1';
+export const PLAYER_RADIUS = .55;
 export const FEEL = { WALK: 7, RUN: 12, CAR_ACCEL: 14, CAR_DRAG: .65, CAR_MAX: 36, STEER: 1.7, GRAVITY: 22, JUMP: 8 };
 export type Monster = {
   id: number; kind: MonsterKind; x: number; z: number; health: number; maxHealth: number; visible: boolean; phase: number; caseId: number; attack: number;
@@ -28,10 +30,15 @@ export function createGame(random: () => number = () => 0): Sim {
     car: { x: -4.8, z: 15, yaw: Math.PI, speed: 0 }, driving: false, health: 100, hour: 19.3, time: 0,
     weather: 'neblina', flashlight: true, weapon: 'sal', ammo: { sal: 6, ferro: 12, prata: 1, estaca: 1, agua: 4 }, reserve: { sal: 36, ferro: 72, prata: 1, estaca: 1, agua: 16 },
     reload: 0, shot: 0, cooldown: 0, action: 0, actionDuration: 0, clues: [], completed: [], discovered: [], activeCase: 0,
-    monsters: CASES.map(c => spawnMonster(c.id, c.kind, c.x + 5, c.z - 5, c.id, random)).concat([
+    // Nascem fora dos prédios (com colisão, nascer dentro prenderia a criatura):
+    // espírito entre as lápides, lobisomem na porta do celeiro, possuído no quintal.
+    monsters: CASES.map(c => {
+      const spawn = c.id === 1 ? { x: 64, z: 130 } : c.id === 2 ? { x: -65, z: -186 } : { x: c.x + 5, z: c.z - 5 };
+      return spawnMonster(c.id, c.kind, spawn.x, spawn.z, c.id, random);
+    }).concat([
       spawnMonster(3, 'fantasma', 112, -240, -1, random),
       spawnMonster(4, 'fantasma', 5, 275, -1, random),
-      spawnMonster(5, 'vampiro', -26, -108, -1, random),
+      spawnMonster(5, 'vampiro', -14, -112, -1, random),
       spawnMonster(6, 'vampiro', 8, 272, -1, random),
     ]),
     salt: null, saltCount: 3, emf: 0, notice: '', noticeUntil: 0, mode: 'menu', result: null,
@@ -54,7 +61,7 @@ export function nearbyInteraction(s: Sim): string | null {
 }
 export function interact(s: Sim): 'save' | undefined {
   if (s.mode !== 'playing' || s.result !== null) return;
-  if (s.driving) { s.driving = false; s.player.x = s.car.x + 3; s.player.z = s.car.z; s.car.speed = 0; tell(s, 'De volta à estrada.'); return; }
+  if (s.driving) { s.driving = false; s.player.x = s.car.x + 3; s.player.z = s.car.z; resolveCollisions(s.player, PLAYER_RADIUS); s.car.speed = 0; tell(s, 'De volta à estrada.'); return; }
   if (distance(s.player, { x: -15, z: 12 }) < 8) {
     s.health = 100; s.saltCount = 3;
     for (const w of WEAPON_ORDER) { s.ammo[w] = WEAPONS[w].capacity; s.reserve[w] = w === 'agua' ? 16 : 48; }
@@ -69,6 +76,25 @@ export function interact(s: Sim): 'save' | undefined {
   }
   return undefined;
 }
+/**
+ * Equipa uma arma (único caminho usado por toque, HUD, diário e teclado).
+ * Trocar no meio da recarga cancela a recarga — antes o botão Arma ficava
+ * desabilitado durante a recarga e parecia quebrado no celular.
+ */
+export function equipWeapon(s: Sim, weapon: WeaponId): boolean {
+  if (s.weapon === weapon) return false;
+  s.weapon = weapon;
+  if (s.reload > 0) s.reload = 0;
+  tell(s, `${WEAPONS[weapon].name} equipada.`);
+  return true;
+}
+/** Botão Arma: cicla as 5 armas na ordem do inventário. */
+export function cycleWeapon(s: Sim, direction: 1 | -1 = 1): WeaponId {
+  const index = WEAPON_ORDER.indexOf(s.weapon);
+  const next = WEAPON_ORDER[(index + direction + WEAPON_ORDER.length) % WEAPON_ORDER.length] ?? 'sal';
+  equipWeapon(s, next);
+  return s.weapon;
+}
 export function reloadWeapon(s: Sim) {
   if (WEAPONS[s.weapon].melee || s.reload > 0 || s.ammo[s.weapon] >= WEAPONS[s.weapon].capacity || s.reserve[s.weapon] <= 0) return;
   s.reload = WEAPONS[s.weapon].reload; tell(s, 'Recarregando…');
@@ -79,12 +105,15 @@ export function fire(s: Sim, aimYaw: number) {
   const w = WEAPONS[s.weapon];
   if (!w.melee) s.ammo[s.weapon]--;
   s.shot = .22; s.cooldown = w.cooldown; s.action = w.cooldown; s.actionDuration = w.cooldown;
-  const candidates = s.monsters.filter(m => {
+  const inSight = s.monsters.filter(m => {
     const d = distance(s.player, m);
     const dot = ((m.x - s.player.x) * Math.sin(aimYaw) + (m.z - s.player.z) * Math.cos(aimYaw)) / Math.max(.01, d);
     return m.health > 0 && m.visible && d < w.range && dot > (w.melee ? -.15 : .82);
   }).sort((a, b) => distance(s.player, a) - distance(s.player, b));
+  // Fase 3: parede/casa/árvore entre o Mercer e a criatura bloqueia o tiro.
+  const candidates = inSight.filter(m => !segmentBlocked(s.player, m));
   const target = candidates[0];
+  if (!target && inSight.length > 0) tell(s, 'O tiro bateu num obstáculo. Mude de posição.');
   if (target) {
     const damage = weaponDamage(target.kind, s.weapon);
     if (target.caseId >= 0 && caseClues(s, target.caseId) < 3) { tell(s, 'A entidade está ancorada. Encontre as três pistas primeiro.'); return true; }
@@ -107,6 +136,9 @@ export function laySalt(s: Sim) {
   if (s.saltCount <= 0 || s.driving) { tell(s, 'Sem sal disponível. Reabasteça no diner.'); return; }
   s.saltCount--; s.salt = { x: s.player.x, z: s.player.z, life: 35 }; tell(s, 'Círculo de sal traçado. Demônios não atravessam a barreira.');
 }
+export function monsterRadius(kind: MonsterKind) {
+  return kind === 'lobisomem' ? 1 : kind === 'demonio' ? .72 : .62;
+}
 function approachAngle(current: number, target: number, amount: number) {
   const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
   return current + delta * amount;
@@ -128,6 +160,18 @@ export function step(s: Sim, input: Input, dt: number) {
     s.car.speed = Math.max(-12, Math.min(FEEL.CAR_MAX, s.car.speed));
     s.car.yaw -= input.strafe * FEEL.STEER * Math.min(1, Math.abs(s.car.speed) / 8) * Math.sign(s.car.speed) * dt;
     s.car.x += Math.sin(s.car.yaw) * s.car.speed * dt; s.car.z += Math.cos(s.car.yaw) * s.car.speed * dt;
+    // Colisão do carro: dois círculos (frente/traseira) aproximam a carroceria.
+    const fx = Math.sin(s.car.yaw); const fz = Math.cos(s.car.yaw);
+    let carHit = false;
+    for (const offset of [1.55, -1.55]) {
+      const probe = { x: s.car.x + fx * offset, z: s.car.z + fz * offset };
+      if (resolveCollisions(probe, 1.28)) {
+        carHit = true;
+        s.car.x += probe.x - (s.car.x + fx * offset);
+        s.car.z += probe.z - (s.car.z + fz * offset);
+      }
+    }
+    if (carHit) s.car.speed *= .3;
     s.player.x = s.car.x; s.player.z = s.car.z;
   } else {
     const length = Math.hypot(input.forward, input.strafe) || 1;
@@ -137,6 +181,7 @@ export function step(s: Sim, input: Input, dt: number) {
     s.player.moving = Math.hypot(dx, dz) > .1; s.player.running = input.run && s.player.moving;
     const speed = input.run ? FEEL.RUN : FEEL.WALK;
     s.player.x += dx * speed * dt; s.player.z += dz * speed * dt;
+    resolveCollisions(s.player, PLAYER_RADIUS);
     if (s.player.moving) s.player.yaw = Math.atan2(dx, dz);
     if (input.jump && s.player.y <= .01) s.player.vy = FEEL.JUMP;
     s.player.vy -= FEEL.GRAVITY * dt; s.player.y = Math.max(0, s.player.y + s.player.vy * dt);
@@ -150,6 +195,7 @@ export function step(s: Sim, input: Input, dt: number) {
     m.phase += dt; m.attack = Math.max(0, m.attack - dt); m.lunge = Math.max(0, m.lunge - dt);
     m.dashCooldown = Math.max(0, m.dashCooldown - dt); m.dashTime = Math.max(0, m.dashTime - dt);
     m.x += m.recoilX * dt; m.z += m.recoilZ * dt;
+    resolveCollisions(m, monsterRadius(m.kind));
     const recoilDamping = Math.exp(-10 * dt); m.recoilX *= recoilDamping; m.recoilZ *= recoilDamping;
     m.visible = m.kind === 'fantasma' || m.kind === 'espirito' ? Math.sin(m.phase * 1.3) > -.65 : true;
     const d = distance(s.player, m); s.emf = Math.max(s.emf, Math.max(0, 1 - d / 55));
@@ -165,8 +211,17 @@ export function step(s: Sim, input: Input, dt: number) {
       if (m.kind === 'vampiro' && d >= 4 && d <= 16 && m.dashCooldown === 0) { m.dashTime = .6; m.dashCooldown = 3; }
       if (m.kind === 'vampiro' && m.dashTime > 0) speed *= 2.8;
       const blocked = m.kind === 'demonio' && s.salt && distance(s.player, s.salt) < 4.5;
-      if (d > 2 && !blocked && m.visible) { m.x += (s.player.x - m.x) / d * speed * dt; m.z += (s.player.z - m.z) / d * speed * dt; }
-      if (d < 3 && m.attack === 0 && !blocked && m.visible) { s.health = Math.max(0, s.health - (night ? 14 : 9)); m.attack = 1.35; m.lunge = .42; }
+      if (d > 2 && !blocked && m.visible) {
+        const dirX = (s.player.x - m.x) / d; const dirZ = (s.player.z - m.z) / d;
+        m.x += dirX * speed * dt; m.z += dirZ * speed * dt;
+        // Desliza ao redor do obstáculo em vez de ficar preso de frente para a parede.
+        if (resolveCollisions(m, monsterRadius(m.kind))) {
+          const side = m.id % 2 ? 1 : -1;
+          m.x += -dirZ * side * speed * dt * .8; m.z += dirX * side * speed * dt * .8;
+          resolveCollisions(m, monsterRadius(m.kind));
+        }
+      }
+      if (d < 3 && m.attack === 0 && !blocked && m.visible && !segmentBlocked(m, s.player)) { s.health = Math.max(0, s.health - (night ? 14 : 9)); m.attack = 1.35; m.lunge = .42; }
     }
   }
   for (let i = 0; i < s.monsters.length; i++) {
@@ -178,6 +233,7 @@ export function step(s: Sim, input: Input, dt: number) {
       const nx = d > .001 ? dx / d : Math.sin(a.id + b.id + 1); const nz = d > .001 ? dz / d : Math.cos(a.id + b.id + 1); const push = (minimum - d) * .5;
       a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
     }
+    resolveCollisions(a, monsterRadius(a.kind));
     a.x = Math.max(-390, Math.min(390, a.x)); a.z = Math.max(-390, Math.min(390, a.z));
   }
   if (s.health <= 0) s.mode = 'dead';
@@ -210,6 +266,7 @@ export function loadSnapshot(raw: string | null): Sim | null {
     base.activeCase = CASES.find(c => !base.completed.includes(c.id))?.id ?? 0;
     if (typeof v['hour'] === 'number' && Number.isFinite(v['hour'])) base.hour = v['hour'] % 24;
     if (typeof v['weapon'] === 'string' && WEAPON_ORDER.includes(v['weapon'] as WeaponId)) base.weapon = v['weapon'] as WeaponId;
+    resolveCollisions(base.player, PLAYER_RADIUS);
     base.mode = 'playing'; tell(base, 'Bem-vindo de volta, Mercer. A estrada ainda espera.'); return base;
   } catch { return null; }
 }

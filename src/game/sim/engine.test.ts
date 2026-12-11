@@ -21,7 +21,7 @@ describe('Regras de caça', () => {
       expect(s.completed).toContain(c.id); expect(s.result).toBe(c.id);
     }
   });
-  it('círculo de sal impede dano de demônios', () => { const s = createGame(); s.mode = 'playing'; s.player.x = -65; s.player.z = -195; s.clues = CASES[2]?.clues.map(c => c.id) ?? []; const m = s.monsters[2]; if (!m) throw Error('Demônio ausente'); m.x = s.player.x; m.z = s.player.z; laySalt(s); step(s, still, .05); expect(s.health).toBe(100); expect(s.saltCount).toBe(2); });
+  it('círculo de sal impede dano de demônios', () => { const s = createGame(); s.mode = 'playing'; s.player.x = -65; s.player.z = -186; s.clues = CASES[2]?.clues.map(c => c.id) ?? []; const m = s.monsters[2]; if (!m) throw Error('Demônio ausente'); m.x = s.player.x; m.z = s.player.z; laySalt(s); step(s, still, .05); expect(s.health).toBe(100); expect(s.saltCount).toBe(2); });
   it('W segue a câmera e D aponta para a direita', () => { const s = createGame(); s.mode = 'playing'; const x = s.player.x; const z = s.player.z; step(s, { ...still, forward: 1 }, .05); expect(s.player.z).toBeLessThan(z); step(s, { ...still, strafe: 1 }, .05); expect(s.player.x).toBeGreaterThan(x); });
   it('E entra e sai do carro', () => { const s = createGame(); s.mode = 'playing'; s.player.x = s.car.x; s.player.z = s.car.z; interact(s); expect(s.driving).toBe(true); interact(s); expect(s.driving).toBe(false); });
   it('apenas o diner permite salvar e recarrega a saúde', () => { const s = createGame(); s.mode = 'playing'; s.health = 30; expect(interact(s)).toBeUndefined(); s.player.x = -15; s.player.z = 12; expect(interact(s)).toBe('save'); expect(s.health).toBe(100); });

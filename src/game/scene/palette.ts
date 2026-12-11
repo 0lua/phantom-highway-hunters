@@ -1,5 +1,5 @@
 import { Color, SRGBColorSpace } from 'three';
-const roles = ['sky', 'day', 'fog', 'ground', 'dust', 'asphalt', 'stripe', 'blood', 'paper', 'amber', 'jacket', 'denim', 'shirt', 'skin', 'metal', 'glass', 'chrome', 'wood', 'pine', 'leaves', 'stone', 'ghost', 'moon', 'water'] as const;
+const roles = ['sky', 'day', 'fog', 'ground', 'dust', 'asphalt', 'stripe', 'blood', 'paper', 'amber', 'jacket', 'denim', 'shirt', 'skin', 'metal', 'glass', 'chrome', 'wood', 'pine', 'leaves', 'stone', 'ghost', 'moon', 'water', 'hair', 'bone', 'cloth', 'rust'] as const;
 export type Palette = Record<typeof roles[number], Color>;
 export function readPalette(): Palette {
   const css = getComputedStyle(document.documentElement); const canvas = document.createElement('canvas'); canvas.width = 1; canvas.height = 1;
