@@ -339,3 +339,10 @@ mesma matemática de fog e descruzamento, modelos reais andando):
   `lobisomem-costas.png` (render offline do modelo simplificado).
 - Limitação: skinning por região não articula mandíbula/cauda/dedos;
   desempenho final só o celular do Paulo confirma.
+- Correção v8 (2026-12-12): Paulo viu o braço reconstruído
+  desproporcional. Causa: corte v7 (x .135/y .62) deixava resíduo do
+  cotoco e o ombro original mais grosso. Corte ampliado (x .12/y .74,
+  braço inteiro + ombro espelhados): bícep 0,076→0,090 igual ao
+  original (0,090), antebraço/garra largX iguais (0,082/0,069), ponta
+  da garra na mesma altura. Otimizado: 53.887 tris, 514 KB. Prévias
+  frente/costas atualizadas; publicado ?v=8.

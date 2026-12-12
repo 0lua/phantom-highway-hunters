@@ -3,10 +3,13 @@
 
 O braço esquerdo (x<0) termina no antebraço (~y .45 da altura), sem
 mão/garra; o direito (x>0) vai até ~y .35 com garra completa.
-Correção: remove os triângulos do braço defeituoso abaixo do ombro
-(centroide x<-.135 e y<.62) e duplica espelhados os triângulos do braço
-bom (centroide x>.135 e y<.62), com UV/normais espelhadas — textura e
-forma idênticas às do braço bom. O resto da malha não muda.
+Correção: remove o braço defeituoso inteiro, ombro incluído (centroide
+x<-.12 e .40<y<.74; ponta do cotoco x<-.145 abaixo de y .40, sem cortar
+coxa/tanga) e duplica espelhados os triângulos do braço bom (centroide
+x>.12 e .28<y<.74), com UV/normais espelhadas — textura e forma
+idênticas às do braço bom. Corte menor (v7: x .135/y .62) deixava
+resíduo do cotoco e o ombro original mais grosso, e o braço reconstruído
+ficava desproporcional na prévia.
 
 Uso: python3 modelos-3d/corrigir_braco_lobisomem.py [entrada] [saida]
 """
@@ -15,7 +18,7 @@ import numpy as np
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else 'modelos-3d/lobisomem-bruto.glb'
 DST = sys.argv[2] if len(sys.argv) > 2 else 'modelos-3d/lobisomem-braco-corrigido.glb'
-X_CUT, Y_CUT = 0.135, 0.62
+X_CUT, Y_CUT = 0.12, 0.74
 
 d = open(SRC, 'rb').read()
 ln = struct.unpack('<I', d[12:16])[0]
@@ -35,8 +38,10 @@ uv = np.frombuffer(acc_bytes(prim['attributes']['TEXCOORD_0']), dtype=np.float32
 idx = np.frombuffer(acc_bytes(prim['indices']), dtype=np.uint32).reshape(-1, 3).copy()
 
 cent = pos[idx].mean(1)
-bad = (cent[:, 0] < -X_CUT) & (cent[:, 1] < Y_CUT)
-good = (cent[:, 0] > X_CUT) & (cent[:, 1] < Y_CUT)
+bad = (cent[:, 0] < -X_CUT) & (cent[:, 1] < Y_CUT) & (cent[:, 1] > 0.40)
+# ponta do cotoco abaixo de y .40, sem cortar coxa/tanga (x > -.145)
+bad |= (cent[:, 0] < -0.145) & (cent[:, 1] <= 0.40) & (cent[:, 1] > 0.28)
+good = (cent[:, 0] > X_CUT) & (cent[:, 1] < Y_CUT) & (cent[:, 1] > 0.28)
 print(f'tris total {len(idx)}, removidos (cotoco) {bad.sum()}, espelhados (braço bom) {good.sum()}')
 
 # Vértices do braço bom espelhados em x (normais idem), winding invertido.
