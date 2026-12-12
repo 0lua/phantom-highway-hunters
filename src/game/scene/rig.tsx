@@ -12,10 +12,13 @@ export type Vec3 = [number, number, number];
 type Mat = {
   color: Color | number; rough?: number; metal?: number;
   emissive?: Color | number; ei?: number; opacity?: number; flat?: boolean;
+  /** Força do reflexo de ambiente (IBL). Padrão contido p/ a noite não lavar. */
+  env?: number;
 };
 function materialProps(m: Mat) {
   return {
     color: m.color, roughness: m.rough ?? .85, metalness: m.metal ?? 0,
+    envMapIntensity: m.env ?? .5,
     ...(m.emissive !== undefined ? { emissive: m.emissive, emissiveIntensity: m.ei ?? 1 } : {}),
     ...(m.opacity !== undefined ? { transparent: true, opacity: m.opacity, depthWrite: m.opacity > .6 } : {}),
     flatShading: m.flat ?? false,
@@ -76,7 +79,7 @@ export function Spikes({ items, ...mat }: Mat & { items: InstanceItem[] }) {
 export function Eye({ pos, r = .045, color }: { pos: Vec3; r?: number; color: Color | number }) {
   return <mesh position={pos}>
     <sphereGeometry args={[r, 8, 6]} />
-    <meshStandardMaterial color={color} emissive={color} emissiveIntensity={3.2} roughness={.3} />
+    <meshStandardMaterial color={color} emissive={color} emissiveIntensity={4.2} roughness={.3} envMapIntensity={.4} />
   </mesh>;
 }
 

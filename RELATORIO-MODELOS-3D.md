@@ -1,0 +1,140 @@
+# Rodada MODELOS 3D REAIS — relatório (2026-12-11/12)
+
+Objetivo: converter as imagens de referência do Paulo em modelos 3D reais
+(GLB texturizado) via geradores image-to-3D gratuitos e integrá-los ao jogo,
+substituindo os personagens procedurais por código que ele rejeitou.
+Autorização dele: "Pode enviar minhas imagens pro gerador 3D" (só essas
+imagens, só para esse fim).
+
+## Resultado honesto
+
+**Nenhum GLB foi obtido nesta rodada.** Todas as lanes gratuitas sem conta
+acessíveis por API estavam fora do ar, com cota anônima esgotada ou travadas.
+O que ficou pronto: recortes limpos das 8 referências, infraestrutura completa
+de integração de GLB no jogo (testada, com fallback procedural) e o plano
+concreto abaixo para gerar os modelos. Nada foi publicado nesta rodada; o
+link jogável continua na versão anterior (a publicação da rodada de
+referências já estava pendente de aprovação do push).
+
+## Tentativas de geração (evidência)
+
+| Lane | Resultado |
+|---|---|
+| three.ws Forge `/api/forge` (grátis, multi-view, rig) | HTTP 530 (fora do ar) em todas as checagens |
+| HF Space `trellis-community/TRELLIS` (TRELLIS v1 texturizado, anônimo) | Upload + preprocess OK; geração falhou 2× (multi-view frente/costas e vista única) com erro genérico — cota ZeroGPU anônima é 120 s/dia (~1 modelo/dia) e aparentemente já estava consumida/indisponível para esta VM |
+| codepawl free-3d-assets (TRELLIS.2, 5/dia) | Job do caçador aceito (`34a837559336`), mas ficou `queued` por 10+ min sem processar (processador do dono offline) |
+| 3D Valley (TRELLIS.2 grátis sem conta) | Só pela página web (navegador); API exige conta + créditos |
+| Hunyuan3D 2.1 HF | Anônimo só forma sem textura; texturizado exige PRO |
+| microsoft/TRELLIS.2 oficial | Geração fundida em 240 s — rejeitada sem PRO |
+| TripoSR / Stable Fast 3D / TripoSG | Spaces quebrados |
+
+Script reutilizável da lane HF: `modelos-3d/gerar_trellis.py`
+(`python3 modelos-3d/gerar_trellis.py saida.glb frente.png [costas.png]`).
+
+## Recortes prontos
+
+`referencias-recortes/` — 16 PNGs conferidos visualmente (frente/costas de
+caçador, parceira, vampiro, lobisomem, fantasma, demônio, policial; carro
+frente/traseira da miniatura em fundo branco). Observações: lobisomem já vem
+cortado nas bordas na referência original; carro em resolução baixa.
+
+## Infraestrutura de integração (pronta e testada)
+
+`src/game/scene/glb/`:
+- `models.ts` — registro dos 8 atores, todos `url: null` (= procedural,
+  jogo visualmente idêntico hoje). Carregador base64→Blob URL incluído.
+- `skin.ts` — skinning gerado em runtime por região (13 ossos), pesos
+  suaves somando 1, pose normalizada (andar/correr/atacar/dash/espasmo).
+- `GlbActor.tsx` — carrega/normaliza GLB, sockets (mão direita/esquerda,
+  costas, cabeça), geometria compartilhada entre instâncias.
+- `GlbBoundary.tsx` — Suspense + ErrorBoundary; erro de GLB nunca derruba
+  o jogo, procedural aparece desde o 1º frame.
+- Ligados atrás do registro: vampiro, policial, lobisomem, fantasma/
+  espírito (fade), demônio (espasmo) e parceira. Caçador e carro com
+  suporte pronto e padrão documentado em `src/game/scene/glb/README.md`
+  (armas no socket da mão; carro rígido por comprimento + faróis overlay).
+- Hospedagem no Pages: base64 preguiçoso (chunk lazy) recomendado, pois o
+  push é snapshot só-texto; alternativa asset do Lovable via `assetUrl`.
+- Testes: **145/145** (14 novos), `tsc` limpo, `build` e `build:pages` OK,
+  `docs/` atualizado localmente. Sem push, sem workflow, Lovable intacto.
+
+## Plano concreto para gerar os modelos (próxima rodada)
+
+1. **Navegador ao vivo (agente pai)**: 3D Valley
+   (https://3dvalley.com/tools/create/image-to-3d) — TRELLIS.2 grátis sem
+   conta, cota diária própria; MeshShift (1 modelo grátis/dia sem conta);
+   free.ai web. Cada lane rende ~1 modelo/dia — priorizar caçador,
+   parceira, lobisomem, vampiro, fantasma, demônio, policial, carro,
+   usando os recortes de `referencias-recortes/`.
+2. **Retestar three.ws** (`GET https://three.ws/api/forge?health=1`): se
+   voltar, é a lane de lote (multi-view frente/costas + rig gratuito).
+3. **HF TRELLIS**: 1 modelo/dia via `modelos-3d/gerar_trellis.py` quando a
+   cota anônima resetar (24 h após o 1º uso). Conta HF gratuita (se o Paulo
+   aprovar criar) sobe para 5 min/dia (~2 modelos/dia).
+4. Ao obter cada GLB: otimizar (`npx -y @gltf-transform/cli optimize
+   --compress meshopt --texture-compress webp --texture-size 1024
+   --simplify`), conferir visualmente frente/costas, registrar em
+   `models.ts` (3 passos no README), gerar prévias novas em
+   `~/workspace/your_files/` e só então publicar (push pode gerar cartão de
+   aprovação para o Paulo).
+
+## Limitações honestas
+
+- Fidelidade: image-to-3D inventa costas/lados ocultos; multi-view
+  frente/costas melhora muito quando a lane aceita.
+- Animação sem rig completo: skinning por região não articula dedos,
+  mandíbula, cauda nem cabelo; capa segue o quadril. Rig de verdade só se
+  a lane do three.ws voltar ou com serviço de auto-rig.
+- Desempenho final só o celular do Paulo confirma.
+- Prévias em `~/workspace/your_files/` continuam sendo as procedurais
+  rejeitadas — só serão substituídas quando houver modelo real para mostrar.
+
+## Atualização 2026-12-12 — caçador e parceira reais integrados
+
+Dois modelos baixados pelo navegador (lanes gratuitas, imagens autorizadas
+pelo Paulo) foram conferidos visualmente contra as referências, otimizados
+e integrados ao jogo:
+
+### Caçador (3D Valley / TRELLIS.2)
+- Bruto: 198.858 tris, 7,9 MB, textura 2048. Visual conferido frente/
+  costas/lado: fiel à referência (óculos, barba, jaqueta de couro,
+  bandoleira, espingarda nas costas, adaga, pochetes, jeans, botas).
+- Otimizado (`modelos-3d/cacador-otimizado.glb`): **48.294 tris, 914 KB**
+  (simplify 0,2 + meshopt + textura webp 1024). Render da versão decimada
+  conferido: sem perda visual perceptível.
+- No jogo: substitui o procedural (fallback mantido), altura 1,86 m,
+  skinning por região, poses por arma (armR/armL explícitos no GlbPose),
+  armas procedurais no socket da mão direita, flash/slash reaproveitados.
+  A espingarda já vem modelada nas costas do GLB (backGun procedural
+  desligado nesse caminho — ela aparece mesmo com a espingarda na mão).
+
+### Parceira (MeshShift figurine)
+- Bruto: 63.132 tris, 1,4 MB, **sem textura** (cinza de estatueta) e
+  sobre base redonda. Forma fiel (cabelo longo, camisa aberta, mãos nos
+  bolsos, pernas cruzadas da referência).
+- Tratamento (`modelos-3d/colorir_parceira.py`): base removida por
+  recorte de altura, cores projetadas das referências frente/costas
+  (UV ortográfico por normal, fundo estendido nas bordas), decimação e
+  reprojeção do UV, normais geradas.
+- Otimizado (`modelos-3d/parceira-otimizada.glb`): **59.238 tris,
+  418 KB** (meshopt + webp). Frente/costas conferidas: xadrez vermelho,
+  regata marrom, fivela, jeans e botas fiéis; laterais com leve
+  esticamento de textura (limite da projeção).
+- No jogo: substitui a procedural (fallback mantido), acompanha o
+  jogador, some no banco do carona e conversa como antes.
+
+### Entrega dos arquivos
+Base64 preguiçoso em `src/game/scene/glb/data/{cacador,parceira}.ts`
+(string única — concatenação estoura a memória do bundler), chunks
+separados no build do Pages (caçador ~1,22 MB, parceira ~0,56 MB antes
+de gzip). Testes 145/145, tsc limpo, builds normal e Pages OK,
+`docs/` atualizado.
+
+### Limitações honestas
+- Skinning por região (sem rig): mãos no quadril do caçador e pernas
+  cruzadas/mãos nos bolsos da parceira deformam de forma aproximada ao
+  andar/atirar; conferir no celular.
+- Desempenho: caçador+parceira somam ~108 mil tris; só o aparelho do
+  Paulo confirma a fluidez.
+- Restam procedurais: vampiro, lobisomem, fantasma/espírito, demônio,
+  policial e carro — aguardando lanes gratuitas gerarem os GLBs.

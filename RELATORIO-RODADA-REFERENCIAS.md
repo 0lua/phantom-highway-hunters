@@ -93,3 +93,22 @@ dentro dos interiores; uma única luz interior segue o jogador (custo fixo).
 5. Dirigir o carro novo: entrar/sair, acelerar, frear, ré, freio de mão, faróis à
    noite, bater de leve numa casa.
 6. Ver vampiro, lobisomem, fantasma/espírito e demônio de olhos pretos.
+
+## Parceira + refação de qualidade visual
+- **Parceira (segunda caçadora)**: cabelo castanho longo ondulado com franja, camisa
+  xadrez vermelha/laranja aberta, regata marrom, colar, cinto com fivela redonda
+  prateada, jeans skinny, botas marrons. Nasce no diner, acompanha o jogador
+  (~3 m, corre para alcançar, para quando ele para, desvia de paredes/monstro,
+  reaparece se ficar presa), vai no banco do carona (escondida atrás do vidro opaco
+  e desce pela porta do passageiro) e conversa com falas pt-BR (E/Ação).
+- **Qualidade**: Paulo rejeitou as primeiras prévias (blocky, bolinhas, boneco).
+  Todos os modelos foram refeitos com geometria suave esculpida (lofts/tubos/
+  superfícies paramétricas, smooth shading, texturas procedurais, PBR), proporções
+  humanas normais e prévias de estúdio conferidas visualmente, com rodadas de refino
+  nos defeitos apontados (gola-funil, cabelo-tentáculo, regata-faixa, rosto cartoon).
+  Cena com ACES/HDR, lua com sombras, pool de luzes dos lugares, céu em gradiente,
+  fog e materiais com bump/rugosidade.
+- Testes finais: **131/131** (12 arquivos), tsc limpo, builds OK.
+- Limitação honesta: é 3D estilizado bem-feito procedural, não fotorrealismo nível
+  avatar renderizado; desempenho final (modelos ~25–32 mil tris, parceira ~73 mil)
+  precisa do teste no celular do Paulo.

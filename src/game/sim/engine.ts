@@ -2,6 +2,7 @@ import { BESTIARY, CASES, WEAPONS, WEAPON_ORDER, WOLF_VARIANTS, distance, terrai
 import { pointInObstacle, resolveCollisions, segmentBlocked } from './world';
 import { unstickPosition } from './recovery';
 import { createPoliceman, nearPoliceman, policemanLine, resolvePolicemanCollision, stepPoliceman, type Policeman } from './policeman';
+import { createPartner, nearPartner, partnerLine, stepPartner, type Partner } from './partner';
 export const SAVE_KEY = 'estrada-sobrenatural-save-v1';
 export const PLAYER_RADIUS = .55;
 // Carro: aceleração/drag calibrados p/ velocidade final realista (~30 m/s =
@@ -25,6 +26,7 @@ export type Sim = {
   salt: { x: number; z: number; life: number } | null; saltCount: number; emf: number;
   notice: string; noticeUntil: number; mode: 'menu' | 'playing' | 'paused' | 'dead'; result: number | null;
   policeman: Policeman;
+  partner: Partner;
 };
 export type Input = { forward: number; strafe: number; run: boolean; jump: boolean; yaw: number };
 export function spawnMonster(id: number, kind: MonsterKind, x: number, z: number, caseId: number, random: () => number = () => 0): Monster {
@@ -53,6 +55,8 @@ export function createGame(random: () => number = () => 0): Sim {
     ]),
     salt: null, saltCount: 3, emf: 0, notice: '', noticeUntil: 0, mode: 'menu', result: null,
     policeman: createPoliceman(),
+    // Parceira nasce fresca no diner; fora do save de propósito.
+    partner: createPartner(),
   };
 }
 export function tell(s: Sim, text: string) { s.notice = text; s.noticeUntil = s.time + 5; }
@@ -120,7 +124,7 @@ const DINER_SAVE_POINT = { x: -15, z: 12 };
  * tinha prioridade absoluta num raio de 8 m), nem o carro pode bloquear o
  * salvamento de quem está na porta do diner.
  */
-export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman' | null {
+export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman' | 'partner' | null {
   if (s.driving) return 'car';
   const nearCar = carBodyDistance(s.car, s.player) < CAR_ENTRY_RANGE;
   const nearDiner = distance(s.player, DINER_SAVE_POINT) < 8;
@@ -128,9 +132,11 @@ export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman
   if (nearDiner) return 'diner';
   if (nearCar) return 'car';
   if (nearestClue(s)) return 'clue';
-  // Conversa opcional com o policial: prioridade mais baixa, nunca bloqueia
-  // carro, save no diner nem pista.
-  return nearPoliceman(s.policeman, s.player) ? 'policeman' : null;
+  // Conversas opcionais: prioridade mais baixa, nunca bloqueiam carro,
+  // save no diner nem pista. A parceira acompanha o jogador, então fica
+  // abaixo do policial — senão ela roubaria a conversa na delegacia.
+  if (nearPoliceman(s.policeman, s.player)) return 'policeman';
+  return nearPartner(s.partner, s.player) ? 'partner' : null;
 }
 export function nearbyInteraction(s: Sim): string | null {
   const target = interactionTarget(s);
@@ -141,6 +147,7 @@ export function nearbyInteraction(s: Sim): string | null {
     if (clue) return s.flashlight ? `Investigar ${clue.name.toLowerCase()}` : 'Ligar a lanterna para investigar';
   }
   if (target === 'policeman') return 'Falar com o policial de Ashwood';
+  if (target === 'partner') return 'Falar com a parceira';
   return null;
 }
 export function interact(s: Sim): 'save' | undefined {
@@ -175,6 +182,10 @@ export function interact(s: Sim): 'save' | undefined {
   if (target === 'policeman') {
     tell(s, policemanLine(s.policeman.talks));
     s.policeman.talks++;
+  }
+  if (target === 'partner') {
+    tell(s, partnerLine(s.partner.talks));
+    s.partner.talks++;
   }
   return undefined;
 }
@@ -369,6 +380,9 @@ export function step(s: Sim, input: Input, dt: number) {
   if (!s.driving && resolvePolicemanCollision(s.policeman, s.player, PLAYER_RADIUS)) {
     resolveCollisions(s.player, PLAYER_RADIUS);
   }
+  // Parceira: acompanha a pé, vai de carona dirigindo, nunca empurra o
+  // jogador (quem sai da frente é ela) e não entra no save.
+  stepPartner(s.partner, { player: s.player, driving: s.driving, car: s.car, monsters: s.monsters }, dt);
   s.player.x = Math.max(-390, Math.min(390, s.player.x)); s.player.z = Math.max(-390, Math.min(390, s.player.z));
   s.car.x = Math.max(-390, Math.min(390, s.car.x)); s.car.z = Math.max(-390, Math.min(390, s.car.z));
   s.emf = 0;

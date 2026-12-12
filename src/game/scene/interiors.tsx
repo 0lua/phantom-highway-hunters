@@ -23,7 +23,10 @@ export function WindowUnit({ pos, lit, palette: p, rotationY = 0, boarded = fals
   { pos: [number, number, number]; lit: boolean; palette: Palette; rotationY?: number; boarded?: boolean }) {
   return <group position={pos} rotation={[0, rotationY, 0]}>
     <Box pos={[0, 0, 0]} size={[1.06, 1.36, .1]} color={p.paper} shadow={false} />
-    <Box pos={[0, 0, .04]} size={[.88, 1.18, .08]} color={lit ? p.amber : p.glass} emissive={lit} shadow={false} />
+    {/* acesa: emissivo forte o bastante p/ o glow do FilmPass pegar;
+        apagada: vidro liso que devolve o luar/poste */}
+    <Box pos={[0, 0, .04]} size={[.88, 1.18, .08]} color={lit ? p.amber : p.glass} emissive={lit}
+      glow={2.6} rough={lit ? .35 : .14} metal={lit ? 0 : .25} env={lit ? .3 : 1.1} shadow={false} />
     <Box pos={[0, 0, .09]} size={[.06, 1.18, .04]} color={p.paper} shadow={false} />
     <Box pos={[0, 0, .09]} size={[.88, .06, .04]} color={p.paper} shadow={false} />
     {boarded && <>
@@ -317,16 +320,16 @@ export function Furniture({ palette: p }: { palette: Palette }) {
       {group.shape === 'box' && <boxGeometry args={[1, 1, 1]} />}
       {group.shape === 'cyl' && <cylinderGeometry args={[.5, .5, 1, 10]} />}
       {group.shape === 'sphere' && <sphereGeometry args={[.5, 10, 8]} />}
-      <meshStandardMaterial color={p[group.color]} roughness={.85}
-        {...(group.emissive ? { emissive: p[group.color], emissiveIntensity: 1.9 } : {})} />
+      <meshStandardMaterial color={p[group.color]} roughness={.85} envMapIntensity={.4}
+        {...(group.emissive ? { emissive: p[group.color], emissiveIntensity: 2.5 } : {})} />
     </Instances>)}</>;
 }
 
 const LIGHT_STYLE: Record<InteriorSpec['light'], { role: Role; intensity: number; flicker: number }> = {
-  quente: { role: 'amber', intensity: 30, flicker: 0 },
-  frio: { role: 'ghost', intensity: 17, flicker: .25 },
-  vermelho: { role: 'blood', intensity: 20, flicker: .55 },
-  vela: { role: 'amber', intensity: 15, flicker: .4 },
+  quente: { role: 'amber', intensity: 42, flicker: 0 },
+  frio: { role: 'ghost', intensity: 24, flicker: .25 },
+  vermelho: { role: 'blood', intensity: 28, flicker: .55 },
+  vela: { role: 'amber', intensity: 20, flicker: .4 },
 };
 
 /** Uma luz só para todos os interiores: acende no clima do lugar onde o

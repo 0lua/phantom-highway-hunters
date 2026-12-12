@@ -5,7 +5,8 @@ import { terrainHeight } from '../sim/content';
 import { GAS_STATION, MARKET, POLICE, TRAILER, specOf } from '../sim/world';
 import type { Palette } from './palette';
 import type { TextureSet } from './textures';
-import { Box, Label, RoofPrism } from './props';
+import { Box, Label, PlaceLight, RoofPrism } from './props';
+import { roughnessOf } from './textures';
 import { EntryBush, Shell, WindowUnit } from './interiors';
 import { Ball } from './rig';
 
@@ -13,7 +14,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
   return <group position={[GAS_STATION.x, terrainHeight(GAS_STATION.x, GAS_STATION.z), GAS_STATION.z]}>
     {/* pátio de asfalto ligando a loja à estrada */}
     <mesh position={[-8, .03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[26, 21]} /><meshStandardMaterial color={p.paper} map={tex.asphalt} roughness={.95} />
+      <planeGeometry args={[26, 21]} /><meshStandardMaterial color={p.paper} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.25} roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
     </mesh>
     {/* loja do posto (frente para a estrada) */}
     <group rotation={[0, GAS_STATION.yaw, 0]}>
@@ -30,6 +31,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
     </group>
     {/* cobertura sobre as bombas */}
     <Box pos={[-8.5, 4.75, 0]} size={[8.6, .4, 15.6]} color={p.paper} />
+    <Box pos={[-8.5, 4.52, 0]} size={[7.6, .08, 14.4]} color={p.amber} emissive glow={2.2} shadow={false} />
     <Box pos={[-8.5, 4.45, 0]} size={[8.8, .28, 15.8]} color={p.blood} />
     <Label text="GASOLINA" palette={p} position={[-12.85, 4.6, 0]} width={7} height={1.1} neon rotationY={-Math.PI / 2} />
     {([[-12, -6.5], [-12, 6.5], [-5, -6.5], [-5, 6.5]] as [number, number][]).map(([x, z], i) =>
@@ -49,7 +51,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
       </mesh>
       <mesh position={[0, 2.55, 0]}>
         <sphereGeometry args={[.13, 8, 6]} />
-        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2.4} />
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.2} />
       </mesh>
     </group>)}
     {/* letreiro alto + quadro de preços */}
@@ -66,7 +68,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
     {[-4.6, -3.7].map(x => <mesh key={x} position={[x, .55, -8.4]} castShadow>
       <cylinderGeometry args={[.42, .42, 1.1, 11]} /><meshStandardMaterial color={p.rust} roughness={.8} metalness={.3} />
     </mesh>)}
-    <pointLight position={[-8.5, 4.1, 0]} color={p.amber} intensity={40} distance={30} decay={2} />
+    <PlaceLight position={[-8.5, 4.1, 0]} color={p.amber} intensity={62} distance={32} />
   </group>;
 }
 
@@ -118,7 +120,7 @@ function PoliceStation({ palette: p, tex }: { palette: Palette; tex: TextureSet 
       rotationY={side * Math.PI / 2} lit={side > 0} />)}
     <mesh position={[1.35, 2.75, 4.25]}>
       <sphereGeometry args={[.12, 8, 6]} />
-      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2.6} />
+      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.4} />
     </mesh>
     {/* quadro de avisos + mastro com bandeira */}
     <Box pos={[-1.9, 1.7, 4.12]} size={[1.5, 1.15, .09]} color={p.wood} map={tex.wood} shadow={false} />
@@ -132,7 +134,7 @@ function PoliceStation({ palette: p, tex }: { palette: Palette; tex: TextureSet 
       <Ball pos={[0, 7.08, 0]} scale={[.11, .11, .11]} color={p.amber} rough={.35} metal={.7} />
     </group>
     <EntryBush pos={[-2.6, .5, 4.8]} palette={p} /><EntryBush pos={[2.6, .5, 4.8]} palette={p} />
-    <pointLight position={[0, 3, 6.5]} color={p.amber} intensity={24} distance={24} decay={2} />
+    <PlaceLight position={[0, 3, 6.5]} color={p.amber} intensity={38} distance={26} />
   </group>;
 }
 
@@ -155,7 +157,7 @@ function Trailer({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     {Array.from({ length: 9 }, (_, i) => <mesh key={i}
       position={[-3.6 + i * .9, 2.42 - Math.sin(i / 8 * Math.PI) * .22, 2.05]}>
       <sphereGeometry args={[.065, 7, 6]} />
-      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2.4} />
+      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.2} />
     </mesh>)}
     {/* rodas, macacos e engate */}
     {[-1, 1].map(side => <mesh key={side} position={[.7, .44, side * 1.82]} rotation={[Math.PI / 2, 0, 0]} castShadow>
@@ -188,7 +190,7 @@ function Trailer({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
         <meshStandardMaterial color={p.amber} emissive={p.blood} emissiveIntensity={1.5} />
       </mesh>
     </group>
-    <pointLight position={[-1.6, 2.2, 3.4]} color={p.amber} intensity={18} distance={20} decay={2} />
+    <PlaceLight position={[-1.6, 2.2, 3.4]} color={p.amber} intensity={28} distance={22} />
   </group>;
 }
 

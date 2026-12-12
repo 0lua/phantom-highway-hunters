@@ -7,7 +7,8 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import {
   AdditiveBlending, BufferGeometry, CanvasTexture, Color, DoubleSide, Float32BufferAttribute,
-  InstancedMesh, Object3D, SRGBColorSpace, type Group, type MeshStandardMaterial, type PointLight,
+  InstancedMesh, Object3D, SRGBColorSpace, Vector3,
+  type Group, type MeshBasicMaterial, type MeshStandardMaterial, type PointLight,
 } from 'three';
 import { terrainHeight } from '../sim/content';
 import {
@@ -15,7 +16,7 @@ import {
 } from '../sim/world';
 import { useGame } from '../store';
 import type { Palette } from './palette';
-import type { TextureSet } from './textures';
+import { glowTexture, roughnessOf, type TextureSet } from './textures';
 import { Ball } from './rig';
 
 export function Label({ text, sub = '', palette: p, position, width = 8, height = 2.5, neon = false, flicker = false, rotationY = 0 }:
@@ -33,25 +34,40 @@ export function Label({ text, sub = '', palette: p, position, width = 8, height 
   }, [text, sub, p]);
   useEffect(() => () => texture.dispose(), [texture]);
   const material = useRef<MeshStandardMaterial>(null);
+  const glow = useRef<MeshBasicMaterial>(null);
   useFrame(({ clock }) => {
-    if (!material.current || !flicker) return;
+    if (!flicker) return;
     const t = clock.elapsedTime;
     const drop = Math.sin(t * 23.7) * Math.sin(t * 5.1) > .93 || Math.sin(t * 2.3) > .995;
-    material.current.emissiveIntensity = drop ? .25 : neon ? 1.7 : .5;
+    if (material.current) material.current.emissiveIntensity = drop ? .3 : neon ? 2.4 : .5;
+    if (glow.current) glow.current.opacity = drop ? .04 : .3;
   });
-  return <mesh position={position} rotation={[0, rotationY, 0]}>
-    <planeGeometry args={[width, height]} />
-    <meshStandardMaterial ref={material} map={texture} emissiveMap={texture} emissive={p.paper}
-      emissiveIntensity={neon ? 1.7 : .18} roughness={.7} side={DoubleSide} />
-  </mesh>;
+  return <group position={position} rotation={[0, rotationY, 0]}>
+    {/* halo aditivo barato atrás do neon (sem bloom de verdade) */}
+    {neon && <mesh position={[0, 0, -.06]} scale={[width * 1.35, height * 2.1, 1]}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial ref={glow} map={glowTexture()} color={p.amber} transparent opacity={.3}
+        blending={AdditiveBlending} depthWrite={false} side={DoubleSide} />
+    </mesh>}
+    <mesh>
+      <planeGeometry args={[width, height]} />
+      <meshStandardMaterial ref={material} map={texture} emissiveMap={texture} emissive={p.paper}
+        emissiveIntensity={neon ? 2.4 : .18} roughness={.7} envMapIntensity={.35} side={DoubleSide} />
+    </mesh>
+  </group>;
 }
 
-export function Box({ pos, size, color, map, emissive = false, rotation = 0, shadow = true }:
-  { pos: [number, number, number]; size: [number, number, number]; color: Color; map?: CanvasTexture; emissive?: boolean; rotation?: number; shadow?: boolean }) {
+export function Box({ pos, size, color, map, emissive = false, rotation = 0, shadow = true, glow = 2.1, rough, metal = 0, env = .45 }:
+  { pos: [number, number, number]; size: [number, number, number]; color: Color; map?: CanvasTexture; emissive?: boolean; rotation?: number; shadow?: boolean; glow?: number; rough?: number; metal?: number; env?: number }) {
+  const roughnessMap = roughnessOf(map);
   return <mesh position={pos} rotation={[0, rotation, 0]} castShadow={shadow} receiveShadow>
     <boxGeometry args={size} />
-    <meshStandardMaterial color={color} map={map ?? null} roughness={emissive ? .25 : .85}
-      {...(emissive ? { emissive: color } : {})} emissiveIntensity={emissive ? 1.5 : 0} />
+    <meshStandardMaterial color={color} map={map ?? null}
+      bumpMap={map ?? null} bumpScale={map ? .35 : 0}
+      roughnessMap={roughnessMap ?? null}
+      roughness={rough ?? (emissive ? .3 : roughnessMap ? .98 : .85)}
+      metalness={metal} envMapIntensity={env}
+      {...(emissive ? { emissive: color } : {})} emissiveIntensity={emissive ? glow : 0} />
   </mesh>;
 }
 
@@ -71,7 +87,8 @@ export function RoofPrism({ pos, w, h, d, color, map }: { pos: [number, number, 
   }, [w, h, d]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} position={pos} castShadow receiveShadow>
-    <meshStandardMaterial color={color} map={map ?? null} roughness={.95} side={DoubleSide} />
+    <meshStandardMaterial color={color} map={map ?? null} bumpMap={map ?? null} bumpScale={map ? .3 : 0}
+      roughnessMap={roughnessOf(map) ?? null} roughness={.98} envMapIntensity={.35} side={DoubleSide} />
   </mesh>;
 }
 
@@ -98,7 +115,8 @@ export function DirtPath({ from, to, width, tex }: { from: [number, number]; to:
   }, [from, to, width]);
   useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} receiveShadow>
-    <meshStandardMaterial map={tex.dirt} roughness={1} />
+    <meshStandardMaterial map={tex.dirt} bumpMap={tex.dirt} bumpScale={.3}
+      roughnessMap={roughnessOf(tex.dirt) ?? null} roughness={1} envMapIntensity={.3} />
   </mesh>;
 }
 
@@ -136,7 +154,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       const haunted = s.monsters.some(m => m.health > 0 && (m.kind === 'fantasma' || m.kind === 'espirito') &&
         Math.hypot(m.x - lamp.x, m.z - lamp.z) < 30);
       const flicker = haunted ? (Math.sin(clock.elapsedTime * 31 + i * 7) > .1 ? 1 : .12) : 1;
-      light.intensity = (1 - daylight) * 65 * flicker;
+      light.intensity = (1 - daylight) * 85 * flicker;
     });
   });
   return <>
@@ -147,11 +165,19 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       <boxGeometry args={[1.6, .09, .12]} /><meshStandardMaterial color={p.metal} roughness={.6} metalness={.5} />
     </Instances>
     <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.78, l.z], scale: [1, 1, 1] }))}>
-      <boxGeometry args={[.55, .13, .3]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2.6} roughness={.3} />
+      <boxGeometry args={[.55, .13, .3]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.6} roughness={.3} />
     </Instances>
-    <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.7, l.z], scale: [1.15, .8, 1.15] }))}>
+    <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.7, l.z], scale: [1.6, 1.05, 1.6] }))}>
       <sphereGeometry args={[1, 10, 8]} />
-      <meshBasicMaterial color={p.amber} transparent opacity={.13} blending={AdditiveBlending} depthWrite={false} />
+      <meshBasicMaterial color={p.amber} transparent opacity={.1} blending={AdditiveBlending} depthWrite={false} />
+    </Instances>
+    {/* poça de luz no asfalto sob cada poste (1 draw call p/ todos) */}
+    <Instances items={LAMPS.map(l => ({
+      pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + .06, l.z],
+      rot: [-Math.PI / 2, 0, 0] as [number, number, number], scale: [5.2, 5.2, 1] as [number, number, number],
+    }))}>
+      <planeGeometry args={[1, 1]} />
+      <meshBasicMaterial color={p.amber} map={glowTexture()} transparent opacity={.16} blending={AdditiveBlending} depthWrite={false} />
     </Instances>
     {[0, 1, 2].map(i => <pointLight key={i} ref={l => { lights.current[i] = l; }} color={p.amber} intensity={0} distance={30} decay={1.8} />)}
   </>;
@@ -312,6 +338,62 @@ export function Mist({ palette: p }: { palette: Palette }) {
   return <group ref={group}>{spots.map((spot, i) =>
     <mesh key={i} position={[spot.x, terrainHeight(spot.x, spot.z) + 1.1, spot.z]} rotation={[-Math.PI / 2, 0, 0]}>
       <circleGeometry args={[spot.scale, 20]} />
-      <meshBasicMaterial color={p.ghost} transparent opacity={.055} depthWrite={false} />
+      {/* gradiente radial = borda macia, sem o círculo duro de antes */}
+      <meshBasicMaterial color={p.ghost} map={glowTexture()} transparent opacity={.17} depthWrite={false} />
     </mesh>)}</group>;
+}
+
+/** Luz quente fixa de um lugar (diner, motel, posto…).
+ *
+ *  Antes cada lugar tinha seu pointLight próprio: 7 luzes pontuais extras
+ *  compiladas em TODOS os shaders da cena, mesmo a 300m de distância — o
+ *  custo por fragmento no celular era pago sempre. Agora os lugares só se
+ *  registram aqui e um pool de 3 luzes reais (PlaceLightPool) assume as 3
+ *  mais perto do jogador, com fade por distância. Número de luzes no
+ *  shader fica constante (sem recompilação) e bem menor. */
+type PlaceLightSpec = {
+  anchor: Object3D; color: Color; intensity: number; distance: number; decay: number;
+};
+const placeLights = new Set<PlaceLightSpec>();
+
+export function PlaceLight({ position, color, intensity, distance = 28, decay = 2 }:
+  { position: [number, number, number]; color: Color; intensity: number; distance?: number; decay?: number }) {
+  const anchor = useRef<Object3D>(null);
+  useEffect(() => {
+    if (!anchor.current) return;
+    const spec: PlaceLightSpec = { anchor: anchor.current, color, intensity, distance, decay };
+    placeLights.add(spec);
+    return () => { placeLights.delete(spec); };
+  }, [color, intensity, distance, decay]);
+  return <object3D ref={anchor} position={position} />;
+}
+
+const POOL_SIZE = 3;
+export function PlaceLightPool() {
+  const lights = useRef<(PointLight | null)[]>([]);
+  const worldPos = useMemo(() => new Vector3(), []);
+  useFrame(() => {
+    const s = useGame.getState().sim;
+    const daylight = Math.max(0, Math.sin((s.hour - 6) / 12 * Math.PI));
+    const ranked = [...placeLights].map(spec => {
+      spec.anchor.getWorldPosition(worldPos);
+      return { spec, x: worldPos.x, y: worldPos.y, z: worldPos.z,
+        dist: Math.hypot(worldPos.x - s.player.x, worldPos.z - s.player.z) };
+    }).sort((a, b) => a.dist - b.dist);
+    for (let i = 0; i < POOL_SIZE; i++) {
+      const light = lights.current[i]; if (!light) continue;
+      const entry = ranked[i];
+      if (!entry) { light.intensity = 0; continue; }
+      const { spec } = entry;
+      light.position.set(entry.x, entry.y, entry.z);
+      light.color.copy(spec.color);
+      light.distance = spec.distance;
+      light.decay = spec.decay;
+      // fade suave: apaga antes de sair do pool, sem "pop" na troca
+      const fade = Math.min(1, Math.max(0, (spec.distance * 2.4 - entry.dist) / (spec.distance * 1.1)));
+      light.intensity = spec.intensity * fade * (1 - daylight * .75);
+    }
+  });
+  return <>{Array.from({ length: POOL_SIZE }, (_, i) =>
+    <pointLight key={i} ref={l => { lights.current[i] = l; }} intensity={0} distance={28} decay={2} />)}</>;
 }

@@ -1,0 +1,118 @@
+// Parceira caçadora em cena: modelo esculpido de partnerModel.ts
+// (geometria suave, xadrez procedural, cabelo longo ondulado — ver a
+// referência do dono, frente e costas). Posição/acompanhamento vêm da
+// simulação (sim/partner.ts); aqui só animação: andar/correr/parada com
+// balanço de cabelo e respiração. Dirigindo, ela vai no banco do carona
+// atrás de vidro opaco: some como o Mercer e reaparece ao descer.
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
+import type { Group, Material, Mesh } from 'three';
+import { useGame } from '../store';
+import { terrainHeight } from '../sim/content';
+import { damp } from './rig';
+import { buildPartner } from './partnerModel';
+import { GlbActor, type GlbActorHandle } from './glb/GlbActor';
+import { GlbBoundary } from './glb/GlbBoundary';
+import { hasGlbModel } from './glb/models';
+
+function PartnerProcedural() {
+  const rig = useMemo(buildPartner, []);
+  const anim = useRef({ phase: 0, amp: 0 });
+  useEffect(() => () => {
+    rig.root.traverse(obj => {
+      const mesh = obj as Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const material = mesh.material as Material | Material[] | undefined;
+      if (Array.isArray(material)) material.forEach(m => m.dispose());
+      else if (material) {
+        const map = (material as Material & { map?: { dispose: () => void } }).map;
+        if (map) map.dispose();
+        material.dispose();
+      }
+    });
+  }, [rig]);
+
+  useFrame(({ clock }, rawDelta) => {
+    const npc = useGame.getState().sim.partner;
+    const dt = Math.min(rawDelta, .05);
+    const t = clock.elapsedTime;
+    const a = anim.current;
+    rig.root.visible = !npc.riding;
+    rig.root.position.set(npc.x, terrainHeight(npc.x, npc.z), npc.z);
+    rig.root.rotation.y = npc.yaw;
+
+    const targetAmp = npc.moving ? Math.min(.8, .3 + npc.speed * .046) : 0;
+    a.amp = damp(a.amp, targetAmp, 7, dt);
+    if (npc.moving) a.phase += dt * (3.1 + npc.speed * 1.02);
+    const swing = Math.sin(a.phase) * a.amp;
+    const breathe = Math.sin(t * 1.6);
+
+    rig.hips.position.y = .94 + Math.abs(Math.cos(a.phase)) * .03 * a.amp + breathe * .003;
+    rig.hips.rotation.z = swing * .05 + Math.sin(t * .7) * .014 * (1 - a.amp);
+    rig.hips.rotation.y = swing * .08;
+    rig.torso.rotation.y = -swing * .1;
+    rig.torso.rotation.x = (npc.moving ? Math.min(.17, .03 + npc.speed * .011) : 0) + breathe * .006;
+    rig.head.rotation.y = Math.sin(t * .5) * .09 * (1 - a.amp);
+    rig.head.rotation.x = Math.sin(a.phase * 2) * .025 * a.amp + breathe * .008;
+    rig.head.rotation.z = Math.sin(t * .62) * .03 * (1 - a.amp);
+    // Cabelo longo balança com o passo e atrasa ao correr.
+    rig.hairBack.rotation.x = .04 + npc.speed * .013 + Math.sin(a.phase * 2) * .04 * a.amp + breathe * .008;
+    rig.hairBack.rotation.z = Math.sin(a.phase) * .07 * a.amp + Math.sin(t * .9) * .012 * (1 - a.amp);
+    rig.locks.rotation.x = npc.speed * .01 + Math.sin(a.phase * 2 + .6) * .045 * a.amp;
+    rig.locks.rotation.z = -Math.sin(a.phase) * .05 * a.amp;
+
+    rig.thighL.rotation.x = swing * .62;
+    rig.thighR.rotation.x = -swing * .62;
+    rig.shinL.rotation.x = Math.max(0, -Math.cos(a.phase)) * .78 * a.amp + .03;
+    rig.shinR.rotation.x = Math.max(0, Math.cos(a.phase)) * .78 * a.amp + .03;
+    const runBend = npc.running ? .55 : .22;
+    rig.shoulderL.rotation.x = -swing * .58;
+    rig.shoulderL.rotation.z = .1 + breathe * .01;
+    rig.shoulderR.rotation.x = swing * .58;
+    rig.shoulderR.rotation.z = -.1 - breathe * .01;
+    rig.elbowL.rotation.x = -.2 - runBend * a.amp - Math.max(0, swing) * .2;
+    rig.elbowR.rotation.x = -.2 - runBend * a.amp - Math.max(0, -swing) * .2;
+  });
+
+  return <primitive object={rig.root} />;
+}
+
+
+/**
+ * Parceira com GLB opcional (glb/models.ts): sem modelo registrado é a
+ * procedural acima; com modelo, o mesmo useFrame dirige a pose GLB
+ * (andar/correr/parada; some no banco do carona igual) e a procedural
+ * cobre carregamento/erro. Balanço de cabelo não existe no GLB genérico.
+ */
+export function Partner() {
+  const glb = useRef<GlbActorHandle>(null);
+  const root = useRef<Group>(null);
+  const anim = useRef({ phase: 0, amp: 0 });
+
+  useFrame(({ clock }, rawDelta) => {
+    if (!glb.current || !root.current) return; // procedural se dirige sozinha
+    const npc = useGame.getState().sim.partner;
+    const dt = Math.min(rawDelta, .05);
+    const t = clock.elapsedTime;
+    const a = anim.current;
+    root.current.visible = !npc.riding;
+    root.current.position.set(npc.x, terrainHeight(npc.x, npc.z), npc.z);
+    root.current.rotation.y = npc.yaw;
+    const targetAmp = npc.moving ? Math.min(.8, .3 + npc.speed * .046) : 0;
+    a.amp = damp(a.amp, targetAmp, 7, dt);
+    if (npc.moving) a.phase += dt * (3.1 + npc.speed * 1.02);
+    glb.current.pose({
+      phase: a.phase, amp: a.amp,
+      lean: npc.moving ? Math.min(.17, .03 + npc.speed * .011) : 0,
+      bob: Math.sin(t * 1.6) * .003,
+      headYaw: Math.sin(t * .5) * .09 * (1 - a.amp),
+    });
+  });
+
+  if (!hasGlbModel('parceira')) return <PartnerProcedural />;
+  return <group ref={root}>
+    <GlbBoundary label="parceira" fallback={<PartnerProcedural />}>
+      <GlbActor ref={glb} actor="parceira" />
+    </GlbBoundary>
+  </group>;
+}

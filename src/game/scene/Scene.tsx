@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { AmbientLight, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, Mesh, PerspectiveCamera, Points, Scene as ThreeScene, ShaderMaterial, SpotLight, Vector3, AdditiveBlending, DoubleSide, type PointLight, WebGLRenderTarget, PlaneGeometry } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, Mesh, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, Vector3, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
 import { World } from './World';
 import { Player, type PlayerHandle } from './Player';
 import { Vehicle, type VehicleHandle } from './Vehicle';
 import { Monsters, type MonstersHandle } from './Monsters';
 import { Policeman } from './Policeman';
+import { Partner } from './Partner';
 import { useGame } from '../store';
 import { CASES, WEAPON_ORDER, terrainHeight } from '../sim/content';
 import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, toggleFlashlight, type Input } from '../sim/engine';
@@ -15,19 +16,42 @@ import { interiorAt, segmentHitT } from '../sim/world';
 import { controls, resetCameraOffset } from '../controls';
 import { roadAudio } from '../audio/mixer';
 import type { Palette } from './palette';
+import { PlaceLightPool } from './props';
+import { glowTexture } from './textures';
+
+const COARSE_POINTER = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
 function FilmPass() {
+  // A cena é renderizada num alvo HalfFloat: os valores HDR (neon, faróis,
+  // lanterna) sobrevivem até aqui, onde ACES + sRGB são aplicados uma vez.
+  // Antes o alvo era 8-bit: tudo acima de 1.0 era cortado antes do tone
+  // mapping e o glow (limiar 1.6) nunca disparava. MSAA no alvo devolve o
+  // antialias que o canvas perdia ao renderizar fora da tela.
   const pass = useMemo(() => {
-    const target = new WebGLRenderTarget(1, 1); const scene = new ThreeScene(); const camera = new PerspectiveCamera();
+    const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: COARSE_POINTER ? 2 : 4 });
+    const scene = new ThreeScene(); const camera = new PerspectiveCamera();
     const material = new ShaderMaterial({ uniforms: { image: { value: target.texture }, clock: { value: 0 }, resolution: { value: [1, 1] } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `
       uniform sampler2D image; uniform float clock; uniform vec2 resolution; varying vec2 vUv;
-      void main(){ vec3 col=texture2D(image,vUv).rgb; vec2 px=1.0/resolution;
-      vec3 glow=texture2D(image,vUv+vec2(px.x*2.,0.)).rgb+texture2D(image,vUv-vec2(px.x*2.,0.)).rgb;
-      col+=max(glow-vec3(1.6),vec3(0.))*0.06;
-      float vignette=smoothstep(.85,.18,length(vUv-.5)); col*=mix(.68,1.,vignette);
-      float grain=fract(sin(dot(vUv*resolution,vec2(12.9898,78.233))+clock)*43758.5453);
-      col+=(grain-.5)*.018; gl_FragColor=vec4(max(col,vec3(0.)),1.);
-      #include <tonemapping_fragment>
-      #include <colorspace_fragment>
+      vec3 bright(vec2 uv){ return max(texture2D(image,uv).rgb - vec3(.82), vec3(0.)); }
+      void main(){
+        vec2 px = 1.0 / resolution;
+        vec2 ca = (vUv - .5) * .0022;
+        vec3 col = vec3(texture2D(image, vUv + ca).r, texture2D(image, vUv).g, texture2D(image, vUv - ca).b);
+        // glow barato: 8 amostras em cruz/diagonal, só do que passa do limiar
+        vec3 glow = bright(vUv + vec2(px.x * 3., 0.)) + bright(vUv - vec2(px.x * 3., 0.))
+          + bright(vUv + vec2(0., px.y * 3.)) + bright(vUv - vec2(0., px.y * 3.))
+          + bright(vUv + px * 6.) + bright(vUv - px * 6.)
+          + bright(vUv + vec2(px.x * 6., -px.y * 6.)) + bright(vUv + vec2(-px.x * 6., px.y * 6.));
+        col += glow * .085;
+        float luma = dot(col, vec3(.2126, .7152, .0722));
+        col = mix(vec3(luma), col, 1.1); // saturação leve, noite sem desbotar
+        col = col * 1.04 + vec3(.0035, .004, .006); // pretos azulados, não mortos
+        float vignette = smoothstep(.92, .22, length(vUv - .5));
+        col *= mix(.6, 1., vignette);
+        float grain = fract(sin(dot(vUv * resolution, vec2(12.9898, 78.233)) + clock) * 43758.5453);
+        col += (grain - .5) * .013;
+        gl_FragColor = vec4(max(col, vec3(0.)), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }` });
     scene.add(new Mesh(new PlaneGeometry(2, 2), material)); return { target, scene, camera, material };
   }, []);
@@ -87,16 +111,51 @@ function Inputs() {
 }
 function SceneContent({ palette: p }: { palette: Palette }) {
   const player = useRef<PlayerHandle>(null); const car = useRef<VehicleHandle>(null); const monsters = useRef<MonstersHandle>(null);
-  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
+  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const hemi = useRef<HemisphereLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
   const prevDriving = useRef(false); const prevCarSpeed = useRef(0);
   const focus = useMemo(() => new Vector3(), []); const cameraTarget = useMemo(() => new Vector3(), []); const fogColor = useMemo(() => p.fog.clone(), [p]);
   const rainGeometry = useMemo(() => { const g = new BufferGeometry(); const positions = new Float32Array(700 * 3); for (let i = 0; i < 700; i++) { positions[i * 3] = Math.sin(i * 137.4) * 35; positions[i * 3 + 1] = (i % 40) / 2; positions[i * 3 + 2] = Math.cos(i * 73.3) * 35; } g.setAttribute('position', new Float32BufferAttribute(positions, 3)); return g; }, []);
   const flyGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 160; i++) pos.push(Math.sin(i * 123.5) * 180, 1 + (i % 8) * .3, Math.cos(i * 87.1) * 240); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
-  const starGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 700; i++) { const a = Math.sin(i * 91.7) * Math.PI; const e = .12 + Math.abs(Math.sin(i * 47.3)) * 1.25; const r = 420; pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
-  const stars = useRef<Points>(null);
-  useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); }, [rainGeometry, flyGeometry, starGeometry]);
+  const starGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 650; i++) { const a = Math.sin(i * 91.7) * Math.PI; const e = .1 + Math.abs(Math.sin(i * 47.3)) * 1.3; const r = 430; pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
+  const starGeometry2 = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 200; i++) { const a = Math.cos(i * 57.3) * Math.PI; const e = .16 + Math.abs(Math.cos(i * 29.7)) * 1.2; const r = 428; pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
+  const stars = useRef<Points>(null); const stars2 = useRef<Points>(null);
+  const starMat = useRef<PointsMaterial>(null); const starMat2 = useRef<PointsMaterial>(null);
+  const sky = useRef<Mesh>(null); const fireflyMat = useRef<PointsMaterial>(null);
+  const skyTop = useMemo(() => p.sky.clone(), [p]);
+  const skyMaterial = useMemo(() => new ShaderMaterial({
+    side: BackSide, depthWrite: false, fog: false,
+    uniforms: { top: { value: skyTop }, horizon: { value: fogColor }, dusk: { value: p.amber }, duskAmount: { value: 0 } },
+    vertexShader: 'varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: `
+      uniform vec3 top; uniform vec3 horizon; uniform vec3 dusk; uniform float duskAmount; varying vec3 vDir;
+      void main(){
+        float h = normalize(vDir).y;
+        vec3 col = mix(horizon, top, pow(smoothstep(-.04, .55, h), .8));
+        col += dusk * pow(max(0., 1. - abs(h + .015)), 7.) * duskAmount * .55;
+        col *= .55 + .45 * smoothstep(-.25, .02, h);
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  }), [p, skyTop, fogColor]);
+  const beamMaterial = useMemo(() => new ShaderMaterial({
+    transparent: true, depthWrite: false, blending: AdditiveBlending, side: DoubleSide, fog: false,
+    uniforms: { tint: { value: p.amber } },
+    vertexShader: `varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+      void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.);
+        vNormal = normalMatrix * normal; vView = -mv.xyz;
+        gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 tint; varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
+      void main(){
+        float along = pow(vUv.y, 2.1);
+        float facing = abs(dot(normalize(vNormal), normalize(vView)));
+        float alpha = along * pow(facing, 1.4) * .17;
+        gl_FragColor = vec4(tint * 1.6, alpha);
+      }`,
+  }), [p]);
+  const moonDisc = useMemo(() => p.moon.clone().multiplyScalar(1.75), [p]);
+  useEffect(() => () => { skyMaterial.dispose(); beamMaterial.dispose(); }, [skyMaterial, beamMaterial]);
+  useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); starGeometry2.dispose(); }, [rainGeometry, flyGeometry, starGeometry, starGeometry2]);
   useFrame(({ camera, scene, gl, clock }, rawDelta) => {
     const g = useGame.getState(); const s = g.sim; const dt = Math.min(rawDelta, .05); menuTime.current += dt;
     if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; resetCameraOffset(); prevSim.current = s; }
@@ -112,12 +171,42 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     prevCarSpeed.current = s.driving ? Math.abs(s.car.speed) : 0;
     player.current?.draw(s); car.current?.draw(s); monsters.current?.draw(s);
     const daylight = Math.max(0, Math.sin((s.hour - 6) / 12 * Math.PI));
-    fogColor.copy(p.fog).lerp(p.day, daylight * .7); scene.background = fogColor;
-    if (scene.fog instanceof FogExp2) { scene.fog.color.copy(fogColor); scene.fog.density = s.weather === 'chuva' ? .009 : .0065 - daylight * .003; }
-    if (sun.current) { sun.current.intensity = .9 + daylight * 2; sun.current.color.copy(p.moon).lerp(p.amber, daylight); sun.current.position.set(s.player.x + 50, 65, s.player.z - 40); sun.current.target.position.set(s.player.x, 0, s.player.z); sun.current.target.updateMatrixWorld(); }
-    if (ambient.current) ambient.current.intensity = .72 + daylight * .6;
-    if (moon.current) { moon.current.visible = daylight < .25; moon.current.position.set(s.player.x - 150, 100, s.player.z - 220); }
-    if (stars.current) { stars.current.visible = daylight < .35; stars.current.position.set(s.player.x, 0, s.player.z); }
+    // crepúsculo: faixa quente no horizonte e na luz direcional perto das 6h/18h
+    const dusk = Math.min(1, Math.exp(-((s.hour - 18.15) ** 2) / 1.1) + Math.exp(-((s.hour - 5.85) ** 2) / 1.1));
+    fogColor.copy(p.fog).lerp(p.day, daylight * .72); scene.background = fogColor;
+    if (scene.fog instanceof FogExp2) {
+      scene.fog.color.copy(fogColor);
+      scene.fog.density = s.weather === 'chuva' ? .0105 : .0072 - daylight * .004;
+    }
+    // exposição e IBL acompanham o ciclo: noite contrastada, dia sem estourar
+    gl.toneMappingExposure = 1.18 - daylight * .2;
+    scene.environmentIntensity = .34 + daylight * .38;
+    skyTop.copy(p.sky).lerp(p.day, daylight * .85);
+    const duskUniform = skyMaterial.uniforms['duskAmount']; if (duskUniform) duskUniform.value = dusk;
+    if (sky.current) sky.current.position.set(s.player.x, 0, s.player.z);
+    if (sun.current) {
+      // luar azul forte e direcional (é ele que desenha as sombras); de dia
+      // vira sol quente. Posição alinhada com a lua visível no céu.
+      sun.current.intensity = 1.6 + daylight * 1.25;
+      sun.current.color.copy(p.moon).lerp(p.amber, dusk * .8).lerp(p.paper, daylight * .55);
+      // alvo quantizado na grade do mapa de sombra: sem tremulação das bordas
+      const snap = 88 / (COARSE_POINTER ? 1024 : 2048);
+      const tx = Math.round(s.player.x / snap) * snap; const tz = Math.round(s.player.z / snap) * snap;
+      sun.current.position.set(tx - 52, 58, tz - 76);
+      sun.current.target.position.set(tx, 0, tz); sun.current.target.updateMatrixWorld();
+    }
+    // ambiente frio e contido: quem manda na cena é a lua + luzes quentes
+    if (ambient.current) {
+      ambient.current.intensity = .2 + daylight * .5;
+      ambient.current.color.copy(p.moon).lerp(p.paper, daylight * .8);
+    }
+    if (hemi.current) hemi.current.intensity = .5 + daylight * .55;
+    if (moon.current) { moon.current.visible = daylight < .3; moon.current.position.set(s.player.x - 150, 100, s.player.z - 220); }
+    const starFade = Math.max(0, 1 - daylight * 2.6);
+    if (stars.current) { stars.current.visible = starFade > .02; stars.current.position.set(s.player.x, 0, s.player.z); }
+    if (stars2.current) { stars2.current.visible = starFade > .02; stars2.current.position.set(s.player.x, 0, s.player.z); }
+    if (starMat.current) starMat.current.opacity = starFade * (.68 + Math.sin(clock.elapsedTime * 1.7) * .14);
+    if (starMat2.current) starMat2.current.opacity = starFade * (.82 + Math.sin(clock.elapsedTime * 2.6 + 1.3) * .16);
     if (s.mode === 'menu') {
       camera.position.set(23 + Math.sin(menuTime.current * .04) * 2, 6.5, 35); camera.lookAt(-5, 2.5, -2);
     } else {
@@ -150,50 +239,83 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     }
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
     if (lamp.current) {
-      lamp.current.intensity = lampOn ? 280 : 0;
+      lamp.current.intensity = lampOn ? 265 : 0;
       lamp.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.8 + s.player.y, s.player.z);
       lamp.current.target.position.set(s.player.x + Math.sin(controls.yaw) * 24, terrainHeight(s.player.x, s.player.z) + .3, s.player.z + Math.cos(controls.yaw) * 24); lamp.current.target.updateMatrixWorld();
     }
-    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 7 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
+    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 6 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
     if (lampBeam.current) { lampBeam.current.visible = lampOn; lampBeam.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.75 + s.player.y, s.player.z); lampBeam.current.rotation.y = controls.yaw; }
     CASES.flatMap(c => c.clues).forEach((c, i) => { const obj = clues.current[i]; if (obj) { obj.visible = !s.clues.includes(c.id) && s.flashlight; obj.position.y = terrainHeight(c.x, c.z) + .55 + Math.sin(clock.elapsedTime * 2 + i) * .08; obj.rotation.y += dt; } });
     if (salt.current) { salt.current.visible = s.salt !== null; if (s.salt) salt.current.position.set(s.salt.x, terrainHeight(s.salt.x, s.salt.z) + .06, s.salt.z); }
     if (fireflies.current) { fireflies.current.visible = daylight < .3; fireflies.current.rotation.y = Math.sin(clock.elapsedTime * .04) * .03; }
+    if (fireflyMat.current) fireflyMat.current.opacity = .55 + Math.sin(clock.elapsedTime * 2.2) * .3;
     if (rain.current) { rain.current.visible = s.weather === 'chuva'; rain.current.position.set(s.player.x, 0, s.player.z); const pos = rainGeometry.attributes['position']; if (pos && s.weather === 'chuva') { for (let i = 0; i < pos.count; i++) pos.setY(i, (pos.getY(i) - dt * 19 + 20) % 20); pos.needsUpdate = true; } }
     hudClock.current += dt;
     if (hudClock.current > (s.driving ? .08 : .15)) { hudClock.current = 0; g.refresh(); }
     if (!ready.current && car.current) { const wrapper = gl.domElement.parentElement; if (wrapper) wrapper.dataset['sceneReady'] = '1'; ready.current = true; }
   });
   return <>
-    <fogExp2 attach="fog" args={[p.fog, .0065]} />
-    <ambientLight ref={ambient} intensity={.8} /><hemisphereLight args={[p.moon, p.ground, .65]} />
-    <directionalLight ref={sun} position={[50, 65, -40]} intensity={1} castShadow shadow-mapSize={[1024, 1024]} shadow-camera-left={-45} shadow-camera-right={45} shadow-camera-top={45} shadow-camera-bottom={-45} shadow-normalBias={.07} />
-    <Suspense fallback={null}><Environment resolution={64}><Lightformer intensity={1} color={p.moon} position={[0, 15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[40, 40, 1]} /><Lightformer intensity={1.4} color={p.amber} position={[-20, 8, 0]} rotation={[0, Math.PI / 2, 0]} scale={[20, 5, 1]} /></Environment></Suspense>
+    <fogExp2 attach="fog" args={[p.fog, .0072]} />
+    {/* céu em gradiente (1 draw call): zênite escuro, horizonte = cor do fog */}
+    <mesh ref={sky} material={skyMaterial} renderOrder={-10} frustumCulled={false}>
+      <sphereGeometry args={[600, 24, 14]} />
+    </mesh>
+    <ambientLight ref={ambient} color={p.moon} intensity={.2} />
+    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .5]} />
+    {/* única luz com sombra da cena: frustum justo ao redor do jogador */}
+    <directionalLight ref={sun} position={[-52, 58, -76]} intensity={1.6} castShadow
+      shadow-mapSize={COARSE_POINTER ? [1024, 1024] : [2048, 2048]}
+      shadow-camera-left={-44} shadow-camera-right={44} shadow-camera-top={44} shadow-camera-bottom={-44}
+      shadow-camera-near={20} shadow-camera-far={240} shadow-bias={-0.00015} shadow-normalBias={.07} />
+    <Suspense fallback={null}><Environment resolution={64}><Lightformer intensity={1.2} color={p.moon} position={[0, 15, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[40, 40, 1]} /><Lightformer intensity={1.1} color={p.amber} position={[-20, 8, 0]} rotation={[0, Math.PI / 2, 0]} scale={[20, 5, 1]} /></Environment></Suspense>
+    <PlaceLightPool />
     <group ref={moon} position={[-150, 100, -220]}>
-      <mesh><sphereGeometry args={[7, 18, 14]} /><meshBasicMaterial color={p.moon} fog={false} /></mesh>
-      <mesh position={[-2.4, 1.8, 6.2]}><sphereGeometry args={[1.4, 10, 8]} /><meshBasicMaterial color={p.stone} fog={false} /></mesh>
-      <mesh><sphereGeometry args={[11.5, 18, 14]} /><meshBasicMaterial color={p.moon} transparent opacity={.14} blending={AdditiveBlending} depthWrite={false} fog={false} /></mesh>
+      <sprite scale={[170, 170, 1]}>
+        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.16} blending={AdditiveBlending} depthWrite={false} fog={false} />
+      </sprite>
+      <sprite scale={[92, 92, 1]}>
+        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.5} blending={AdditiveBlending} depthWrite={false} fog={false} />
+      </sprite>
+      <mesh><sphereGeometry args={[7, 24, 18]} /><meshBasicMaterial color={moonDisc} fog={false} /></mesh>
+      {([[-2.4, 1.8, 1.5], [2.2, -1.4, 1.1], [.6, 3.1, .8], [-1.2, -3, .9]] as [number, number, number][]).map(([x, y, r], i) =>
+        <mesh key={i} position={[x, y, 6.82]}><circleGeometry args={[r, 14]} />
+          <meshBasicMaterial color={p.stone} transparent opacity={.5} fog={false} /></mesh>)}
     </group>
-    <points ref={stars} geometry={starGeometry}><pointsMaterial color={p.paper} size={1.6} sizeAttenuation={false} transparent opacity={.85} fog={false} /></points>
-    <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} /><Policeman />
-    <spotLight ref={lamp} color={p.paper} intensity={0} angle={.48} penumbra={.55} distance={62} decay={1.35} />
+    <points ref={stars} geometry={starGeometry} frustumCulled={false}>
+      <pointsMaterial ref={starMat} color={p.paper} size={1.35} sizeAttenuation={false} transparent opacity={.7} depthWrite={false} fog={false} />
+    </points>
+    <points ref={stars2} geometry={starGeometry2} frustumCulled={false}>
+      <pointsMaterial ref={starMat2} color={p.moon} size={2.5} sizeAttenuation={false} transparent opacity={.85} depthWrite={false} fog={false} />
+    </points>
+    <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} /><Policeman /><Partner />
+    <spotLight ref={lamp} color={p.paper} intensity={0} angle={.5} penumbra={.65} distance={70} decay={1.3} />
     <pointLight ref={lampGlow} color={p.amber} intensity={0} distance={9} decay={1.7} />
     <group ref={lampBeam} visible={false}>
-      <mesh position={[0, -.35, 7]} rotation={[-Math.PI / 2 - .05, 0, 0]}>
-        <coneGeometry args={[3.4, 14, 24, 1, true]} />
-        <meshBasicMaterial color={p.amber} transparent opacity={.07} blending={AdditiveBlending} depthWrite={false} side={DoubleSide} fog={false} />
+      {/* cone volumétrico fake: some na ponta e nas bordas (shader em beamMaterial) */}
+      <mesh position={[0, -.4, 8]} rotation={[-Math.PI / 2 - .05, 0, 0]} material={beamMaterial}>
+        <coneGeometry args={[4.3, 16, 24, 1, true]} />
       </mesh>
     </group>
     {CASES.flatMap(c => c.clues).map((c, i) => <group key={c.id} ref={g => { clues.current[i] = g; }} position={[c.x, terrainHeight(c.x, c.z) + .5, c.z]}>
-      <mesh><octahedronGeometry args={[.22]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2} /></mesh>
+      <mesh><octahedronGeometry args={[.22]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3} /></mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -.3, 0]}><ringGeometry args={[.6, .7, 16]} /><meshBasicMaterial color={p.amber} transparent opacity={.5} /></mesh>
     </group>)}
     <mesh ref={salt} visible={false} rotation={[-Math.PI / 2, 0, 0]}><ringGeometry args={[4, 4.2, 48]} /><meshStandardMaterial color={p.paper} emissive={p.paper} emissiveIntensity={.4} /></mesh>
-    <points ref={fireflies} geometry={flyGeometry}><pointsMaterial color={p.amber} size={.15} transparent opacity={.8} sizeAttenuation /></points>
+    <points ref={fireflies} geometry={flyGeometry}><pointsMaterial ref={fireflyMat} color={p.amber} size={.17} transparent opacity={.7} sizeAttenuation depthWrite={false} /></points>
     <points ref={rain} geometry={rainGeometry} visible={false}><pointsMaterial color={p.moon} size={.07} transparent opacity={.55} /></points>
     <FilmPass /><Inputs />
   </>;
 }
 export function GameScene({ palette }: { palette: Palette }) {
-  return <Canvas className="game-canvas" shadows dpr={[1, 1.3]} camera={{ fov: 55, near: .1, far: 700, position: [23, 6.5, 35] }} gl={{ antialias: true, powerPreference: 'high-performance' }}><SceneContent palette={palette} /></Canvas>;
+  return <Canvas className="game-canvas" shadows dpr={[1, 1.3]}
+    camera={{ fov: 55, near: .1, far: 700, position: [23, 6.5, 35] }}
+    gl={{ antialias: true, powerPreference: 'high-performance' }}
+    onCreated={({ gl }) => {
+      // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
+      // dois no quad final, sobre a imagem HDR). Sombras suaves PCF.
+      gl.toneMapping = ACESFilmicToneMapping;
+      gl.toneMappingExposure = 1.18;
+      gl.outputColorSpace = SRGBColorSpace;
+      gl.shadowMap.type = PCFSoftShadowMap;
+    }}><SceneContent palette={palette} /></Canvas>;
 }
