@@ -39,14 +39,18 @@
     background:rgba(10,14,20,.35);display:none;pointer-events:none}
   #joyKnob{position:absolute;left:50%;top:50%;width:54px;height:54px;border-radius:50%;transform:translate(-50%,-50%);
     background:rgba(255,233,201,.55);border:2px solid rgba(255,233,201,.8)}
-  #buttons{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(18px + env(safe-area-inset-bottom));
-    display:flex;flex-direction:column;align-items:flex-end;gap:10px;pointer-events:auto}
-  .row{display:flex;gap:10px}
-  .btn{width:64px;height:64px;border-radius:50%;border:2px solid rgba(255,233,201,.55);background:rgba(12,16,24,.55);
-    color:#ffe9c9;font-size:11px;letter-spacing:.06em;backdrop-filter:blur(2px)}
-  .btn:active,.btn.pressed{background:rgba(255,180,94,.55);transform:scale(.93)}
-  .btn{touch-action:none;transition:transform .05s,background .05s}
-  #btnShoot{width:84px;height:84px;background:rgba(140,36,48,.65);border-color:#ffb45e;font-size:13px}
+  /* botões estilo Free Fire: atirar/pular grandes à direita, resto em arco */
+  #buttons{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));
+    width:252px;height:238px;pointer-events:none}
+  .btn{position:absolute;width:60px;height:60px;border-radius:50%;border:2px solid rgba(255,233,201,.55);
+    background:rgba(12,16,24,.5);color:#ffe9c9;font-size:10px;letter-spacing:.05em;
+    backdrop-filter:blur(2px);pointer-events:auto;touch-action:none;transition:transform .05s,background .05s}
+  .btn:active,.btn.pressed{background:rgba(255,180,94,.6);transform:scale(.92)}
+  #btnShoot{width:96px;height:96px;right:6px;bottom:26px;background:rgba(140,36,48,.68);border-color:#ffb45e;font-size:14px}
+  #btnJump{width:80px;height:80px;right:118px;bottom:6px;font-size:12px}
+  #btnAction{width:68px;height:68px;right:16px;bottom:140px}
+  #btnLight{right:104px;bottom:104px}
+  #btnDiary{right:178px;bottom:64px}
   #diary{position:fixed;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:rgba(3,5,8,.72)}
   #diaryPage{background:linear-gradient(180deg,#e9dfc6,#d9cba6);color:#2b2118;width:min(560px,92vw);max-height:86vh;overflow:auto;
     border-radius:8px;padding:26px 28px;box-shadow:0 18px 60px #000}
@@ -57,7 +61,7 @@
     background:radial-gradient(ellipse at center,transparent 52%,rgba(2,4,8,.55) 100%)}
   #loading{font-style:italic;color:#b9c4d4}
 </style>
-  <script type="module" crossorigin src="./assets/index-DRQ5_Bqw.js"></script>
+  <script type="module" crossorigin src="./assets/index-CmjLLixO.js"></script>
 </head>
 <body>
 <div id="app"></div>
@@ -74,9 +78,11 @@
   <div id="prompt" class="panel"></div>
   <div id="joy"><div id="joyKnob"></div></div>
   <div id="buttons">
-    <div class="row"><button class="btn" id="btnDiary">DIÁRIO</button><button class="btn" id="btnLight">LANTERNA</button></div>
-    <div class="row"><button class="btn" id="btnJump">PULAR</button><button class="btn" id="btnAction">AÇÃO</button>
-    <button class="btn" id="btnShoot">ATIRAR</button></div>
+    <button class="btn" id="btnDiary">DIÁRIO</button>
+    <button class="btn" id="btnLight">LANTERNA</button>
+    <button class="btn" id="btnAction">AÇÃO</button>
+    <button class="btn" id="btnJump">PULAR</button>
+    <button class="btn" id="btnShoot">ATIRAR</button>
   </div>
 </div>
 <div id="diary" class="hidden"><div id="diaryPage">
@@ -91,7 +97,7 @@
   <div class="quote">“É o negócio da família.”</div>
   <div id="loading">Carregando Ashwood…</div>
   <button class="big hidden" id="playBtn">CAÇAR</button>
-  <div class="quote" style="font-size:13px">Joystick anda · arrastar gira a câmera · empurrar até o fim corre</div>
+  <div class="quote" style="font-size:13px">Joystick anda · arrastar gira a câmera · pinça dá zoom · empurrar até o fim corre</div>
 </div>
 <div class="overlay hidden" id="end">
   <h1 id="endTitle">CASO ENCERRADO</h1>
