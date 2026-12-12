@@ -65,10 +65,10 @@ function PartnerProcedural() {
     rig.locks.rotation.x = npc.speed * .01 + Math.sin(a.phase * 2 + .6) * .045 * a.amp;
     rig.locks.rotation.z = -Math.sin(a.phase) * .05 * a.amp;
 
-    rig.thighL.rotation.x = swing * .62;
-    rig.thighR.rotation.x = -swing * .62;
-    rig.shinL.rotation.x = Math.max(0, Math.sin(a.phase - .7)) * .82 * a.amp + .04;
-    rig.shinR.rotation.x = Math.max(0, Math.sin(a.phase + Math.PI - .7)) * .82 * a.amp + .04;
+    rig.thighL.rotation.x = swing * .52;
+    rig.thighR.rotation.x = -swing * .52;
+    rig.shinL.rotation.x = Math.pow(Math.max(0, Math.sin(a.phase - .3)), 1.6) * .62 * a.amp + .03;
+    rig.shinR.rotation.x = Math.pow(Math.max(0, Math.sin(a.phase + Math.PI - .3)), 1.6) * .62 * a.amp + .03;
     const runBend = npc.running ? .55 : .22;
     // Monstro perto e parada: braço direito aponta p/ o foco (só o rig
     // procedural articula assim; no GLB quem aponta é a inclinação).

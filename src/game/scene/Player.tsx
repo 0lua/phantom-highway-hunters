@@ -44,25 +44,29 @@ export type PlayerHandle = { draw: (s: Sim) => void };
 
 type Pose = { rSh: number; rShZ: number; rEl: number; lSh: number; lShZ: number; lEl: number; twist: number; hand: Vec3 };
 // Poses por arma em dois registros (pedido do Paulo: arma na mão de
-// verdade, braços afastados do corpo): CARRY = porte baixo andando
-// (arma visível à frente, cotovelos para fora), POSES = mira por cima
-// do ombro ao atirar/travado. Sinais: rShZ>0 afasta o braço direito,
-// lShZ<0 afasta o esquerdo, lShZ>0 traz a mão esquerda p/ a empunhadura
-// (duas mãos). Amplitudes moderadas: o GLB tem braço fundido ao tronco
-// e giro exagerado estica a jaqueta (conferido em render offline).
+// verdade, sem deformação): CARRY = porte baixo andando, POSES = mira
+// ao atirar/travado. Amplitudes LEVES de propósito (ombro <= .6,
+// cotovelo <= .45): o GLB gerado tem braço/pochete/cinto fundidos ao
+// tronco e giro grande puxa tudo em folha — "braços segurando as
+// armas tudo bugado" (Paulo). Quem orienta a arma para a frente é a
+// rotação da mão/socket (hand), não o braço erguido: porte baixo
+// natural, conferido em render offline nas 5 armas
+// (modelos-3d/render_armas_corrida.py). Sinais: rShZ>0 afasta o braço
+// direito, lShZ<0 afasta o esquerdo, lShZ>0 traz a mão esquerda p/ a
+// empunhadura (duas mãos).
 const POSES: Record<WeaponId, Pose> = {
-  sal:    { rSh: -.85, rShZ: .06,  rEl: -.22, lSh: -.92, lShZ: .24,  lEl: -.20, twist: -.20, hand: [1.10, 0, 0] },
-  ferro:  { rSh: -1.25, rShZ: .03, rEl: -.06, lSh: -1.00, lShZ: .22, lEl: -.28, twist: -.16, hand: [1.32, 0, 0] },
-  prata:  { rSh: -.72, rShZ: -.02, rEl: -.50, lSh: -.42, lShZ: -.14, lEl: -.38, twist: -.16, hand: [.85, 0, -.25] },
-  estaca: { rSh: -1.45, rShZ: .16, rEl: -.38, lSh: -.50, lShZ: -.10, lEl: -.40, twist: -.10, hand: [.75, 0, -.15] },
-  agua:   { rSh: -.95, rShZ: .02,  rEl: -.55, lSh: -.42, lShZ: -.10, lEl: -.40, twist: -.12, hand: [1.05, 0, -.1] },
+  sal:    { rSh: -.46, rShZ: .05, rEl: -.26, lSh: -.52, lShZ: .20,  lEl: -.24, twist: -.15, hand: [.62, 0, 0] },
+  ferro:  { rSh: -.60, rShZ: .05, rEl: -.16, lSh: -.44, lShZ: .16,  lEl: -.30, twist: -.12, hand: [.68, 0, 0] },
+  prata:  { rSh: -.42, rShZ: .04, rEl: -.42, lSh: -.30, lShZ: -.10, lEl: -.32, twist: -.11, hand: [.58, 0, -.20] },
+  estaca: { rSh: -.56, rShZ: .10, rEl: -.36, lSh: -.32, lShZ: -.10, lEl: -.32, twist: -.08, hand: [.66, 0, -.10] },
+  agua:   { rSh: -.50, rShZ: .05, rEl: -.44, lSh: -.30, lShZ: -.10, lEl: -.32, twist: -.08, hand: [.78, 0, -.06] },
 };
 const CARRY: Record<WeaponId, Pose> = {
-  sal:    { rSh: -.52, rShZ: .14,  rEl: -.20, lSh: -.56, lShZ: .10,  lEl: -.16, twist: -.10, hand: [.92, 0, 0] },
-  ferro:  { rSh: -.78, rShZ: .12,  rEl: -.16, lSh: -.50, lShZ: .02,  lEl: -.30, twist: -.08, hand: [1.02, 0, 0] },
-  prata:  { rSh: -.55, rShZ: .10,  rEl: -.42, lSh: -.30, lShZ: -.16, lEl: -.30, twist: -.08, hand: [.78, 0, -.2] },
-  estaca: { rSh: -.95, rShZ: .14,  rEl: -.45, lSh: -.32, lShZ: -.16, lEl: -.32, twist: -.06, hand: [.68, 0, -.12] },
-  agua:   { rSh: -.68, rShZ: .12,  rEl: -.50, lSh: -.32, lShZ: -.14, lEl: -.34, twist: -.07, hand: [.95, 0, -.08] },
+  sal:    { rSh: -.30, rShZ: .08, rEl: -.32, lSh: -.36, lShZ: .14,  lEl: -.30, twist: -.08, hand: [.52, 0, 0] },
+  ferro:  { rSh: -.34, rShZ: .08, rEl: -.30, lSh: -.26, lShZ: -.08, lEl: -.26, twist: -.06, hand: [.55, 0, 0] },
+  prata:  { rSh: -.30, rShZ: .08, rEl: -.36, lSh: -.24, lShZ: -.12, lEl: -.26, twist: -.06, hand: [.42, 0, -.16] },
+  estaca: { rSh: -.32, rShZ: .10, rEl: -.38, lSh: -.24, lShZ: -.12, lEl: -.26, twist: -.05, hand: [.46, 0, -.08] },
+  agua:   { rSh: -.30, rShZ: .08, rEl: -.40, lSh: -.24, lShZ: -.12, lEl: -.26, twist: -.05, hand: [.58, 0, -.05] },
 };
 const lerpPose = (a: Pose, b: Pose, t: number): Pose => ({
   rSh: a.rSh + (b.rSh - a.rSh) * t, rShZ: a.rShZ + (b.rShZ - a.rShZ) * t,
@@ -764,60 +768,67 @@ function buildShotgun(m: Mats, barrelLen = .78): Group {
   g.add(M(tube([[0, -.04, -.005], [0, -.062, -.018]], .004, { seg: 7 }), m.gunMetal));
   return g;
 }
+// Tamanhos reais (metros, conferidos em render): espingarda ~1,02,
+// revólver ~.30, faca ~.36, estaca .40 x Ø.04, frasco ~.21 x Ø.075.
+// Antes: estaca de .74 x Ø.08 ("prancha" no print), revólver de .47,
+// faca de .65 e frasco de .39 x Ø.18.
 function buildRevolver(m: Mats): Group {
   const g = new Group();
-  g.add(M(roundedBox(.042, .062, .13, .014), m.pMetal, [0, .01, -.01]));
-  g.add(M(tube([[0, .038, .03], [0, .038, .3]], [.021, .018], { seg: 14, ellipse: [.82, 1] }), m.pChrome));
-  g.add(M(roundedBox(.012, .01, .26, .004), m.pChrome, [0, .058, .17]));
-  g.add(M(roundedBox(.01, .026, .014, .004), m.pMetal, [0, .072, .29]));
-  const cyl = M(loft([[-.045, .04, .04], [0, .043, .043], [.045, .04, .04]], { seg: 22 }),
-    m.pMetal, [0, .012, .015], [Math.PI / 2, 0, 0]);
+  g.add(M(roundedBox(.038, .056, .11, .012), m.pMetal, [0, .008, -.01]));
+  g.add(M(tube([[0, .03, 0], [0, .03, .20]], [.015, .013], { seg: 14, ellipse: [.82, 1] }), m.pChrome));
+  g.add(M(roundedBox(.010, .008, .18, .003), m.pChrome, [0, .047, .10]));
+  g.add(M(roundedBox(.009, .020, .012, .003), m.pMetal, [0, .058, .19]));
+  const cyl = M(loft([[-.032, .034, .034], [0, .036, .036], [.032, .034, .034]], { seg: 22 }),
+    m.pMetal, [0, .008, -.005], [Math.PI / 2, 0, 0]);
   g.add(cyl);
   for (let i = 0; i < 6; i++) {
     const a = i / 6 * Math.PI * 2;
-    g.add(M(ball(.0095, .0095, .006, undefined, 10, 8), m.pupil,
-      [Math.cos(a) * .024, .012 + Math.sin(a) * .024, .062]));
+    g.add(M(ball(.008, .008, .005, undefined, 10, 8), m.pupil,
+      [Math.cos(a) * .020, .008 + Math.sin(a) * .020, .030]));
   }
-  g.add(M(tube([[0, -.01, -.05], [0, -.07, -.085], [0, -.13, -.1], [0, -.165, -.085]],
-    [.03, .033, .031, .026], { seg: 13, ellipse: [.72, 1.15], side: [1, 0, 0] }), m.pWood));
-  g.add(M(tube([[0, .045, -.07], [0, .07, -.1]], [.009, .007], { seg: 6, ellipse: [.6, 1] }), m.pMetal));
-  g.add(M(tube([[0, -.028, .03], [0, -.058, -.005], [0, -.05, -.045]], .0045, { seg: 6, ellipse: [.7, 1] }), m.pMetal));
+  g.add(M(tube([[0, -.01, -.04], [0, -.06, -.065], [0, -.11, -.075], [0, -.14, -.06]],
+    [.026, .028, .026, .022], { seg: 13, ellipse: [.72, 1.15], side: [1, 0, 0] }), m.pWood));
+  g.add(M(tube([[0, .035, -.055], [0, .055, -.08]], [.008, .006], { seg: 6, ellipse: [.6, 1] }), m.pMetal));
+  g.add(M(tube([[0, -.02, .02], [0, -.045, -.01], [0, -.04, -.04]], .004, { seg: 6, ellipse: [.7, 1] }), m.pMetal));
   return g;
 }
 function buildBlade(m: Mats, len: number, gripMat: Material, guardMat: Material): Group {
   const g = new Group();
-  const blade = loft([[0, .027, .008], [len * .55, .024, .007], [len * .85, .016, .005], [len, .0015, .0015]],
+  // Lâmina vertical (rz do loft vira altura após a rotação): larga no
+  // fio, fina de lado — antes era uma folha horizontal.
+  const blade = loft([[0, .0045, .021], [len * .55, .004, .019], [len * .85, .003, .012], [len, .001, .0015]],
     { seg: 18, power: .55, capBottom: false });
   g.add(M(blade, m.silver, [0, 0, .045], [Math.PI / 2, 0, 0]));
-  g.add(M(tube([[0, 0, .07], [0, 0, len * .62]], .0028, { seg: 4, ellipse: [1.6, .5] }), m.gunMetal));
-  g.add(M(tube([[-.075, -.012, .035], [-.04, .004, .045], [0, .008, .048], [.04, .004, .045], [.075, -.012, .035]],
-    [.006, .009, .01, .009, .006], { seg: 7, ellipse: [1, .75] }), guardMat));
+  g.add(M(tube([[0, 0, .07], [0, 0, len * .62]], .002, { seg: 4, ellipse: [.5, 1.6] }), m.gunMetal));
+  g.add(M(tube([[-.055, -.010, .035], [-.03, .003, .045], [0, .006, .048], [.03, .003, .045], [.055, -.010, .035]],
+    [.005, .008, .009, .008, .005], { seg: 7, ellipse: [1, .75] }), guardMat));
   const gripProf: Prof = [];
-  for (let i = 0; i <= 8; i++) gripProf.push([i * .02, .019 + (i % 2 ? .0022 : -.001), .019 + (i % 2 ? .0022 : -.001), 0]);
+  for (let i = 0; i <= 8; i++) gripProf.push([i * .014, .016 + (i % 2 ? .002 : -.001), .016 + (i % 2 ? .002 : -.001), 0]);
   g.add(M(loft(gripProf, { seg: 16 }), gripMat, [0, 0, .03], [-Math.PI / 2, 0, 0]));
-  g.add(M(latheDisc(.024, .026), guardMat, [0, 0, -.145], [Math.PI / 2, 0, 0]));
+  g.add(M(latheDisc(.020, .022), guardMat, [0, 0, -.095], [Math.PI / 2, 0, 0]));
   return g;
 }
 function buildStake(m: Mats): Group {
   const g = new Group();
-  g.add(M(tube([[0, 0, -.12], [0, 0, .18], [0, 0, .44], [0, 0, .62]],
-    [.04, .034, .024, .002], { seg: 13 }), m.pWood));
-  for (const z of [-.07, .0, .07])
-    g.add(M(new TorusGeometry(.041, .009, 8, 18), m.pPaper, [0, 0, z]));
+  // .40 m de ponta a ponta, Ø ~4 cm na empunhadura (antes .74 x Ø8).
+  g.add(M(tube([[0, 0, -.07], [0, 0, .12], [0, 0, .26], [0, 0, .33]],
+    [.020, .018, .012, .002], { seg: 13 }), m.pWood));
+  for (const z of [-.045, .005, .055])
+    g.add(M(new TorusGeometry(.0205, .0045, 8, 18), m.pPaper, [0, 0, z]));
   return g;
 }
 function buildBottle(m: Mats): Group {
   const g = new Group();
-  const prof: [number, number][] = [[.001, -.24], [.055, -.235], [.082, -.19], [.088, -.1],
-    [.08, -.03], [.045, .015], [.032, .05], [.03, .1], [.036, .115], [.036, .13], [.001, .132]];
+  const prof: [number, number][] = [[.001, -.125], [.030, -.122], [.037, -.10], [.038, -.05],
+    [.034, -.015], [.020, .008], [.015, .03], [.014, .055], [.017, .065], [.017, .075], [.001, .077]];
   g.add(M(new LatheGeometry(prof.map(([x, y]) => new Vector2(x, y)), 26), m.pWater));
-  g.add(M(loft([[.1, .027, .027], [.15, .03, .03]] , { seg: 12 }), m.pDust));
+  g.add(M(loft([[.055, .013, .013], [.085, .015, .015]] , { seg: 12 }), m.pDust));
   g.add(M(patch(14, 8, (u, v) => {
     const th = (u - .5) * 1.7;
-    return [Math.sin(th) * .0895, lerp(-.185, -.055, v), Math.cos(th) * .0895];
+    return [Math.sin(th) * .0385, lerp(-.095, -.03, v), Math.cos(th) * .0385];
   }), std(0xe8dcc0, { rough: .92, map: procTex('cloth'), side: 2 })));
-  g.add(M(roundedBox(.014, .062, .006, .002), m.pBlood, [0, -.118, .0905]));
-  g.add(M(roundedBox(.04, .014, .006, .002), m.pBlood, [0, -.108, .0905]));
+  g.add(M(roundedBox(.008, .034, .004, .002), m.pBlood, [0, -.062, .0395]));
+  g.add(M(roundedBox(.022, .008, .004, .002), m.pBlood, [0, -.056, .0395]));
   return g;
 }
 
@@ -1187,8 +1198,8 @@ export function buildHunter(p: Palette): { group: Group; refs: HunterRefs } {
       const sal = G([0, -.035, .01]); sal.add(buildShotgun(m, .66));
       flashes.sal = mkFlash([0, .0, .72], .11); sal.add(flashes.sal);
       const ferro = G([0, -.03, .01]); ferro.add(buildRevolver(m));
-      flashes.ferro = mkFlash([0, .01, .38], .085); ferro.add(flashes.ferro);
-      const prata = G([0, -.03, .01]); prata.add(buildBlade(m, .46, m.pHair, m.pAmber));
+      flashes.ferro = mkFlash([0, .01, .26], .07); ferro.add(flashes.ferro);
+      const prata = G([0, -.03, .01]); prata.add(buildBlade(m, .19, m.pHair, m.pAmber));
       const estaca = G([0, -.03, .01]); estaca.add(buildStake(m));
       const agua = G([0, -.02, .03]); agua.add(buildBottle(m));
       weapons.sal = sal; weapons.ferro = ferro; weapons.prata = prata;
@@ -1274,14 +1285,16 @@ function stepHunterAnim(a: HunterAnim, s: Sim, dt: number, now: number) {
     lSh += swing * .62 * (1 - ready * .55);
     lEl -= Math.max(0, -swing) * .18;
   }
-  if (s.weapon === 'prata' && s.action > 0) { rSh -= strike * .75; rEl += strike * .45; rShZ -= strike * .5; }
-  if (s.weapon === 'estaca' && s.action > 0) { rSh = -2.15 + progress * 1.6; rEl = -.85 + progress * .7; }
-  if (s.weapon === 'agua' && s.action > 0) { rSh = -2.0 + progress * 1.55; rEl = -1.05 + progress * .95; }
+  // Golpes contidos: amplitude grande torce/estica o braço fundido do
+  // GLB (ver POSES). O gesto lê pelo tronco/slash, não pelo braço.
+  if (s.weapon === 'prata' && s.action > 0) { rSh -= strike * .4; rEl += strike * .28; rShZ -= strike * .3; }
+  if (s.weapon === 'estaca' && s.action > 0) { rSh = -1.0 + progress * .7; rEl = -.6 + progress * .35; }
+  if (s.weapon === 'agua' && s.action > 0) { rSh = -.92 + progress * .65; rEl = -.68 + progress * .4; }
   const reloadTotal = WEAPONS[s.weapon].reload;
   const reloading = s.reload > 0 && reloadTotal > 0;
   if (reloading) {
     const pump = Math.sin((1 - s.reload / reloadTotal) * Math.PI * 3);
-    lSh = -.95; lEl = -.55 + pump * .32; rEl = -.5; rSh = -.68;
+    lSh = -.68; lEl = -.45 + pump * .26; rEl = -.42; rSh = -.5;
   }
   const breathe = Math.sin(now * 1.55);
   return {
@@ -1325,12 +1338,12 @@ const PlayerProcedural = forwardRef<PlayerHandle, { palette: Palette }>(function
     }
     r.backGun.visible = s.weapon !== 'sal';
     const { phase, amp, air, swing, pose } = st;
-    const thighSwing = swing * .62;
+    const thighSwing = swing * .52; // mesma curva do GLB (skin.ts)
     r.lThigh.rotation.x = thighSwing * (1 - air) - .55 * air;
     r.rThigh.rotation.x = -thighSwing * (1 - air) + .3 * air;
     r.lThigh.rotation.z = .035; r.rThigh.rotation.z = -.035;
-    r.lShin.rotation.x = (Math.max(0, Math.sin(phase - .7)) * .82 * amp + .05) * (1 - air) + .95 * air;
-    r.rShin.rotation.x = (Math.max(0, Math.sin(phase + Math.PI - .7)) * .82 * amp + .05) * (1 - air) + .45 * air;
+    r.lShin.rotation.x = (Math.pow(Math.max(0, Math.sin(phase - .3)), 1.6) * .62 * amp + .03) * (1 - air) + .95 * air;
+    r.rShin.rotation.x = (Math.pow(Math.max(0, Math.sin(phase + Math.PI - .3)), 1.6) * .62 * amp + .03) * (1 - air) + .45 * air;
     r.rShoulder.rotation.x = st.rSh; r.rShoulder.rotation.z = st.rShZ;
     r.rElbow.rotation.x = st.rEl;
     r.lShoulder.rotation.x = st.lSh + st.breathe * .012 * (1 - amp);

@@ -111,24 +111,36 @@ export function skinWeights(x: number, y: number, z: number, height: number): Sk
   // Some acima do ombro (espingarda nas costas/cabelo não balançam) e
   // abaixo do quadril (barra de camisa/capa é quadril).
   const ellipse = Math.hypot(x / (.102 * height), z / (.078 * height));
+  // Faixa inferior estreita de propósito: barra da jaqueta/camisa e
+  // pochetes no quadril (t<.5, frente do corpo) NÃO são braço — com a
+  // faixa antiga elas seguiam o cotovelo e viravam uma folha/prancha
+  // puxada junto com a arma (prints do Paulo, 2026-12-12).
   const armBody = sstep(.07, .17, ax) * sstep(.85, 1.9, ellipse)
-    * sstep(.43, .51, t) * (1 - sstep(.84, .905, t));
+    * sstep(.49, .57, t) * (1 - sstep(.84, .905, t));
   // Mão/antebraço na frente do quadril (mãos no cinto/bolso na pose
   // gerada) segue o cotovelo, senão a mão fica e o antebraço estica.
-  const handFront = sstep(.055, .105, ax) * (1 - sstep(.20, .26, ax))
-    * sstep(.42, .48, t) * (1 - sstep(.60, .66, t)) * sstep(-.01, .05, z / height);
+  // Janela apertada na mão real (ax .07-.22, z bem à frente): pochete
+  // e cinto ficam mais ao centro/atrás e não entram.
+  const handFront = sstep(.07, .11, ax) * (1 - sstep(.17, .22, ax))
+    * sstep(.47, .52, t) * (1 - sstep(.60, .65, t)) * sstep(.03, .07, z / height);
   const armness = Math.max(armBody, handFront * .85);
   // Antebraço: parte baixa do braço (braços p/ baixo) ou muito afastada (T/A).
   const fore = Math.max(sstep(.68, .57, t), sstep(.34, .44, ax));
   const upper = 1 - fore;
 
-  const legness = 1 - sstep(.45, .55, t);
-  const thighBand = sstep(.20, .30, t);
+  // Perna: o quadril só segura a faixa central estreita (entrepernas/
+  // capa). Antes `center` largo fazia o quadril segurar ~55% da coxa
+  // alta: correndo, a coxa ficava e a canela girava sozinha até ficar
+  // horizontal e esticada para trás (print do Paulo). Agora coxa/canela
+  // dominam o corredor da perna e a transição do joelho centra no pivô.
+  const legCenter = 1 - sstep(.022, .055, ax);
+  const legness = 1 - sstep(.44, .52, t); // acaba no pivô do quadril (.52)
+  const thighBand = sstep(.225, .325, t);
   const shinBand = 1 - thighBand;
 
   const scores: Record<BoneName, number> = {
     hips: band(t, .34, .46, .58, .68) * (0.35 + 0.65 * center)
-      + legness * center * .9, // capa/saia no centro segue o quadril
+      + legness * legCenter * .9, // capa/saia no centro segue o quadril
     torso: band(t, .52, .60, .68, .76),
     chest: band(t, .64, .72, .80, .87),
     neck: band(t, .79, .83, .86, .90) * (0.25 + 0.75 * center),
@@ -137,18 +149,18 @@ export function skinWeights(x: number, y: number, z: number, height: number): Sk
     elbowL: armness * fore * sideL * 2.1,
     shoulderR: armness * upper * sideR * 2.1,
     elbowR: armness * fore * sideR * 2.1,
-    thighL: legness * thighBand * sideL * (1 - center * .55) * 1.5,
-    shinL: legness * shinBand * sideL * (1 - center * .55) * 1.5,
-    thighR: legness * thighBand * sideR * (1 - center * .55) * 1.5,
-    shinR: legness * shinBand * sideR * (1 - center * .55) * 1.5,
+    thighL: legness * thighBand * sideL * (1 - legCenter * .55) * 2.3,
+    shinL: legness * shinBand * sideL * (1 - legCenter * .55) * 2.3,
+    thighR: legness * thighBand * sideR * (1 - legCenter * .55) * 2.3,
+    shinR: legness * shinBand * sideR * (1 - legCenter * .55) * 2.3,
   };
   // Tronco não deve puxar vértice de braço/perna já classificado.
-  const trunkDamp = (1 - armness * .92) * (1 - legness * (1 - center) * .8);
+  const trunkDamp = (1 - armness * .92) * (1 - legness * (1 - legCenter) * .85);
   scores.torso *= trunkDamp;
   scores.chest *= (1 - armness * .92);
   scores.neck *= (1 - armness * .75);
   scores.head *= (1 - armness * .55);
-  scores.hips *= (1 - armness * .6);
+  scores.hips *= (1 - armness * .6) * (1 - legness * (1 - legCenter) * .88);
 
   const ranked = BONE_ORDER
     .map(name => ({ name, score: scores[name] }))
@@ -170,6 +182,96 @@ export function skinWeights(x: number, y: number, z: number, height: number): Sk
 export function dominantBone(x: number, y: number, z: number, height: number): BoneName {
   const { index } = skinWeights(x, y, z, height);
   return BONE_ORDER[index[0]]!;
+}
+
+/**
+ * Pesos de skinning com difusão laplaciana sobre a adjacência da malha.
+ *
+ * A semente é a heurística por região (skinWeights); a difusão suaviza
+ * as transições entre ossos seguindo a superfície (vizinhos de verdade
+ * na malha, não só proximidade no espaço), com ancoragem na semente
+ * para não diluir mão/perna nos ossos do tronco. Avaliado em render
+ * offline (modelos-3d/render_armas_corrida.py): semente só por
+ * distância aos segmentos dos ossos foi PIOR (mão a 15-20 cm do cabo,
+ * antebraço em folha — a malha gerada é fundida e a distância não
+ * separa mão de pochete); difusão ancorada manteve a mão a ~5 cm do
+ * cabo e suavizou as juntas. Custo único no carregamento (cacheado em
+ * GlbActor): 6 iterações sobre as arestas (~0,25 s p/ 25 mil vértices
+ * medido em desktop; sem custo por frame).
+ * Sem índice (malha não-indexada), cai para a heurística pura.
+ */
+export function diffuseSkinWeights(
+  positions: Float32Array,
+  index: ArrayLike<number> | null,
+  height: number,
+  iterations = 6,
+  alpha = .65,
+): { skinIndex: Uint16Array; skinWeight: Float32Array } {
+  const count = Math.floor(positions.length / 3);
+  const bones = BONE_ORDER.length;
+  const seed = new Float32Array(count * bones);
+  for (let i = 0; i < count; i++) {
+    const w = skinWeights(positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!, height);
+    for (let k = 0; k < 4; k++) seed[i * bones + w.index[k]!] = w.weight[k]!;
+  }
+  let weights = seed;
+  if (index && index.length >= 3 && iterations > 0) {
+    // Adjacência CSR: 6 arestas dirigidas por triângulo.
+    const degree = new Uint32Array(count);
+    for (let f = 0; f + 2 < index.length; f += 3) {
+      const a = index[f]!; const b = index[f + 1]!; const c = index[f + 2]!;
+      if (a >= count || b >= count || c >= count) continue;
+      degree[a]! += 2; degree[b]! += 2; degree[c]! += 2;
+    }
+    const offset = new Uint32Array(count + 1);
+    for (let i = 0; i < count; i++) offset[i + 1] = offset[i]! + degree[i]!;
+    const neighbors = new Uint32Array(offset[count]!);
+    const cursor = offset.slice(0, count);
+    const link = (a: number, b: number) => { neighbors[cursor[a]!++] = b; };
+    for (let f = 0; f + 2 < index.length; f += 3) {
+      const a = index[f]!; const b = index[f + 1]!; const c = index[f + 2]!;
+      if (a >= count || b >= count || c >= count) continue;
+      link(a, b); link(a, c); link(b, a); link(b, c); link(c, a); link(c, b);
+    }
+    let current = seed.slice();
+    const avg = new Float32Array(count * bones);
+    for (let iter = 0; iter < iterations; iter++) {
+      avg.fill(0);
+      for (let i = 0; i < count; i++) {
+        const deg = degree[i]!;
+        if (!deg) continue;
+        const base = i * bones;
+        for (let e = offset[i]!; e < offset[i + 1]!; e++) {
+          const nb = neighbors[e]! * bones;
+          for (let b = 0; b < bones; b++) avg[base + b]! += current[nb + b]!;
+        }
+        for (let b = 0; b < bones; b++) avg[base + b]! /= deg;
+      }
+      for (let i = 0; i < current.length; i++) {
+        current[i] = (1 - alpha) * seed[i]! + alpha * avg[i]!;
+      }
+    }
+    weights = current;
+  }
+  const skinIndex = new Uint16Array(count * 4);
+  const skinWeight = new Float32Array(count * 4);
+  const ranked: [number, number][] = [];
+  for (let i = 0; i < count; i++) {
+    ranked.length = 0;
+    for (let b = 0; b < bones; b++) {
+      const w = weights[i * bones + b]!;
+      if (w > 1e-6) ranked.push([b, w]);
+    }
+    ranked.sort((a, b) => b[1] - a[1]);
+    const top = ranked.slice(0, 4);
+    if (!top.length) top.push([0, 1]);
+    const total = top.reduce((sum, e) => sum + e[1], 0);
+    top.forEach(([bone, w], k) => {
+      skinIndex[i * 4 + k] = bone;
+      skinWeight[i * 4 + k] = w / total;
+    });
+  }
+  return { skinIndex, skinWeight };
 }
 
 /**
@@ -378,13 +480,14 @@ export function gaitAmp(speed: number): number {
 
 /**
  * Velocidade angular da fase da passada (rad/s) sem deslizar: o ciclo
- * cobre duas passadas de 2·perna·sin(balanço da coxa) — coxa gira
- * .62·amp em applyPose e a perna tem ~.52 da altura. Andar 1,7 m/s
- * (amp .57, H 1,86) -> ~8 rad/s; correr 4,3 -> ~12,6 rad/s.
+ * cobre duas passadas de 2·perna·sin(balanço efetivo) — coxa gira
+ * .52·amp em applyPose, mas a flexão do joelho alonga o alcance do pé
+ * (efetivo ~.58·amp) e a perna tem ~.52 da altura. Andar 1,7 m/s
+ * (amp .57, H 1,86) -> ~8,5 rad/s; correr 4,3 -> ~13,7 rad/s.
  */
 export function gaitPhaseRate(speed: number, height: number, amp: number): number {
   if (speed <= .05 || amp <= .01) return 0;
-  const cycle = 4 * .52 * height * Math.sin(.62 * amp);
+  const cycle = 4 * .52 * height * Math.sin(.58 * amp);
   return Math.min(16, 2 * Math.PI * speed / Math.max(.3, cycle));
 }
 
@@ -477,12 +580,20 @@ export function applyPose(
   for (const side of [-1, 1] as const) {
     const thigh = side < 0 ? bones.thighL : bones.thighR;
     const shin = side < 0 ? bones.shinL : bones.shinR;
-    const legSwing = (side < 0 ? swing : -swing) * .62 * legSoft;
+    // Coxa com amplitude contida correndo (amp .92 -> ~27° p/ cada lado;
+    // .62·amp virava espacate) e joelho com pico logo após a saída do
+    // pé, estendendo antes do apoio: o desenho antigo (pico tardio de
+    // .8·amp) somava coxa p/ trás + canela até ~75° da vertical — a
+    // perna horizontal/esticada do print. u = fase local da perna
+    // (sin(u) > 0 = coxa para trás).
+    const u = phase + (side < 0 ? 0 : Math.PI);
+    const legSwing = Math.sin(u) * amp * .52 * legSoft;
+    const knee = Math.pow(Math.max(0, Math.sin(u - .30)), 1.6) * .62 * amp * legSoft + .03;
     thigh.rotation.set(
       legSwing * (1 - air) + (side < 0 ? -.55 : .3) * air - crouch * .7 - attack * .12,
       0, side * (.02 + air * .12));
     shin.rotation.set(
-      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp * legSoft + .04) * (1 - air)
+      knee * (1 - air)
         + (side < 0 ? .95 : .45) * air + crouch * 1.0,
       0, 0);
   }

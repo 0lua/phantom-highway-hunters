@@ -355,3 +355,48 @@ mesma matemática de fog e descruzamento, modelos reais andando):
   lados e inserindo original + espelhada com largura ×.93 a partir da
   borda. Render de frente/costas conferido: braços, ombros e garras
   simétricos. Otimizado: 52.392 tris, 497 KB. Publicado ?v=9.
+
+## Correção de textura/material dos 3 modelos (2026-12-12, sem regenerar)
+
+Feedback do Paulo (v9): lobisomem "ainda meio estranho" + bugs de textura
+dos personagens. Renders frente/costas/lado dos GLBs otimizados
+(decodificados do meshopt; rasterizador com z-buffer/textura
+interpolada em `modelos-3d/render_previas.py`) confirmaram:
+parceira com cabelo riscado horizontal, jaqueta do caçador cinza
+desbotada com adaga cinza clara, lobisomem facetado/brilhante com
+tanga/cinto vermelho-vivo. Causas medidas: projeção ortográfica da
+parceira (laterais amostram uma linha vertical da referência), mapa
+metallic-roughness do caçador com metalness ~0,34–0,46 lavando a
+jaqueta e o do lobisomem com roughness ~0,06 (quase espelho), além do
+simplify 0,18 do lobisomem (52 mil tris).
+
+Correções em `modelos-3d/corrigir_texturas.py` (reprodutível, sem
+regenerar nem gastar lane):
+- **Parceira**: faces de cabelo com UV cilíndrico (ângulo × altura)
+  para retalho de fios verticais ondulados pintado ao lado da textura
+  (331→491 px de largura); franja/rosto/xadrez/regata intactos, pernas
+  não tocadas (rebuildLegs continua mandando). Riscos horizontais do
+  cabelo sumiram frente/costas/lado. 59.238 tris, 418→437 KB.
+- **Caçador**: footprint UV da jaqueta repintado para couro
+  marrom-escuro preservando vincos, lâminas escurecidas para aço,
+  metallicFactor 0 / roughness 0,68 / mapa RM removido.
+  48.294 tris, 914→645 KB.
+- **Lobisomem**: reotimizado do bruto de braço corrigido com
+  simplify-ratio 0,30/erro 0,001 (52.392→87.320 tris, 497→655 KB),
+  normais suavizadas por posição, tanga/cinto para couro marrom,
+  peito claro com blur seletivo, pelagem dessaturada para cinza,
+  metallic 0 / roughness 0,92 / normal 0,7 / mapa RM removido.
+Base64 re-embutido em `src/game/scene/glb/data/*.ts` (conferido
+byte a byte), prévias frente/costas atualizadas em `~/workspace/
+your_files/` (parceira com pernas refeitas, como no jogo), GLBs
+validados sem erros, tsc limpo, glb.test 30/30. Suíte completa:
+248/250 com 2 timeouts em monsters-move sob carga paralela; o arquivo
+reexecutado sozinho passou 10/10 (flaky, sem relação com os modelos).
+Nada publicado nesta rodada.
+
+Limites que só regeneração resolve: laterais do tronco/braços da
+parceira continuam esticadas/riscadas pela projeção (xadrez de lado),
+franja com leve banda, mãos nos bolsos deformam ao andar; caçador com
+óculos grossos e adaga grande modelada; lobisomem mantém o estilo
+low-poly facetado da própria referência (juba/tanga/cauda em placas),
+focinho rosado de lado e sem articulação de mandíbula/cauda/dedos.

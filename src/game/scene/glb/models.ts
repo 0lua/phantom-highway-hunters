@@ -87,19 +87,23 @@ export type GlbModelConfig = {
 // Alturas batendo com os modelos procedurais atuais (medidas nos builders).
 export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   // Caçador real (3D Valley/TRELLIS.2 a partir da referência do Paulo,
-  // otimizado: 48 mil tris, 914 KB). Mãos no quadril na pose gerada;
+  // otimizado: 48 mil tris, 645 KB, jaqueta couro marrom-escuro). Mãos no quadril na pose gerada;
   // socket da mão direita calibrado para essa posição. A espingarda já
   // vem modelada nas costas — o backGun procedural não é usado no GLB.
   cacador: {
     url: null,
     loadUrl: () => import('./data/cacador').then(m => m.default),
     height: 1.86, yawOffset: 0, armPose: 'down',
-    // x recalculado p/ o pivô do cotovelo mais perto do corpo
-    // (skin.ts BONE_REST elbowR .25H -> .18H): mesma mão no mundo.
-    sockets: { maoDireita: { position: [-.06, -.16, .13] } },
+    // Socket calibrado medindo a mão real da malha (centroide dos
+    // vértices de pele) nas poses de porte/mira: o valor antigo
+    // ([-.06,-.16,.13]) deixava o cabo 18-28 cm à frente/fora da mão
+    // — arma flutuando (prints do Paulo). Com [-.13,-.11,.06] o cabo
+    // fica a ~5 cm do centro da mão em parado/andando/mirando.
+    sockets: { maoDireita: { position: [-.13, -.11, .06] } },
   },
   // Parceira real (MeshShift figurine sem textura/base removida, cores
-  // projetadas da referência frente/costas; 59 mil tris, 418 KB).
+  // projetadas da referência frente/costas, cabelo refeito sem riscos;
+  // 59 mil tris, 437 KB).
   parceira: {
     url: null,
     loadUrl: () => import('./data/parceira').then(m => m.default),
@@ -112,8 +116,9 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     rebuildLegs: true, legBoneX: .052,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
-  // Lobisomem real (Tripo a partir da referência do Paulo; 52 mil tris,
-  // 497 KB). O braço esquerdo veio cotoco da geração; os dois braços
+  // Lobisomem real (Tripo a partir da referência do Paulo; 87 mil tris,
+  // 655 KB, normais suavizadas/tanga couro marrom). O braço esquerdo
+  // veio cotoco da geração; os dois braços
   // foram reconstruídos simétricos a partir do braço bom inteiro
   // (modelos-3d/corrigir_braco_lobisomem.py).
   // Altura base 2,75 m × escala da variante (cinzento 2,34 m, alfa

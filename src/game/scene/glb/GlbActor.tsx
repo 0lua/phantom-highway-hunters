@@ -24,8 +24,9 @@ import {
   type ActorId, type GlbModelConfig, type SocketName,
 } from './models';
 import {
-  applyPose, boneRestPositions, floatAttributeValues, normalizeTransform, skinWeights,
-  uncrossLegs, BONE_ORDER, BONE_PARENT, type BoneName, type GlbPose,
+  applyPose, boneRestPositions, diffuseSkinWeights, floatAttributeValues,
+  normalizeTransform, uncrossLegs, BONE_ORDER, BONE_PARENT,
+  type BoneName, type GlbPose,
 } from './skin';
 import { buildLegsGeometry, cropLegTriangles } from './legs';
 
@@ -120,14 +121,12 @@ function prepareModel(scene: Object3D, cfg: GlbModelConfig, cacheKey: string): P
       pos.needsUpdate = true;
     }
     if (skinned) {
+      // Heurística por região + difusão laplaciana na adjacência da
+      // malha (skin.ts): transições suaves nas juntas sem diluir
+      // mão/perna. Custo único aqui — o resultado fica no cache.
       const pos = geometry.attributes['position']!;
-      const skinIndex = new Uint16Array(pos.count * 4);
-      const skinWeight = new Float32Array(pos.count * 4);
-      for (let i = 0; i < pos.count; i++) {
-        const w = skinWeights(pos.getX(i), pos.getY(i), pos.getZ(i), cfg.height);
-        skinIndex.set(w.index, i * 4);
-        skinWeight.set(w.weight, i * 4);
-      }
+      const { skinIndex, skinWeight } = diffuseSkinWeights(
+        pos.array as Float32Array, geometry.index?.array ?? null, cfg.height);
       geometry.setAttribute('skinIndex', new BufferAttribute(skinIndex, 4));
       geometry.setAttribute('skinWeight', new BufferAttribute(skinWeight, 4));
     }

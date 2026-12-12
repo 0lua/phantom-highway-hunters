@@ -239,6 +239,7 @@ function GroundMist({ palette: p }: { palette: Palette }) {
 function SceneContent({ palette: p }: { palette: Palette }) {
   const player = useRef<PlayerHandle>(null); const car = useRef<VehicleHandle>(null); const monsters = useRef<MonstersHandle>(null);
   const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const hemi = useRef<HemisphereLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampSpill = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
+  const charFill = useRef<PointLight>(null); const charRim = useRef<PointLight>(null);
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
   const prevDriving = useRef(false); const prevCarSpeed = useRef(0);
@@ -341,11 +342,33 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       sun.current.target.position.set(tx, 0, tz); sun.current.target.updateMatrixWorld();
     }
     // ambiente frio e contido: quem manda na cena é a lua + luzes quentes
+    // (piso noturno um pouco mais alto: personagens escuros/sem leitura
+    // nos prints; o dia fica igual — só o termo noturno subiu)
     if (ambient.current) {
-      ambient.current.intensity = .15 + daylight * .55;
+      ambient.current.intensity = .20 + daylight * .50;
       ambient.current.color.copy(p.moon).lerp(p.paper, daylight * .8);
     }
-    if (hemi.current) hemi.current.intensity = .4 + daylight * .62;
+    if (hemi.current) hemi.current.intensity = .48 + daylight * .54;
+    // Fill quente + rim frio acompanhando a dupla (só à noite, alcance
+    // curto, sem sprite/halo): fill atrás/lado da câmera lê o corpo
+    // que a câmera vê; rim à frente desenha a silhueta. Intensidades
+    // baixas de propósito — nada de bola de luz (histórico de halos).
+    {
+      const night = (1 - daylight) * (s.driving || s.mode === 'menu' ? 0 : 1);
+      const fx = Math.sin(controls.yaw); const fz = Math.cos(controls.yaw);
+      const rx = -Math.cos(controls.yaw); const rz = Math.sin(controls.yaw);
+      const gy = terrainHeight(s.player.x, s.player.z) + s.player.y;
+      // ponto médio da dupla: a parceira entra no mesmo fill
+      const mx = (s.player.x + s.partner.x) / 2; const mz = (s.player.z + s.partner.z) / 2;
+      if (charFill.current) {
+        charFill.current.intensity = 1.7 * night;
+        charFill.current.position.set(mx - fx * 2.4 - rx * 1.5, gy + 2.3, mz - fz * 2.4 - rz * 1.5);
+      }
+      if (charRim.current) {
+        charRim.current.intensity = 1.25 * night;
+        charRim.current.position.set(mx + fx * 3.1 + rx * .8, gy + 2.5, mz + fz * 3.1 + rz * .8);
+      }
+    }
     if (moon.current) { moon.current.visible = daylight < .3; moon.current.position.set(s.player.x - 150, 100, s.player.z - 220); }
     const starFade = Math.max(0, 1 - daylight * 2.6);
     if (stars.current) { stars.current.visible = starFade > .02; stars.current.position.set(s.player.x, 0, s.player.z); }
@@ -486,8 +509,11 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     <mesh ref={sky} material={skyMaterial} renderOrder={-10} frustumCulled={false}>
       <sphereGeometry args={[600, 24, 14]} />
     </mesh>
-    <ambientLight ref={ambient} color={p.moon} intensity={.15} />
-    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .4]} />
+    <ambientLight ref={ambient} color={p.moon} intensity={.20} />
+    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .48]} />
+    {/* fill/rim da dupla (ver bloco no useFrame): pontuais curtas, sem halo */}
+    <pointLight ref={charFill} color={p.amber} intensity={0} distance={9} decay={1.9} />
+    <pointLight ref={charRim} color={p.moon} intensity={0} distance={8} decay={1.9} />
     {/* única luz com sombra da cena: frustum justo ao redor do jogador */}
     <directionalLight ref={sun} position={[-52, 58, -76]} intensity={1.6} castShadow
       shadow-mapSize={COARSE_POINTER ? [1024, 1024] : [2048, 2048]}

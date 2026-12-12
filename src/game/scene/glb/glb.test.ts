@@ -4,8 +4,8 @@ import { createElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  applyPose, boneRestPositions, dominantBone, floatAttributeValues,
-  gaitAmp, gaitPhaseRate,
+  applyPose, boneRestPositions, diffuseSkinWeights, dominantBone,
+  floatAttributeValues, gaitAmp, gaitPhaseRate,
   normalizeTransform, skinWeights, uncrossLegs,
   BONE_ORDER, BONE_PARENT, type BoneLike, type BoneName,
 } from './skin';
@@ -382,8 +382,8 @@ describe('pernas reconstruídas da parceira (legs.ts)', () => {
     const bones = fakeBones();
     applyPose(bones, { phase: Math.PI / 2, amp: .55, soft: .3, legSoft: 1 }, h);
     // Passada de verdade: coxas opostas e amplas, sem cruzar (só eixo x).
-    expect(bones.thighL.rotation.x).toBeGreaterThan(.3);
-    expect(bones.thighR.rotation.x).toBeLessThan(-.3);
+    expect(bones.thighL.rotation.x).toBeGreaterThan(.25);
+    expect(bones.thighR.rotation.x).toBeLessThan(-.25);
     expect(Math.abs(bones.thighL.rotation.z)).toBeLessThan(.03);
     expect(Math.abs(bones.shoulderL.rotation.x)).toBeLessThan(.12);
     const idle = fakeBones();
@@ -431,6 +431,71 @@ describe('animação viva dos protagonistas', () => {
     expect(Math.abs(wide.shoulderR.rotation.x)).toBeGreaterThan(Math.abs(base.shoulderR.rotation.x) * 1.15);
     expect(wide.shoulderR.rotation.z).toBeGreaterThan(.14); // afastado do corpo
     expect(wide.shoulderL.rotation.z).toBeLessThan(-.14);
+  });
+});
+
+describe('corrida e armas sem deformação (prints de 2026-12-12)', () => {
+  it('coxa alta segue a coxa, não o quadril (perna esticada p/ trás)', () => {
+    // Antes o quadril segurava ~55% deste vértice e a canela girava sozinha.
+    const w = skinWeights(.09 * H, .45 * H, 0, H);
+    const hipsW = w.weight[w.index.indexOf(BONE_ORDER.indexOf('hips'))] ?? 0;
+    expect(dominantBone(.09 * H, .45 * H, 0, H)).toBe('thighR');
+    expect(hipsW).toBeLessThan(.25);
+    // Pochete/cinto no quadril não é braço (folha puxada junto com a arma).
+    expect(dominantBone(.10 * H, .48 * H, .04 * H, H)).not.toBe('elbowR');
+    // Mão real na frente do quadril continua seguindo o cotovelo.
+    expect(dominantBone(.09 * H, .52 * H, .11 * H, H)).toBe('elbowR');
+  });
+
+  it('correndo: coxa contida e canela nunca horizontal p/ trás', () => {
+    for (let phase = 0; phase < Math.PI * 2; phase += .1) {
+      const bones = fakeBones();
+      applyPose(bones, { phase, amp: gaitAmp(4.3), legSoft: 1 }, 1.86);
+      for (const [thigh, shin] of [[bones.thighL, bones.shinL], [bones.thighR, bones.shinR]] as const) {
+        expect(Math.abs(thigh.rotation.x)).toBeLessThan(.52);
+        expect(shin.rotation.x).toBeGreaterThanOrEqual(0);
+        expect(shin.rotation.x).toBeLessThan(.65);
+        // Segmento da canela: no máximo ~62° da vertical (antes ~75°+).
+        expect(thigh.rotation.x + shin.rotation.x).toBeLessThan(1.1);
+      }
+    }
+  });
+
+  it('difusão laplaciana: pesos somam 1, suaviza entre vizinhos, sem índice = semente', () => {
+    // Grade simples cruzando a fronteira tronco/braço.
+    const pos: number[] = []; const idx: number[] = [];
+    const N = 12;
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      pos.push((i / (N - 1) - .5) * .8, .45 + (j / (N - 1)) * .8, 0);
+    }
+    for (let j = 0; j < N - 1; j++) for (let i = 0; i < N - 1; i++) {
+      const a = j * N + i;
+      idx.push(a, a + 1, a + N, a + 1, a + N + 1, a + N);
+    }
+    const positions = new Float32Array(pos);
+    const diffused = diffuseSkinWeights(positions, new Uint32Array(idx), H);
+    for (let v = 0; v < N * N; v++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        sum += diffused.skinWeight[v * 4 + k]!;
+        expect(diffused.skinIndex[v * 4 + k]).toBeLessThan(BONE_ORDER.length);
+      }
+      expect(sum).toBeCloseTo(1, 5);
+    }
+    // Vizinhos têm pesos parecidos (sem degrau seco na junta).
+    const mid = 6 * N + 6;
+    for (let k = 0; k < 4; k++) {
+      expect(Math.abs(diffused.skinWeight[mid * 4 + k]!
+        - diffused.skinWeight[(mid + 1) * 4 + k]!)).toBeLessThan(.45);
+    }
+    const plain = diffuseSkinWeights(positions, null, H);
+    const seed = skinWeights(positions[0]!, positions[1]!, positions[2]!, H);
+    expect(plain.skinIndex[0]).toBe(seed.index[0]);
+    expect(plain.skinWeight[0]).toBeCloseTo(seed.weight[0], 6);
+  });
+
+  it('socket da mão direita calibrado na mão real (arma não flutua)', () => {
+    expect(GLB_MODELS.cacador.sockets?.maoDireita?.position).toEqual([-.13, -.11, .06]);
   });
 });
 
