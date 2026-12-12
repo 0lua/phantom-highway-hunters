@@ -74,6 +74,10 @@ export type GlbModelConfig = {
   /** |x| do pivô coxa/canela em fração da altura (padrão .09; pernas
    *  estreitas pedem menos, senão o balanço vira órbita e cruza). */
   legBoneX?: number;
+  /** |x| dos pivôs [ombro, cotovelo] em fração da altura (padrão
+   *  .15/.18; modelo estreito com pivô fora do braço estica o
+   *  antebraço em folha ao balançar). */
+  armBoneX?: [number, number];
   /** Cor multiplicativa opcional (clona materiais). */
   tint?: number;
   /** false = sem skinning (carro): malha rígida, pose() vira no-op. */
@@ -86,37 +90,35 @@ export type GlbModelConfig = {
 
 // Alturas batendo com os modelos procedurais atuais (medidas nos builders).
 export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
-  // Caçador real (3D Valley/TRELLIS.2 a partir da referência do Paulo,
-  // otimizado: 48 mil tris, 623 KB; skin limpa refeita por região em
-  // modelos-3d/skins_limpas.py, guiada pela referência nova oficial).
-  // Mãos no quadril na pose gerada;
-  // socket da mão direita calibrado para essa posição. A espingarda já
-  // vem modelada nas costas — o backGun procedural não é usado no GLB.
+  // Caçador real (Krea/Hunyuan3D 2.1 a partir da referência nova
+  // oficial do Paulo, 2026-12-12; otimizado: 40 mil tris, 385 KB,
+  // textura webp 1024 + meshopt). Braços retos ao lado do corpo,
+  // óculos/barba/jaqueta/bandoleira/pochetes fiéis à referência.
+  // A espingarda já vem modelada nas costas — o backGun procedural
+  // não é usado no GLB.
   cacador: {
     url: null,
     loadUrl: () => import('./data/cacador').then(m => m.default),
     height: 1.86, yawOffset: 0, armPose: 'down',
-    // Socket calibrado medindo a mão real da malha (centroide dos
-    // vértices de pele) nas poses de porte/mira: o valor antigo
-    // ([-.06,-.16,.13]) deixava o cabo 18-28 cm à frente/fora da mão
-    // — arma flutuando (prints do Paulo). Com [-.13,-.11,.06] o cabo
-    // fica a ~5 cm do centro da mão em parado/andando/mirando.
-    sockets: { maoDireita: { position: [-.13, -.11, .06] } },
+    // Socket recalibrado p/ o modelo novo medindo a mão real da malha
+    // (centroide dos vértices de pele) com skinning/poses reais do
+    // jogo: [-.025,-.244,-.128] deixa o cabo a 0,3-2,3 cm do centro
+    // da mão em porte/mira/andando/correndo (o valor do modelo
+    // antigo, [-.13,-.11,.06], ficava ~26 cm fora da mão nova).
+    sockets: { maoDireita: { position: [-.025, -.244, -.128] } },
   },
-  // Parceira real (MeshShift figurine sem textura/base removida;
-  // 59 mil tris, 458 KB; skin limpa refeita por região em
-  // modelos-3d/skins_limpas.py, guiada pela referência nova oficial —
-  // sem as bandas da projeção antiga).
+  // Parceira real (Krea/Hunyuan3D 2.1 a partir da referência nova
+  // oficial do Paulo, 2026-12-12; otimizada: 40 mil tris, 430 KB,
+  // textura webp 1024 + meshopt). Xadrez/regata/fivela/jeans/botas
+  // fiéis e pernas PRÓPRIAS retas e paralelas — sem rebuildLegs
+  // (as pernas refeitas de legs.ts eram p/ o modelo antigo cruzado).
   parceira: {
     url: null,
     loadUrl: () => import('./data/parceira').then(m => m.default),
     height: 1.68, yawOffset: 0, armPose: 'down',
-    // Pernas REFEITAS do zero (pedido do Paulo: "a perna dela torta isso
-    // deve ser da textura cara refaça a das pernas dela"): a malha
-    // cruzada/riscada abaixo do quadril é recortada e entram pernas
-    // novas retas (jeans + bota limpos, legs.ts). Pivô alinhado ao
-    // centro das pernas novas.
-    rebuildLegs: true, legBoneX: .052,
+    // Pivôs medidos no modelo: centro das pernas ~.068H, ombro
+    // ~.115H e cotovelo/antebraço ~.145H (mais estreita que o padrão).
+    legBoneX: .068, armBoneX: [.115, .145],
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
   // Lobisomem real (Meshy AI, baixado pelo Paulo em 2026-12-12;
@@ -134,7 +136,9 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   policial: { url: null, height: 1.86, yawOffset: 0 },
   carro: { url: null, height: 1.53, yawOffset: 0, skinned: false, fitLength: 5.5 },
   // Alturas batendo com sim/npcs.ts (NPC_DEFS).
-  'npc-lia': { url: null, height: 1.66, yawOffset: 0 },
+  // Lia (NPC de roxo) real: Krea/Hunyuan3D 2.1 da referência do Paulo,
+  // otimizado 454 KB. Braços cruzados na pose gerada.
+  'npc-lia': { url: null, loadUrl: () => import('./data/npc-lia').then(m => m.default), height: 1.66, yawOffset: 0, armPose: 'down' },
   'npc-nina': { url: null, height: 1.62, yawOffset: 0 },
   'npc-theo': { url: null, height: 1.74, yawOffset: 0 },
   'npc-bento': { url: null, height: 1.92, yawOffset: 0 },
@@ -143,7 +147,8 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   'npc-davi': { url: null, height: 1.76, yawOffset: 0 },
   'npc-marina': { url: null, height: 1.68, yawOffset: 0 },
   'npc-enzo': { url: null, height: 1.78, yawOffset: 0 },
-  'npc-andre': { url: null, height: 1.86, yawOffset: 0 },
+  // André (NPC de regata) real: Krea/Hunyuan3D 2.1, otimizado 361 KB.
+  'npc-andre': { url: null, loadUrl: () => import('./data/npc-andre').then(m => m.default), height: 1.86, yawOffset: 0, armPose: 'down' },
   'npc-horacio': { url: null, height: 1.72, yawOffset: 0 },
   'npc-vera': { url: null, height: 1.7, yawOffset: 0 },
   'npc-tomas': { url: null, height: 1.8, yawOffset: 0 },
