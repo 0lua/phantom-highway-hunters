@@ -95,7 +95,7 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     // Referência com pernas cruzadas: descruza na geometria e alinha o
     // pivô das pernas ao centro real delas (pedido do Paulo: pernas
     // normais andando, sem cruzar).
-    uncrossLegs: true, legBoneX: .05,
+    uncrossLegs: true, legBoneX: .062,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
   lobisomem: { url: null, height: 2.9, yawOffset: 0 },

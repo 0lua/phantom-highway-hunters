@@ -93,7 +93,7 @@ export function buildVampireModel() {
   const bootMat = stdMat(C.boot, .4, { map: leather });
   const silverMat = stdMat(C.silver, .5, { metal: .5 });
   const boneMat = stdMat(C.bone, .38);
-  const eyeMat = stdMat(C.eye, .14, { emissive: C.eye, ei: 2.1 });
+  const eyeMat = stdMat(C.eye, .14, { emissive: C.eye, ei: .7 });
   const darkMat = stdMat(0x2a0d12, .6);
 
   const group = new Group();
@@ -295,7 +295,7 @@ export function buildVampireModel() {
     head.add(meshOf(blobGeo([.006, .008, .005], { w: 8, h: 6 }), darkMat,
       { pos: [side * .05, .337, .127], shadow: false })); // pupila vertical
     head.add(meshOf(blobGeo([.0035, .0035, .003], { w: 8, h: 6 }),
-      stdMat(0xffffff, .1, { emissive: 0xffffff, ei: 1.5 }),
+      stdMat(0xffffff, .1, { emissive: 0xffffff, ei: .5 }),
       { pos: [side * .044, .344, .13], shadow: false }));
     head.add(meshOf(tubeGeo( // pálpebra superior
       [[side * .02, .352, .118], [side * .051, .359, .12], [side * .082, .348, .104]],

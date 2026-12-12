@@ -200,12 +200,12 @@ export function uncrossLegs(
   legBoneX = .05,
 ): void {
   const binH = .04 * height;
-  const binCount = Math.ceil(.52 * height / binH);
+  const binCount = Math.ceil(.56 * height / binH);
   // Centroide por faixa e lado (só vértices plausíveis de perna).
   const sums = new Float64Array(binCount * 2 * 3); // [bin][side][x,z,n]
   for (let i = 0; i < positions.length; i += 3) {
     const x = positions[i]!; const y = positions[i + 1]!; const z = positions[i + 2]!;
-    if (y >= .52 * height || Math.abs(x) > .11 * height) continue;
+    if (y >= .56 * height || Math.abs(x) > .14 * height) continue;
     const bin = Math.min(binCount - 1, Math.floor(y / binH));
     const side = x < 0 ? 0 : 1;
     const o = (bin * 2 + side) * 3;
@@ -235,28 +235,29 @@ export function uncrossLegs(
       }
     }
   }
-  const targetZ = .008 * height;
+  // Reconstrução forte (a versão suave não bastou no aparelho): cada
+  // vértice abaixo do quadril é remapeado para a linha central reta da
+  // sua perna (x = ±legBoneX·height, z = 0), preservando o deslocamento
+  // local dentro da perna. Peso cheio até o meio da coxa, some no quadril.
   for (let i = 0; i < positions.length; i += 3) {
     const x = positions[i]!; const y = positions[i + 1]!; const z = positions[i + 2]!;
     const t = y / height;
-    if (t >= .52 || Math.abs(x) > .13 * height) continue;
-    // Peso: cheio da canela até o meio da coxa, some no quadril.
-    const w = sstep(.52, .40, t);
+    if (t >= .56 || Math.abs(x) > .16 * height) continue;
+    const w = sstep(.56, .46, t);
     if (w <= 0) continue;
     const bin = Math.min(binCount - 1, Math.floor(y / binH));
-    // Mistura os lados perto do eixo para não rasgar a virilha.
-    const blendR = sstep(-.018 * height, .018 * height, x);
-    let dx = 0; let dz = 0;
+    const blendR = sstep(-.012 * height, .012 * height, x);
+    let nx = 0; let nz = 0;
     for (const side of [0, 1] as const) {
       const share = side === 1 ? blendR : 1 - blendR;
       if (share <= 0) continue;
       const [cx, cz] = centers[bin]![side]!;
       const targetX = (side === 1 ? legBoneX : -legBoneX) * height;
-      dx += share * (targetX - cx);
-      dz += share * (targetZ - cz);
+      nx += share * (targetX + (x - cx) * .92);
+      nz += share * ((z - cz) * .92);
     }
-    positions[i] = x + dx * w;
-    positions[i + 2] = z + dz * w;
+    positions[i] = x + (nx - x) * w;
+    positions[i + 2] = z + (nz - z) * w;
   }
 }
 

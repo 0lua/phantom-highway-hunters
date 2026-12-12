@@ -906,20 +906,15 @@ function buildGhost(spirit: boolean): GhostModel {
   };
 }
 
-const WISPS = 12; const SPARKS = 12;
 
-const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit?: boolean }>(function GhostProcedural({ palette: p, spirit = false }, ref) {
+const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit?: boolean }>(function GhostProcedural({ palette: _p, spirit = false }, ref) {
   const root = useRef<Group>(null); const body = useRef<Group>(null); const head = useRef<Group>(null);
   const tie = useRef<Group>(null); const bell = useRef<Group>(null);
   const arms = useRef<(Group | null)[]>([]); const legs = useRef<(Group | null)[]>([]);
-  const wisps = useRef<InstancedMesh>(null); const sparks = useRef<InstancedMesh>(null);
-  const dummy = useRef(new Object3D());
   const mats = useRef<Material[]>([]); const fade = useRef(0); const lastPhase = useRef<number | null>(null);
   const model = useMemo(() => buildGhost(spirit), [spirit]);
-  const wispGeo = useMemo(() => teardrop(), []);
-  // blob(1,5,5) com scale [.46,1.12,.4] virava oval de ~11 m (o cone
-  // azulado gigante dos prints/vídeo do Paulo): raio unitário + scale.
-  const haloGeo = useMemo(() => blob(1, 1, 1, { w: 11, h: 8 }), []);
+  // Sem halo/brilho no chão/faíscas: efeitos aditivos viravam cone e
+  // mancha branca gigantes nos prints do Paulo. Criatura limpa.
 
   useImperativeHandle(ref, () => ({ draw(m) {
     const r = root.current; if (!r) return;
@@ -965,45 +960,9 @@ const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit
       leg.rotation.x = Math.sin(m.phase * 1.15 + i * Math.PI) * .06 - attack * .18;
       leg.rotation.z = (i ? -1 : 1) * .03;
     });
-    // Névoa: fios subindo em hélice ao redor do corpo (escala some nas pontas).
-    const d = dummy.current;
-    if (wisps.current) {
-      for (let i = 0; i < WISPS; i++) {
-        const t = (m.phase * .06 + i / WISPS) % 1;
-        const a = i * 2.4 + m.phase * .45 + t * 3.2;
-        const rad = .27 + Math.sin(t * Math.PI) * .13;
-        const s = Math.sin(t * Math.PI);
-        d.position.set(Math.sin(a) * rad, .05 + t * 2.05, Math.cos(a) * rad);
-        d.rotation.set(Math.cos(a) * .5, 0, -Math.sin(a) * .5);
-        d.scale.set(.008 + s * .018, .1 + s * .14, .007 + s * .011);
-        d.updateMatrix(); wisps.current.setMatrixAt(i, d.matrix);
-      }
-      wisps.current.instanceMatrix.needsUpdate = true;
-    }
-    if (sparks.current) {
-      for (let i = 0; i < SPARKS; i++) {
-        const t = (m.phase * .09 + i / SPARKS) % 1;
-        const a = i * 3.7 + m.phase * .3;
-        const rad = .28 + (i % 5) * .07;
-        const s = Math.sin(t * Math.PI) * .016;
-        d.position.set(Math.sin(a) * rad, t * 2.15, Math.cos(a) * rad);
-        d.rotation.set(0, 0, 0); d.scale.set(s, s * 1.6, s);
-        d.updateMatrix(); sparks.current.setMatrixAt(i, d.matrix);
-      }
-      sparks.current.instanceMatrix.needsUpdate = true;
-    }
   } }), []);
 
   return <group ref={root}>
-    {/* halo espectral ao redor do corpo + brilho no chão sob os pés */}
-    <mesh geometry={haloGeo} position={[0, 1.05, 0]} scale={[.42, 1.02, .36]} renderOrder={1}>
-      <meshBasicMaterial color={p.ghost} transparent opacity={.028} depthWrite={false}
-        blending={AdditiveBlending} side={BackSide} />
-    </mesh>
-    <mesh position={[0, -.26, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
-      <circleGeometry args={[.45, 24]} />
-      <meshBasicMaterial color={GLOW} transparent opacity={.055} depthWrite={false} blending={AdditiveBlending} />
-    </mesh>
     <group ref={body}>
       {[-1, 1].map((side, i) => <group key={side} ref={g => { legs.current[i] = g; }} position={[side * .093, 1.04, 0]}>
         <Parts parts={side < 0 ? model.legL : model.legR} />
@@ -1018,13 +977,6 @@ const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit
       </group>)}
       <group ref={head} position={[0, 1.885, .015]} scale={1.12}><Parts parts={model.head} /></group>
     </group>
-    {/* névoa procedural: fios em hélice + faíscas subindo (2 draw calls) */}
-    <instancedMesh ref={wisps} geometry={wispGeo} frustumCulled={false} renderOrder={2} args={[undefined, undefined, WISPS]}>
-      <meshBasicMaterial color={GLOW} transparent opacity={.09} depthWrite={false} blending={AdditiveBlending} />
-    </instancedMesh>
-    <instancedMesh ref={sparks} geometry={wispGeo} frustumCulled={false} renderOrder={3} args={[undefined, undefined, SPARKS]}>
-      <meshBasicMaterial color={0xd8fff8} transparent opacity={.55} depthWrite={false} blending={AdditiveBlending} />
-    </instancedMesh>
   </group>;
 });
 
@@ -1046,18 +998,6 @@ export function previewGhost(spirit = false): PreviewPart[] {
   if (spirit) {
     push(m.bell, bodyM.clone().multiply(mat4([.202, 1.575, 0], [-.04, 0, -.1]))
       .multiply(mat4([0, -.86, .03], [0, 0, .12])));
-  }
-  // Faíscas espectrais estáticas (halo/névoa do jogo são sutis demais p/ a prévia).
-  const wisp = teardrop();
-  for (let i = 0; i < SPARKS; i++) {
-    const t = (i + .37) / SPARKS;
-    const a = i * 3.7;
-    const rad = .3 + (i % 5) * .07;
-    const s = Math.sin(t * Math.PI) * .016;
-    out.push({
-      geo: wisp, mat: { color: 0xd8fff8, opacity: .5, additive: true, depthWrite: false },
-      matrix: mat4([Math.sin(a) * rad, .3 + t * 2.15, Math.cos(a) * rad], [0, 0, 0], [s, s * 1.6, s]),
-    });
   }
   return out;
 }

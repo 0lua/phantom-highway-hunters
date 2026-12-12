@@ -96,17 +96,17 @@ export function Partner() {
     const t = clock.elapsedTime;
     const a = anim.current;
     root.current.visible = !npc.riding;
-    const targetAmp = npc.moving ? Math.min(.42, .16 + npc.speed * .032) : 0;
+    const targetAmp = npc.moving ? Math.min(.34, .14 + npc.speed * .026) : 0;
     a.amp = damp(a.amp, targetAmp, 7, dt);
     // Fase casada com a velocidade real (passada ~0,75 m): sem deslizar.
     if (npc.moving) a.phase += dt * (npc.speed / .75) * Math.PI;
     // Corpo inteiro: bob + balanço lateral leves, membros quase rígidos
     // (soft) — skinning por região deformava mãos/pernas ao andar.
     root.current.position.set(npc.x,
-      terrainHeight(npc.x, npc.z) + Math.abs(Math.sin(a.phase)) * .035 * (a.amp / .42), npc.z);
-    root.current.rotation.set(0, npc.yaw, Math.sin(a.phase) * .028 * (a.amp / .42));
+      terrainHeight(npc.x, npc.z) + Math.abs(Math.sin(a.phase)) * .035 * (a.amp / .34), npc.z);
+    root.current.rotation.set(0, npc.yaw, Math.sin(a.phase) * .028 * (a.amp / .34));
     glb.current.pose({
-      phase: a.phase, amp: a.amp, soft: .38,
+      phase: a.phase, amp: a.amp, soft: .22,
       lean: npc.moving ? Math.min(.1, .02 + npc.speed * .008) : 0,
       bob: Math.sin(t * 1.6) * .003,
       headYaw: Math.sin(t * .5) * .09 * (1 - a.amp),

@@ -855,17 +855,12 @@ function buildDemon(): DemonModel {
 }
 
 const SIDES = [-1, 1] as const;
-const WISPS = 12; // fios finos de fumaça por olho
-const SMOKE = 0xff2c18;
 
 const PossessedProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(function PossessedProcedural(_props, ref) {
   const root = useRef<Group>(null); const body = useRef<Group>(null); const head = useRef<Group>(null);
   const arms = useRef<(Group | null)[]>([]); const elbows = useRef<(Group | null)[]>([]);
   const legs = useRef<(Group | null)[]>([]);
-  const smoke = useRef<(Mesh | null)[]>([]);
-  const glow = useRef<{ intensity: number } | null>(null);
   const model = useMemo(() => buildDemon(), []);
-  const wispGeo = useMemo(() => teardrop(), []);
 
   useImperativeHandle(ref, () => ({ draw(m: Monster) {
     const r = root.current; if (!r) return;
@@ -900,23 +895,8 @@ const PossessedProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(
     legs.current.forEach((leg, i) => {
       if (leg) leg.rotation.x = Math.sin(step + i * Math.PI) * .4;
     });
-    // Fumacinha vermelha: fios sobem dos olhos, curvam para fora/trás
-    // (visíveis também de costas) e dissipam.
-    smoke.current.forEach((wisp, i) => {
-      if (!wisp) return;
-      const side = i < WISPS ? -1 : 1;
-      const t = (m.phase * .5 + (i % WISPS) / WISPS) % 1;
-      wisp.position.set(
-        side * (.058 + t * .07) + Math.sin(m.phase * 3.1 + i * 1.7) * .026 * t,
-        .21 + t * .44,
-        .145 - t * .13,
-      );
-      const s = .0035 + t * .008;
-      wisp.scale.set(s, .035 + t * .05, s);
-      wisp.rotation.z = side * t * .28;
-      (wisp.material as MeshBasicMaterial).opacity = (1 - t) * .22;
-    });
-    if (glow.current) glow.current.intensity = .5 + Math.sin(m.phase * 9.1) * .18 + attack * .5;
+    // Sem fumacinha/glow: os fios aditivos viravam uma bola laranja
+    // gigante sobre a cabeça no aparelho do Paulo (print 2026-12-11).
   } }), []);
 
   return <group ref={root}><group ref={body}>
@@ -924,15 +904,6 @@ const PossessedProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(
     <Parts parts={model.hips} />
     <group ref={head} position={[0, 2.02, .03]}>
       <Parts parts={model.head} />
-      {/* fumacinha vermelha subindo dos olhos + brilho fraco no rosto */}
-      {SIDES.flatMap((side, s) => Array.from({ length: WISPS }, (_, i) => (
-        <mesh key={`${side}-${i}`} geometry={wispGeo}
-          ref={mesh => { smoke.current[s * WISPS + i] = mesh; }}
-          position={[side * .065, .24 + i * .07, .13]}>
-          <meshBasicMaterial color={SMOKE} transparent opacity={.3} depthWrite={false} blending={AdditiveBlending} />
-        </mesh>
-      )))}
-      <pointLight ref={glow as never} position={[0, .22, .34]} color={SMOKE} intensity={.5} distance={1.7} decay={2} />
     </group>
     {SIDES.map((side, i) => {
       const arm = side < 0 ? model.armL : model.armR;
@@ -965,18 +936,6 @@ export function previewDemon(): PreviewPart[] {
     push(arm.fore, armM.clone().multiply(mat4([0, -.48, 0], [-.3, 0, 0])));
     push(side < 0 ? m.legL : m.legR,
       bodyM.clone().multiply(mat4([side * .19, 1.04, 0], [side * .06, 0, side * -.02])));
-  }
-  // Fumaça vermelha estática subindo dos olhos.
-  const wisp = teardrop();
-  for (const side of SIDES) for (let i = 0; i < WISPS; i++) {
-    const t = (i + .5) / WISPS;
-    const s = .0035 + t * .008;
-    out.push({
-      geo: wisp, mat: { color: SMOKE, opacity: (1 - t) * .04, additive: true, depthWrite: false },
-      matrix: headM.clone().multiply(mat4(
-        [side * (.06 + t * .1) + Math.sin(i * 1.7) * .02 * t, .21 + t * .5, .145 - t * .13],
-        [0, 0, side * t * .55], [s, .055 + t * .085, s])),
-    });
   }
   return out;
 }

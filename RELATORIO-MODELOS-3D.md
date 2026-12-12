@@ -237,3 +237,26 @@ mesma matemática de fog e descruzamento, modelos reais andando):
 - Testes 148/148 (novo teste do `soft`), tsc limpo, builds normal e
   Pages OK. Render offline não rodou nesta máquina (sem trimesh);
   conferência visual final no celular do Paulo.
+
+## Correção profunda (print do Paulo, 2026-12-11 22:03) + monstros se movem
+
+- **Entidade do print identificada: o possuído/demônio** (braços
+  musculosos, regata vermelha). A bola laranja gigante era a fumacinha
+  aditiva dos olhos + pointLight no rosto; a base branca, banco de névoa
+  baixa claro + lanterna estourando no chão/pernas. Correção na raiz:
+  removidos fumacinha e luz do demônio, halo/brilho/faíscas do
+  fantasma/espírito, emissivo de olhos de vampiro/lobisomem reduzido,
+  névoa baixa bem mais sutil/escura e lanterna 58→32. Criaturas limpas,
+  sem efeito de glow.
+- **Pernas da parceira**: descruzamento reconstruído forte em
+  `uncrossLegs` (remapeamento completo para linhas retas ±0,062·altura,
+  z=0), pivô alinhado, animação mais rígida (soft .22, amp ≤.34).
+- **Monstros se movem**: antes só perseguiam investigados e perto; no
+  resto, estátuas. Agora patrulham o território (órbita por espécie),
+  sem investigação aproximam até ~7 m sem atacar, investigados
+  perseguem/atacam com busca de caminho em grade quando muro/cerca
+  bloqueia (antes prendiam no meio da parede). Testes de regressão em
+  `monsters-move.test.ts`.
+- Prova visual: `cena-diner-fix.png` na biblioteca (render offline com
+  caçador/parceira reais, demônio e espírito procedurais exportados do
+  jogo): sem bola laranja, sem base branca, pernas retas.

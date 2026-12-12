@@ -368,7 +368,7 @@ export function buildWerewolfModel(id: string, bone = 0xe8e2d2, blood = 0x8a1420
   const boneMat = stdMat(new Color(bone).multiplyScalar(.6), .42);
   const mouthMat = stdMat(0x2a0a10, .6);
   const tongueMat = stdMat(blood, .38);
-  const eyeMat = stdMat(EYES[id] ?? 0xff1e1e, .16, { emissive: EYES[id] ?? 0xff1e1e, ei: 2.0 });
+  const eyeMat = stdMat(EYES[id] ?? 0xff1e1e, .16, { emissive: EYES[id] ?? 0xff1e1e, ei: .7 });
 
   const group = new Group();
   const body = new Group(); group.add(body);
@@ -576,7 +576,7 @@ export function buildWerewolfModel(id: string, bone = 0xe8e2d2, blood = 0x8a1420
     head.add(meshOf(blobGeo([.038, .038, .038], { w: 15, h: 12 }), eyeMat,
       { pos: [side * .142, .075, .25], shadow: false }));
     head.add(meshOf(blobGeo([.011, .011, .011], { w: 8, h: 6 }),
-      stdMat(0xffffff, .1, { emissive: 0xffffff, ei: 1.6 }),
+      stdMat(0xffffff, .1, { emissive: 0xffffff, ei: .5 }),
       { pos: [side * .132, .112, .288], shadow: false }));
     // orelha pontuda alta, achatada e levemente curvada + interior
     head.add(meshOf(tubeGeo(
