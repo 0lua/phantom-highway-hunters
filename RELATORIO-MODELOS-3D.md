@@ -308,3 +308,34 @@ mesma matemática de fog e descruzamento, modelos reais andando):
   própria (carro, monstro, pista, caso, lugar assombrado,
   amanhecer/anoitecer), gestos de cabeça/corpo para o foco.
 - Testes 208/208, tsc limpo, builds normal e Pages OK.
+
+## Rodada jogabilidade/animação/NPCs (2026-12-11 noite)
+- Controles Free Fire: joystick flutuante, Atirar 96px em arco, mira no arraste; andar 1,7 m/s, correr 4,3 m/s com rampa suave.
+- Monstros presentes: territórios nas rotas, patrulha cruzando a estrada, EMF 50-60m, refúgio do diner; simulação: encontro em 13s (sul) / 53s (norte).
+- Animação viva: braços afastados (causa raiz armness corrigida), poses por arma, idle com respiração, parceira idem, pernas dela intactas.
+- Lanterna: dois spots seguindo mira (yaw+pitch), centro quente longo sem estourar, tremulação perto de fantasma.
+- Modo travado com mira (Travar/T/botão direito) e primeira pessoa com viewmodel de mãos/arma (Câmera/V).
+- 13 NPCs moradores (10 referências + 3 extras de época), rotina, falas pt-BR, gestos com mãos/cabeça, medo de monstro.
+- Testes 246/246, tsc limpo, builds OK. Publicado: código 2100066, build f6ade24 (index-BJmuGhvh.js), link ?v=6 verificado 200.
+
+## Atualização 2026-12-12 — lobisomem real (Tripo) integrado
+
+- Modelo gerado no Tripo a partir da referência do Paulo (295.688 tris,
+  textura 2K, 10,3 MB), baixado após ele logar no navegador.
+- Conferência visual frente/costas contra a referência: fiel (pelagem
+  cinza, olhos vermelhos, peito claro musculoso, cinto com fivela, tanga
+  de couro marrom, cauda). Defeito achado pelo Paulo e confirmado na
+  malha: braço esquerdo cotoco, sem mão/garra. Corrigido espelhando o
+  braço bom (`modelos-3d/corrigir_braco_lobisomem.py`): os dois braços
+  completos com garras no render de prova.
+- Otimizado (`modelos-3d/lobisomem-otimizado.glb`): **52.469 tris,
+  505 KB** (simplify 0,18 + meshopt + textura webp 1024), registrado
+  via base64 preguiçoso (`src/game/scene/glb/data/lobisomem.ts`).
+- No jogo: substitui o procedural (fallback mantido), altura base
+  2,75 m × escala da variante (cinzento 2,34 m, alfa 3,03 m), variantes
+  com tint leve, andar/atacar/investida pelo skinning por região
+  (amp .8, soft .7), olhos vermelhos da textura, sem glow.
+- Prévias novas em `~/workspace/your_files/lobisomem-frente.png` e
+  `lobisomem-costas.png` (render offline do modelo simplificado).
+- Limitação: skinning por região não articula mandíbula/cauda/dedos;
+  desempenho final só o celular do Paulo confirma.

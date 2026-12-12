@@ -824,15 +824,18 @@ export const Werewolf = forwardRef<CreatureRigHandle, { monster: Monster; palett
       r.rotation.y = m.yaw;
       r.scale.setScalar(variant.scale);
       glb.current.pose({
-        phase: m.phase * 7.6, amp: .95, lean: .12, crouch: .15,
+        phase: m.phase * 7.6, amp: .8, lean: .12, crouch: .15, soft: .7,
         attack: m.lunge > 0 ? Math.sin((1 - m.lunge / .42) * Math.PI) : 0,
+        dash: m.lunge > 0 ? Math.sin((1 - m.lunge / .42) * Math.PI) * .6 : 0,
         armSpread: .25, headYaw: Math.sin(m.phase * 1.9) * .13,
       });
     } }), [variant.scale]);
     if (!hasGlbModel('lobisomem')) return <WerewolfProcedural ref={ref} {...props} />;
+    // Variantes sobre o mesmo modelo real: escala (acima) + tint leve.
+    const tint = { cinzento: 0xffffff, marrom: 0xd9b48c, alfa: 0x8a8fa3, palido: 0xe9edff }[props.monster.variant ?? 'cinzento'];
     return <group ref={root}>
       <GlbBoundary label="lobisomem" fallback={<WerewolfProcedural ref={procedural} {...props} />}>
-        <GlbActor ref={glb} actor="lobisomem" />
+        <GlbActor ref={glb} actor="lobisomem" tint={tint} />
       </GlbBoundary>
     </group>;
   });

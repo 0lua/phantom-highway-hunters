@@ -112,7 +112,16 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     rebuildLegs: true, legBoneX: .052,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
-  lobisomem: { url: null, height: 2.9, yawOffset: 0 },
+  // Lobisomem real (Tripo a partir da referência do Paulo; 52 mil tris,
+  // 505 KB). O braço esquerdo veio cotoco da geração e foi reconstruído
+  // espelhando o braço bom (modelos-3d/corrigir_braco_lobisomem.py).
+  // Altura base 2,75 m × escala da variante (cinzento 2,34 m, alfa
+  // 3,03 m) — maior que o caçador (1,86 m), curvado pela pose do jogo.
+  lobisomem: {
+    url: null,
+    loadUrl: () => import('./data/lobisomem').then(m => m.default),
+    height: 2.75, yawOffset: 0, armPose: 'down',
+  },
   fantasma: { url: null, height: 2.15, yawOffset: 0 },
   demonio: { url: null, height: 2.45, yawOffset: 0 },
   policial: { url: null, height: 1.86, yawOffset: 0 },

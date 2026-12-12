@@ -118,7 +118,7 @@ describe('normalizeTransform', () => {
 });
 
 describe('registro de modelos', () => {
-  it('caçador e parceira têm GLB real; demais seguem procedurais', () => {
+  it('caçador, parceira e lobisomem têm GLB real; demais seguem procedurais', () => {
     const actors = Object.keys(GLB_MODELS) as ActorId[];
     expect(actors.sort()).toEqual([
       'cacador', 'carro', 'demonio', 'fantasma',
@@ -136,7 +136,8 @@ describe('registro de modelos', () => {
     // Modelos reais registrados via base64 preguiçoso (loadUrl).
     expect(hasGlbModel('cacador')).toBe(true);
     expect(hasGlbModel('parceira')).toBe(true);
-    for (const actor of actors.filter(a => a !== 'cacador' && a !== 'parceira')) {
+    expect(hasGlbModel('lobisomem')).toBe(true);
+    for (const actor of actors.filter(a => a !== 'cacador' && a !== 'parceira' && a !== 'lobisomem')) {
       expect(hasGlbModel(actor)).toBe(false);
     }
     expect(GLB_MODELS.carro.skinned).toBe(false);
