@@ -2,18 +2,33 @@ import { create } from 'zustand';
 import { createGame, loadSnapshot, PLAYER_RADIUS, SAVE_KEY, saveSnapshot, tell, type Sim } from './sim/engine';
 import { orientationDecision } from './sim/orientation';
 import { sanitizeSim, unstickPosition } from './sim/recovery';
-import { controls, resetTouchControls } from './controls';
+import { controls, resetTouchControls, type CameraMode } from './controls';
+export type { CameraMode };
 export type JournalTab = 'casos' | 'criaturas' | 'mapa' | 'inventario';
-type Store = { sim: Sim; revision: number; journal: boolean; journalTab: JournalTab; controls: boolean; muted: boolean; hasSave: boolean; orientationBlocked: boolean; autoPausedByOrientation: boolean; applyOrientation: (coarse: boolean, portrait: boolean) => void; recover: () => void; refresh: () => void; start: (resume?: boolean) => void; save: () => void; checkSave: () => void; toggleJournal: () => void; setTab: (t: JournalTab) => void; pause: () => void; setControls: (v: boolean) => void; mute: () => void };
+type Store = { sim: Sim; revision: number; journal: boolean; journalTab: JournalTab; controls: boolean; muted: boolean; hasSave: boolean; orientationBlocked: boolean; autoPausedByOrientation: boolean; cameraMode: CameraMode; aimLocked: boolean; toggleCameraMode: () => void; toggleAimLock: () => void; setAimLocked: (v: boolean) => void; applyOrientation: (coarse: boolean, portrait: boolean) => void; recover: () => void; refresh: () => void; start: (resume?: boolean) => void; save: () => void; checkSave: () => void; toggleJournal: () => void; setTab: (t: JournalTab) => void; pause: () => void; setControls: (v: boolean) => void; mute: () => void };
 export const useGame = create<Store>((set, get) => ({
   sim: createGame(), revision: 0, journal: false, journalTab: 'casos', controls: false, muted: false, hasSave: false, orientationBlocked: false, autoPausedByOrientation: false,
+  // Modos do Paulo: câmera terceira/primeira pessoa e mira travada (strafe).
+  // Espelhados em controls.* p/ a cena ler por quadro (ver controls.ts).
+  cameraMode: 'third', aimLocked: false,
+  toggleCameraMode: () => {
+    const cameraMode: CameraMode = get().cameraMode === 'third' ? 'first' : 'third';
+    controls.cameraMode = cameraMode;
+    set(s => ({ cameraMode, revision: s.revision + 1 }));
+  },
+  toggleAimLock: () => get().setAimLocked(!get().aimLocked),
+  setAimLocked: (aimLocked) => {
+    controls.aimLocked = aimLocked;
+    set(s => ({ aimLocked, revision: s.revision + 1 }));
+  },
   refresh: () => set(s => ({ revision: s.revision + 1 })),
   checkSave: () => { try { set({ hasSave: loadSnapshot(localStorage.getItem(SAVE_KEY)) !== null }); } catch { set({ hasSave: false }); } },
   start: (resume = false) => {
     let sim = createGame(Math.random);
     if (resume) { try { sim = loadSnapshot(localStorage.getItem(SAVE_KEY)) ?? sim; } catch { /* armazenamento indisponível */ } }
     sim.mode = 'playing'; tell(sim, 'Caso aberto: O último sino. Investigue Santa Cinza.');
-    set({ sim, journal: false, controls: false, orientationBlocked: false, autoPausedByOrientation: false, revision: get().revision + 1 });
+    controls.aimLocked = false;
+    set({ sim, journal: false, controls: false, orientationBlocked: false, autoPausedByOrientation: false, aimLocked: false, revision: get().revision + 1 });
   },
   save: () => { try { localStorage.setItem(SAVE_KEY, saveSnapshot(get().sim)); set({ hasSave: true }); } catch { tell(get().sim, 'Não foi possível salvar neste navegador.'); } get().refresh(); },
   toggleJournal: () => {

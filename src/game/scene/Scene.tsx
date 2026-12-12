@@ -3,11 +3,12 @@ import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, InstancedMesh, Mesh, Object3D, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
 import { World } from './World';
-import { Player, type PlayerHandle } from './Player';
+import { Player, Viewmodel, type PlayerHandle } from './Player';
 import { Vehicle, type VehicleHandle } from './Vehicle';
 import { Monsters, type MonstersHandle } from './Monsters';
 import { Policeman } from './Policeman';
 import { Partner } from './Partner';
+import { Npcs } from './Npcs';
 import { useGame } from '../store';
 import { CASES, WEAPON_ORDER, terrainHeight } from '../sim/content';
 import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, toggleFlashlight, type Input } from '../sim/engine';
@@ -77,6 +78,10 @@ function Inputs() {
       if (s.mode !== 'playing' || s.result !== null) return;
       if (e.code === 'KeyE') { roadAudio.start(); if (interact(s) === 'save') g.save(); roadAudio.tone(400, .1); }
       if (e.code === 'KeyF') toggleFlashlight(s);
+      // Modos: V alterna terceira/primeira pessoa; T trava/destrava a mira
+      // (strafe). Dirigindo a trava não liga (não surpreender ao descer).
+      if (e.code === 'KeyV') g.toggleCameraMode();
+      if (e.code === 'KeyT' && !s.driving) g.toggleAimLock();
       if (e.code === 'KeyR') reloadWeapon(s);
       if (e.code === 'KeyC') laySalt(s);
       const index = Number(e.code.replace('Digit', '')) - 1; const w = WEAPON_ORDER[index];
@@ -93,25 +98,27 @@ function Inputs() {
         controls.camYawOffset = offset.yaw; controls.camPitchOffset = offset.pitch;
       } else { controls.yaw -= e.movementX * .0028; controls.pitch = Math.max(-.25, Math.min(.7, controls.pitch + e.movementY * .002)); }
     };
+    const mouseButtons = new Set<number>();
     const down = (e: MouseEvent) => {
       if (!(e.target instanceof HTMLCanvasElement) || (e.button !== 0 && e.button !== 2)) return;
       const g = useGame.getState(); if (g.sim.mode !== 'playing' || g.sim.result !== null) return;
       roadAudio.start();
       if (!document.pointerLockElement) { const result = e.target.requestPointerLock(); if (result) void result.catch(() => {}); return; }
-      // Segurar o botão mantém a mira por cima do ombro (câmera GTA);
-      // o direito só mira, o esquerdo atira e mira enquanto segura.
-      controls.aimHeld = true;
+      // Segurar o botão mantém a mira por cima do ombro (câmera GTA) e
+      // trava o corpo na câmera (strafe temporário); o direito só mira, o
+      // esquerdo atira para o centro da mira e mira enquanto segura.
+      mouseButtons.add(e.button); controls.aimHeld = true;
       if (e.button === 2) { e.preventDefault(); return; }
       g.sim.player.yaw = controls.yaw;
       if (fire(g.sim, controls.yaw)) roadAudio.shot(g.sim.weapon); g.refresh();
     };
-    const up = (e: MouseEvent) => { if (e.button === 0 || e.button === 2) controls.aimHeld = false; };
+    const up = (e: MouseEvent) => { mouseButtons.delete(e.button); if (mouseButtons.size === 0) controls.aimHeld = false; };
     const contextMenu = (e: MouseEvent) => { if (e.target instanceof HTMLCanvasElement) e.preventDefault(); };
     // Blur só solta o teclado: zerar o toque aqui travava o joystick com o
     // dedo ainda na tela (sem novo pointerdown p/ retomar). Quem encerra o
     // toque é o TouchPointerTracker (up/cancel com graça/expiração).
-    const blur = () => { controls.keys.clear(); controls.aimHeld = false; };
-    const lockChange = () => { if (!document.pointerLockElement) { controls.aimHeld = false; if (useGame.getState().sim.mode === 'playing') useGame.getState().pause(); } };
+    const blur = () => { controls.keys.clear(); mouseButtons.clear(); controls.aimHeld = false; };
+    const lockChange = () => { if (!document.pointerLockElement) { mouseButtons.clear(); controls.aimHeld = false; if (useGame.getState().sim.mode === 'playing') useGame.getState().pause(); } };
     window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('mousemove', move); window.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('contextmenu', contextMenu); window.addEventListener('blur', blur); document.addEventListener('pointerlockchange', lockChange);
     return () => { window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('mousemove', move); window.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('contextmenu', contextMenu); window.removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', lockChange); controls.keys.clear(); };
   }, []);
@@ -231,7 +238,7 @@ function GroundMist({ palette: p }: { palette: Palette }) {
 }
 function SceneContent({ palette: p }: { palette: Palette }) {
   const player = useRef<PlayerHandle>(null); const car = useRef<VehicleHandle>(null); const monsters = useRef<MonstersHandle>(null);
-  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const hemi = useRef<HemisphereLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
+  const sun = useRef<DirectionalLight>(null); const ambient = useRef<AmbientLight>(null); const hemi = useRef<HemisphereLight>(null); const moon = useRef<Group>(null); const lamp = useRef<SpotLight>(null); const lampSpill = useRef<SpotLight>(null); const lampBeam = useRef<Group>(null); const lampGlow = useRef<PointLight>(null);
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
   const prevDriving = useRef(false); const prevCarSpeed = useRef(0);
@@ -272,7 +279,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         // ponto mais brilhante e virava um cone sólido sobre o personagem.
         float along = pow(sin(3.14159 * clamp(vUv.y, 0., 1.)), 1.5);
         float facing = abs(dot(normalize(vNormal), normalize(vView)));
-        float alpha = along * pow(facing, 1.4) * .055;
+        float alpha = along * pow(facing, 1.4) * .10;
         gl_FragColor = vec4(tint * 1.1, alpha);
       }`,
   }), [p]);
@@ -281,7 +288,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
   useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); starGeometry2.dispose(); }, [rainGeometry, flyGeometry, starGeometry, starGeometry2]);
   useFrame(({ camera, scene, gl, clock, size }, rawDelta) => {
     const g = useGame.getState(); const s = g.sim; const dt = Math.min(rawDelta, .05); menuTime.current += dt;
-    if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; controls.aimHeld = false; resetCameraOffset(); resetCameraRig(camRig.current); prevSim.current = s; }
+    if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; controls.aimHeld = false; if (g.aimLocked) g.setAimLocked(false); resetCameraOffset(); resetCameraRig(camRig.current); prevSim.current = s; }
     const keyForward = (controls.keys.has('KeyW') ? 1 : 0) - (controls.keys.has('KeyS') ? 1 : 0);
     const keyStrafe = (controls.keys.has('KeyD') ? 1 : 0) - (controls.keys.has('KeyA') ? 1 : 0);
     const movement = s.driving
@@ -292,10 +299,14 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     // ao soltar. Teclado/mouse e mira segurada: movimento relativo à câmera,
     // como sempre foi no desktop.
     const usingKeys = keyForward !== 0 || keyStrafe !== 0;
+    // Mira travada (toggle Travar/T ou segurar botão direito/Atirar): corpo
+    // gira junto com a câmera e o movimento é strafe relativo a ela — sem
+    // desacoplar o rumo (movementInputYaw) nem recentralizar por baixo.
+    const aimLocked = !s.driving && (g.aimLocked || controls.aimHeld);
     let inputYaw = controls.yaw;
-    if (s.driving || usingKeys || controls.aimHeld) moveYaw.current.baseYaw = null;
+    if (s.driving || usingKeys || aimLocked) moveYaw.current.baseYaw = null;
     else inputYaw = movementInputYaw(moveYaw.current, controls.yaw, movement.forward, movement.strafe);
-    const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: inputYaw };
+    const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: inputYaw, aimLocked };
     step(s, input, dt);
     roadAudio.update(s.time, s.emf, s.driving, s.car.speed, g.muted, s.mode === 'playing', s.weather === 'chuva', s.driving ? movement.forward : 0);
     if (s.driving && prevCarSpeed.current - Math.abs(s.car.speed) > 7 && prevCarSpeed.current > 9) roadAudio.crash();
@@ -360,14 +371,15 @@ function SceneContent({ palette: p }: { palette: Palette }) {
           const decayed = decayCameraOffset(controls.camYawOffset, controls.camPitchOffset, dt, 1.15);
           controls.camYawOffset = decayed.yaw; controls.camPitchOffset = decayed.pitch;
         }
-      } else if (s.mode === 'playing' && s.player.moving && !controls.aimHeld && s.shot <= 0
+      } else if (s.mode === 'playing' && s.player.moving && !g.aimLocked && !controls.aimHeld && s.shot <= 0
         && keyForward === 0 && keyStrafe === 0
         && !controls.lookHeld && now - controls.lastLookAt > RECENTER.delayMs) {
         // Andando sem mexer na mira: recentraliza devagar atrás do Mercer.
         controls.yaw = recenterYaw(controls.yaw, s.player.yaw, dt);
       }
-      // Mirando parado, o corpo encara a mira (pose de tiro acompanha).
-      if (!s.driving && controls.aimHeld && !s.player.moving) s.player.yaw = controls.yaw;
+      // Mirando/travado, o corpo encara a mira (o step já faz isso andando;
+      // aqui cobre parado/pausado, p/ a pose acompanhar a câmera).
+      if (!s.driving && (g.aimLocked || controls.aimHeld)) s.player.yaw = controls.yaw;
       const cam = stepCamera(camRig.current, {
         target: s.player,
         groundY: terrainHeight(s.player.x, s.player.z),
@@ -378,8 +390,9 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         carSpeed: s.car.speed,
         moving: s.player.moving,
         running: s.player.running,
-        // Segurar = mira cheia por cima do ombro; tiro solto dá um zoom curto.
-        aiming: s.mode !== 'playing' ? 0 : controls.aimHeld ? 1 : s.shot > 0 ? .55 : 0,
+        // Travado/segurando = mira cheia por cima do ombro; tiro solto dá
+        // um zoom curto. (Primeira pessoa: viewmodel consome cameraMode.)
+        aiming: s.mode !== 'playing' ? 0 : (g.aimLocked || controls.aimHeld) ? 1 : s.shot > 0 ? .55 : 0,
         interior: s.driving ? null : interiorAt(s.player.x, s.player.z),
         aspect: size.width / Math.max(1, size.height),
       }, dt);
@@ -388,17 +401,75 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - cam.fov) > .01) {
         camera.fov = cam.fov; camera.updateProjectionMatrix();
       }
+      // Primeira pessoa (botão Câmera / V): olhos do caçador + viewmodel
+      // (Player.tsx). Dirigindo volta p/ a câmera do carro; interiores e
+      // parceira seguem normais (só o corpo do caçador some).
+      if (controls.cameraMode === 'first' && !s.driving && s.mode === 'playing') {
+        const aimPitch = (controls.pitch - .12) * .92 + .03;
+        const headBob = s.player.moving ? Math.sin(clock.elapsedTime * 7.5) * .018 : 0;
+        const eyeY = terrainHeight(s.player.x, s.player.z) + 1.66 + s.player.y + headBob;
+        camera.position.set(
+          s.player.x + Math.sin(controls.yaw) * .1, eyeY,
+          s.player.z + Math.cos(controls.yaw) * .1);
+        camera.lookAt(
+          camera.position.x + Math.sin(controls.yaw) * Math.cos(aimPitch) * 10,
+          eyeY - Math.sin(aimPitch) * 10,
+          camera.position.z + Math.cos(controls.yaw) * Math.cos(aimPitch) * 10);
+        if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - 68) > .01) {
+          camera.fov = 68; camera.updateProjectionMatrix();
+        }
+      }
     }
+    // Lanterna (pedido do Paulo: "não está iluminando direito"): dois
+    // spots seguindo a mira (yaw + pitch) — centro quente focado de
+    // longo alcance + spill largo de bordas suaves. O equilíbrio que
+    // faltava nas rodadas anteriores (150->58->32 estourando/fraca):
+    // decay físico maior e origem à frente/lado do personagem, então o
+    // chão próximo e o corpo não estouram e a estrada/casas/criaturas
+    // a 10-35 m acendem. Tremulação leve perto de fantasma/espírito.
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
-    if (lamp.current) {
-      lamp.current.intensity = lampOn ? 32 : 0;
-      // Origem 1,4 m à frente do jogador: com a luz colada nas costas, o
-      // modelo GLB estourava em mancha branca/laranja nos prints.
-      lamp.current.position.set(s.player.x + Math.sin(controls.yaw) * 1.4, terrainHeight(s.player.x, s.player.z) + 1.8 + s.player.y, s.player.z + Math.cos(controls.yaw) * 1.4);
-      lamp.current.target.position.set(s.player.x + Math.sin(controls.yaw) * 24, terrainHeight(s.player.x, s.player.z) + .3, s.player.z + Math.cos(controls.yaw) * 24); lamp.current.target.updateMatrixWorld();
+    {
+      const aimPitch = (controls.pitch - .12) * .92 + .03;
+      const fx = Math.sin(controls.yaw) * Math.cos(aimPitch);
+      const fy = -Math.sin(aimPitch);
+      const fz = Math.cos(controls.yaw) * Math.cos(aimPitch);
+      const rx = -Math.cos(controls.yaw); const rz = Math.sin(controls.yaw);
+      const first = controls.cameraMode === 'first';
+      const ahead = first ? .45 : 1.9;
+      const ox = s.player.x + fx * ahead + rx * .28;
+      const oy = terrainHeight(s.player.x, s.player.z) + 1.62 + s.player.y;
+      const oz = s.player.z + fz * ahead + rz * .28;
+      let ghostNear = 0;
+      for (const m of s.monsters) {
+        if (m.kind !== 'fantasma' && m.kind !== 'espirito') continue;
+        const d = Math.hypot(m.x - s.player.x, m.z - s.player.z);
+        ghostNear = Math.max(ghostNear, Math.max(0, 1 - d / 20));
+      }
+      const tNow = clock.elapsedTime;
+      const flicker = 1 - ghostNear * .16
+        * (.5 + .5 * Math.sin(tNow * 23 + Math.sin(tNow * 7.3) * 2.2));
+      const setSpot = (spot: SpotLight | null, intensity: number) => {
+        if (!spot) return;
+        spot.intensity = lampOn ? intensity * flicker : 0;
+        spot.position.set(ox, oy, oz);
+        spot.target.position.set(ox + fx * 32, oy + fy * 32, oz + fz * 32);
+        spot.target.updateMatrixWorld();
+      };
+      setSpot(lamp.current, 150);      // centro quente: ~3,4 a 10 m, ~1,1 a 20 m, ~0,45 a 35 m
+      setSpot(lampSpill.current, 42);  // spill: ~1,5 a 10 m, bordas suaves
+      if (lampGlow.current) {
+        lampGlow.current.intensity = lampOn ? .55 * flicker : 0;
+        lampGlow.current.position.set(
+          s.player.x + fx * .9, oy + .15, s.player.z + fz * .9);
+      }
+      if (lampBeam.current) {
+        lampBeam.current.visible = lampOn;
+        lampBeam.current.position.set(
+          s.player.x + fx * .55 + rx * .2, oy, s.player.z + fz * .55 + rz * .2);
+        lampBeam.current.rotation.order = 'YXZ';
+        lampBeam.current.rotation.set(aimPitch, controls.yaw, 0);
+      }
     }
-    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? .45 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
-    if (lampBeam.current) { lampBeam.current.visible = lampOn; lampBeam.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.75 + s.player.y, s.player.z); lampBeam.current.rotation.y = controls.yaw; }
     CASES.flatMap(c => c.clues).forEach((c, i) => { const obj = clues.current[i]; if (obj) { obj.visible = !s.clues.includes(c.id) && s.flashlight; obj.position.y = terrainHeight(c.x, c.z) + .55 + Math.sin(clock.elapsedTime * 2 + i) * .08; obj.rotation.y += dt; } });
     if (salt.current) { salt.current.visible = s.salt !== null; if (s.salt) salt.current.position.set(s.salt.x, terrainHeight(s.salt.x, s.salt.z) + .06, s.salt.z); }
     if (fireflies.current) { fireflies.current.visible = daylight < .3; fireflies.current.rotation.y = Math.sin(clock.elapsedTime * .04) * .03; }
@@ -442,13 +513,15 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     <points ref={stars2} geometry={starGeometry2} frustumCulled={false}>
       <pointsMaterial ref={starMat2} color={p.moon} size={2.5} sizeAttenuation={false} transparent opacity={.85} depthWrite={false} fog={false} />
     </points>
-    <World palette={p} /><Player ref={player} palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} /><Policeman /><Partner />
-    <spotLight ref={lamp} color={p.paper} intensity={0} angle={.5} penumbra={.65} distance={70} decay={1.3} />
-    <pointLight ref={lampGlow} color={p.amber} intensity={0} distance={9} decay={1.7} />
+    <World palette={p} /><Player ref={player} palette={p} /><Viewmodel palette={p} /><Suspense fallback={null}><Vehicle ref={car} palette={p} /></Suspense><Monsters ref={monsters} palette={p} /><Policeman /><Partner /><Npcs />
+    {/* lanterna: centro quente focado + spill largo (ver bloco da lanterna) */}
+    <spotLight ref={lamp} color={p.paper} intensity={0} angle={.36} penumbra={.55} distance={90} decay={1.65} />
+    <spotLight ref={lampSpill} color={p.amber} intensity={0} angle={.68} penumbra={.95} distance={55} decay={1.45} />
+    <pointLight ref={lampGlow} color={p.amber} intensity={0} distance={7} decay={1.8} />
     <group ref={lampBeam} visible={false}>
       {/* cone volumétrico fake: some na ponta e nas bordas (shader em beamMaterial) */}
-      <mesh position={[0, -.4, 8]} rotation={[-Math.PI / 2 - .05, 0, 0]} material={beamMaterial}>
-        <coneGeometry args={[4.3, 16, 24, 1, true]} />
+      <mesh position={[0, -.55, 11]} rotation={[-Math.PI / 2 - .05, 0, 0]} material={beamMaterial}>
+        <coneGeometry args={[5.4, 22, 24, 1, true]} />
       </mesh>
     </group>
     {CASES.flatMap(c => c.clues).map((c, i) => <group key={c.id} ref={g => { clues.current[i] = g; }} position={[c.x, terrainHeight(c.x, c.z) + .5, c.z]}>

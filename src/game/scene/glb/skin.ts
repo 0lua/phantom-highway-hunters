@@ -40,10 +40,13 @@ export const BONE_REST: Record<BoneName, [number, number, number]> = {
   chest: [0, .74, 0],
   neck: [0, .84, 0],
   head: [0, .87, 0],
-  shoulderL: [-.20, .82, 0],
-  elbowL: [-.25, .62, 0],
-  shoulderR: [.20, .82, 0],
-  elbowR: [.25, .62, 0],
+  // Pivôs perto do corpo real dos protagonistas (ombro ~.13H, cotovelo
+  // ~.20H no caçador; parceira mais estreita): pivô longe do braço fazia
+  // o balanço virar órbita e esticar a jaqueta/camisa em folha.
+  shoulderL: [-.15, .82, 0],
+  elbowL: [-.18, .62, 0],
+  shoulderR: [.15, .82, 0],
+  elbowR: [.18, .62, 0],
   thighL: [-.09, .52, 0],
   shinL: [-.095, .28, 0],
   thighR: [.09, .52, 0],
@@ -92,16 +95,29 @@ export type SkinWeights = { index: [number, number, number, number]; weight: [nu
  *   saia, barra de casaco) fica com o quadril em vez de rasgar entre pernas;
  * - tronco: faixas de altura hips/torso/chest com mistura suave.
  */
-export function skinWeights(x: number, y: number, _z: number, height: number): SkinWeights {
+export function skinWeights(x: number, y: number, z: number, height: number): SkinWeights {
   const t = y / height; // altura relativa 0..1
   const ax = Math.abs(x) / height;
   const sideR = sstep(-.015, .015, x / height); // 1 = lado direito (+X)
   const sideL = 1 - sideR;
   const center = 1 - sstep(.05, .13, ax); // perto do eixo vertical
 
-  // Braço: longe do eixo e acima da cintura; some no topo (chapéu/cabelo
-  // largo continua cabeça) e abaixo do quadril (capa aberta é quadril).
-  const armness = sstep(.155, .235, ax) * sstep(.36, .45, t) * (1 - sstep(.90, .97, t));
+  // Braço: fora da elipse do tronco (rx~.10H, rz~.078H medidos nos GLBs
+  // dos protagonistas) e acima da cintura. O limiar antigo (|x| .155-.235H)
+  // quase nunca era alcançado: a parceira tem braços até .161H e o caçador
+  // até .219H — resultado: braços colados no corpo (pedido do Paulo).
+  // Gradiente largo de propósito: os modelos gerados têm braço fundido ao
+  // tronco, e peso concentrado estica a roupa em folha ao girar o ombro.
+  // Some acima do ombro (espingarda nas costas/cabelo não balançam) e
+  // abaixo do quadril (barra de camisa/capa é quadril).
+  const ellipse = Math.hypot(x / (.102 * height), z / (.078 * height));
+  const armBody = sstep(.07, .17, ax) * sstep(.85, 1.9, ellipse)
+    * sstep(.43, .51, t) * (1 - sstep(.84, .905, t));
+  // Mão/antebraço na frente do quadril (mãos no cinto/bolso na pose
+  // gerada) segue o cotovelo, senão a mão fica e o antebraço estica.
+  const handFront = sstep(.055, .105, ax) * (1 - sstep(.20, .26, ax))
+    * sstep(.42, .48, t) * (1 - sstep(.60, .66, t)) * sstep(-.01, .05, z / height);
+  const armness = Math.max(armBody, handFront * .85);
   // Antebraço: parte baixa do braço (braços p/ baixo) ou muito afastada (T/A).
   const fore = Math.max(sstep(.68, .57, t), sstep(.34, .44, ax));
   const upper = 1 - fore;
@@ -117,21 +133,22 @@ export function skinWeights(x: number, y: number, _z: number, height: number): S
     chest: band(t, .64, .72, .80, .87),
     neck: band(t, .79, .83, .86, .90) * (0.25 + 0.75 * center),
     head: sstep(.845, .885, t) * (0.2 + 0.8 * Math.max(center, 1 - armness)),
-    shoulderL: armness * upper * sideL * 1.6,
-    elbowL: armness * fore * sideL * 1.6,
-    shoulderR: armness * upper * sideR * 1.6,
-    elbowR: armness * fore * sideR * 1.6,
+    shoulderL: armness * upper * sideL * 2.1,
+    elbowL: armness * fore * sideL * 2.1,
+    shoulderR: armness * upper * sideR * 2.1,
+    elbowR: armness * fore * sideR * 2.1,
     thighL: legness * thighBand * sideL * (1 - center * .55) * 1.5,
     shinL: legness * shinBand * sideL * (1 - center * .55) * 1.5,
     thighR: legness * thighBand * sideR * (1 - center * .55) * 1.5,
     shinR: legness * shinBand * sideR * (1 - center * .55) * 1.5,
   };
   // Tronco não deve puxar vértice de braço/perna já classificado.
-  const trunkDamp = (1 - armness * .88) * (1 - legness * (1 - center) * .8);
+  const trunkDamp = (1 - armness * .92) * (1 - legness * (1 - center) * .8);
   scores.torso *= trunkDamp;
-  scores.chest *= (1 - armness * .88);
-  scores.neck *= (1 - armness * .7);
+  scores.chest *= (1 - armness * .92);
+  scores.neck *= (1 - armness * .75);
   scores.head *= (1 - armness * .55);
+  scores.hips *= (1 - armness * .6);
 
   const ranked = BONE_ORDER
     .map(name => ({ name, score: scores[name] }))
@@ -339,12 +356,37 @@ export type GlbPose = {
    *  reconstruídas (legs.ts) articulam de verdade: parceira usa
    *  soft baixo nos braços (mãos nos bolsos) e legSoft 1. */
   legSoft?: number;
-  /** Pose explícita dos braços [ombroX, ombroZ, cotoveloX] por lado.
-   *  Quando presente, substitui balanço/ataque genéricos daquele lado
-   *  (poses por arma do caçador). */
-  armR?: [number, number, number];
-  armL?: [number, number, number];
+  /** Pose explícita dos braços [ombroX, ombroZ, cotoveloX, cotoveloZ?,
+   *  ombroY?] por lado. Quando presente, substitui balanço/ataque
+   *  genéricos daquele lado (poses por arma do caçador). */
+  armR?: [number, number, number, number?, number?];
+  armL?: [number, number, number, number?, number?];
+  /** Relógio em segundos p/ vida idle: respiração, micro-movimentos de
+   *  cabeça/ombros e transferência de peso quando parado. */
+  time?: number;
+  /** Multiplicador do balanço dos braços ao andar (1 = padrão). Os
+   *  protagonistas usam >1: braço fundido ao tronco no GLB precisa de
+   *  giro maior p/ o balanço aparecer sem deformar. */
+  armSwing?: number;
 };
+
+/** Amplitude da passada (0..1) casada com a velocidade real: andar
+ *  1,7 m/s -> ~.57, correr 4,3 m/s -> ~.92. */
+export function gaitAmp(speed: number): number {
+  return clamp(speed <= .05 ? 0 : .34 + speed * .135, 0, .95);
+}
+
+/**
+ * Velocidade angular da fase da passada (rad/s) sem deslizar: o ciclo
+ * cobre duas passadas de 2·perna·sin(balanço da coxa) — coxa gira
+ * .62·amp em applyPose e a perna tem ~.52 da altura. Andar 1,7 m/s
+ * (amp .57, H 1,86) -> ~8 rad/s; correr 4,3 -> ~12,6 rad/s.
+ */
+export function gaitPhaseRate(speed: number, height: number, amp: number): number {
+  if (speed <= .05 || amp <= .01) return 0;
+  const cycle = 4 * .52 * height * Math.sin(.62 * amp);
+  return Math.min(16, 2 * Math.PI * speed / Math.max(.3, cycle));
+}
 
 export type BoneLike = {
   rotation: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
@@ -373,24 +415,36 @@ export function applyPose(
   const swing = Math.sin(phase) * amp;
   const spasmWave = Math.sin(phase * 7.3) * Math.sin(phase * 2.9) * spasm;
   const rest = boneRestPositions(height);
+  // Vida idle (pose.time): respiração no peito/ombros, cabeça vagando
+  // devagar e peso trocando de perna — some conforme a passada assume.
+  const time = pose.time ?? 0;
+  const idle = pose.time !== undefined ? 1 - Math.min(1, amp * 1.6) : 0;
+  const breathe = Math.sin(time * 1.55) * idle;
+  const weightShift = Math.sin(time * .45) * idle;
 
   const hips = bones.hips;
   hips.position.y = rest.hips[1]
     + Math.abs(Math.cos(phase)) * .035 * height * amp
     + (pose.bob ?? 0) - crouch * .09 * height;
-  hips.rotation.set(lean * .35 + crouch * .3, swing * .07, swing * .05 + spasmWave * .06);
+  // Quadril balança lateral com a passada; parado, transfere o peso.
+  hips.position.x = swing * .018 * height + weightShift * .012 * height;
+  hips.rotation.set(lean * .35 + crouch * .3, swing * .09,
+    swing * .055 + weightShift * .035 + spasmWave * .06);
 
   bones.torso.rotation.set(
-    lean * .65 + attack * .30 + dash * .22 + crouch * .35,
-    (pose.twist ?? 0) - swing * .09, spasmWave * .05);
+    lean * .65 + attack * .30 + dash * .22 + crouch * .35 + breathe * .012,
+    (pose.twist ?? 0) - swing * .11, spasmWave * .05 - weightShift * .02);
   bones.chest.rotation.set(
-    lean * .45 + attack * .22 + dash * .16,
-    (pose.twist ?? 0) * .6 - swing * .06, spasmWave * .04);
+    lean * .45 + attack * .22 + dash * .16 + breathe * .022,
+    (pose.twist ?? 0) * .6 - swing * .075, spasmWave * .04);
   bones.neck.rotation.set(-lean * .5 - attack * .12, (pose.headYaw ?? 0) * .4, 0);
   bones.head.rotation.set(
-    -lean * .55 - attack * .18 + Math.sin(phase * 1.7) * .03 * (1 - amp),
-    (pose.headYaw ?? 0) * .8 + Math.sin(phase * .9) * .05 * (1 - amp),
-    (pose.headTilt ?? 0) + spasmWave * .3 + swing * .03);
+    -lean * .55 - attack * .18 + Math.sin(phase * 1.7) * .03 * (1 - amp)
+      + breathe * .01 + Math.sin(time * .61) * .018 * idle,
+    (pose.headYaw ?? 0) * .8 + Math.sin(phase * .9) * .05 * (1 - amp)
+      + Math.sin(time * .37) * .07 * idle,
+    (pose.headTilt ?? 0) + spasmWave * .3 + swing * .03
+      + Math.sin(time * .53) * .022 * idle);
 
   // Braços: o eixo do balanço depende da pose em que o modelo foi gerado.
   // down: balanço em rotation.x; tpose (braços horizontais): em rotation.z;
@@ -402,19 +456,20 @@ export function applyPose(
     const elbow = side < 0 ? bones.elbowL : bones.elbowR;
     const explicit = side < 0 ? pose.armL : pose.armR;
     if (explicit) {
-      shoulder.rotation.set(explicit[0], 0, explicit[1]);
-      elbow.rotation.set(explicit[2], 0, 0);
+      shoulder.rotation.set(explicit[0], explicit[4] ?? 0, explicit[1]);
+      elbow.rotation.set(explicit[2], 0, explicit[3] ?? 0);
       continue;
     }
-    const armSwing = (side < 0 ? -swing : swing) * .58 * soft; // contralateral à perna
+    const armSwing = (side < 0 ? -swing : swing) * .58 * soft
+      * clamp(pose.armSwing ?? 1, .2, 2); // contralateral à perna
     const reach = -attack * 1.25 - dash * .35;
     shoulder.rotation.set(
       (armSwing + reach) * (1 - tMix) + air * -.5 * (1 - tMix),
       reach * tMix * side * -1,
       side * (.08 + spread * .55 + attack * .3 + dash * .3 + air * .5)
-        + armSwing * tMix * side);
+        + armSwing * tMix * side + side * breathe * .014);
     elbow.rotation.set(
-      (-.22 * soft - attack * .3 - amp * soft * Math.max(0, side < 0 ? swing : -swing) * .35) * (1 - tMix * .6),
+      (-.16 * soft - attack * .3 - amp * soft * Math.max(0, side < 0 ? swing : -swing) * .3) * (1 - tMix * .6),
       -.3 * tMix * side * (0.4 + attack),
       side * spasmWave * .08);
   }

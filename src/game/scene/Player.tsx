@@ -34,19 +34,43 @@ import { WEAPONS, type WeaponId } from '../sim/content';
 import { controls } from '../controls';
 import { damp, dampAngle, type Vec3 } from './rig';
 import { GlbActor, type GlbActorHandle } from './glb/GlbActor';
+import { gaitAmp, gaitPhaseRate } from './glb/skin';
+import { useGame } from '../store';
+import { useFrame } from '@react-three/fiber';
 import { GlbBoundary } from './glb/GlbBoundary';
 import { hasGlbModel } from './glb/models';
 
 export type PlayerHandle = { draw: (s: Sim) => void };
 
 type Pose = { rSh: number; rShZ: number; rEl: number; lSh: number; lShZ: number; lEl: number; twist: number; hand: Vec3 };
+// Poses por arma em dois registros (pedido do Paulo: arma na mão de
+// verdade, braços afastados do corpo): CARRY = porte baixo andando
+// (arma visível à frente, cotovelos para fora), POSES = mira por cima
+// do ombro ao atirar/travado. Sinais: rShZ>0 afasta o braço direito,
+// lShZ<0 afasta o esquerdo, lShZ>0 traz a mão esquerda p/ a empunhadura
+// (duas mãos). Amplitudes moderadas: o GLB tem braço fundido ao tronco
+// e giro exagerado estica a jaqueta (conferido em render offline).
 const POSES: Record<WeaponId, Pose> = {
-  sal:    { rSh: -.62, rShZ: -.12, rEl: -.5,  lSh: -.88, lShZ: .42,  lEl: -.72, twist: -.22, hand: [1.25, 0, 0] },
-  ferro:  { rSh: -1.32, rShZ: -.06, rEl: -.14, lSh: -1.12, lShZ: .34, lEl: -.5,  twist: -.14, hand: [1.42, 0, 0] },
-  prata:  { rSh: -.5,  rShZ: -.3,  rEl: -.95, lSh: -.38,  lShZ: .3,  lEl: -.8,  twist: -.18, hand: [.7, 0, -.3] },
-  estaca: { rSh: -1.85, rShZ: -.35, rEl: -.75, lSh: -.72,  lShZ: .32, lEl: -.55, twist: -.1,  hand: [.35, 0, -.2] },
-  agua:   { rSh: -1.05, rShZ: -.28, rEl: -1.05, lSh: -.42,  lShZ: .3,  lEl: -.7,  twist: -.12, hand: [.9, 0, -.15] },
+  sal:    { rSh: -.85, rShZ: .06,  rEl: -.22, lSh: -.92, lShZ: .24,  lEl: -.20, twist: -.20, hand: [1.10, 0, 0] },
+  ferro:  { rSh: -1.25, rShZ: .03, rEl: -.06, lSh: -1.00, lShZ: .22, lEl: -.28, twist: -.16, hand: [1.32, 0, 0] },
+  prata:  { rSh: -.72, rShZ: -.02, rEl: -.50, lSh: -.42, lShZ: -.14, lEl: -.38, twist: -.16, hand: [.85, 0, -.25] },
+  estaca: { rSh: -1.45, rShZ: .16, rEl: -.38, lSh: -.50, lShZ: -.10, lEl: -.40, twist: -.10, hand: [.75, 0, -.15] },
+  agua:   { rSh: -.95, rShZ: .02,  rEl: -.55, lSh: -.42, lShZ: -.10, lEl: -.40, twist: -.12, hand: [1.05, 0, -.1] },
 };
+const CARRY: Record<WeaponId, Pose> = {
+  sal:    { rSh: -.52, rShZ: .14,  rEl: -.20, lSh: -.56, lShZ: .10,  lEl: -.16, twist: -.10, hand: [.92, 0, 0] },
+  ferro:  { rSh: -.78, rShZ: .12,  rEl: -.16, lSh: -.50, lShZ: .02,  lEl: -.30, twist: -.08, hand: [1.02, 0, 0] },
+  prata:  { rSh: -.55, rShZ: .10,  rEl: -.42, lSh: -.30, lShZ: -.16, lEl: -.30, twist: -.08, hand: [.78, 0, -.2] },
+  estaca: { rSh: -.95, rShZ: .14,  rEl: -.45, lSh: -.32, lShZ: -.16, lEl: -.32, twist: -.06, hand: [.68, 0, -.12] },
+  agua:   { rSh: -.68, rShZ: .12,  rEl: -.50, lSh: -.32, lShZ: -.14, lEl: -.34, twist: -.07, hand: [.95, 0, -.08] },
+};
+const lerpPose = (a: Pose, b: Pose, t: number): Pose => ({
+  rSh: a.rSh + (b.rSh - a.rSh) * t, rShZ: a.rShZ + (b.rShZ - a.rShZ) * t,
+  rEl: a.rEl + (b.rEl - a.rEl) * t, lSh: a.lSh + (b.lSh - a.lSh) * t,
+  lShZ: a.lShZ + (b.lShZ - a.lShZ) * t, lEl: a.lEl + (b.lEl - a.lEl) * t,
+  twist: a.twist + (b.twist - a.twist) * t,
+  hand: [a.hand[0] + (b.hand[0] - a.hand[0]) * t, 0, a.hand[2] + (b.hand[2] - a.hand[2]) * t],
+});
 
 const C = {
   skin: 0xb57f57, skinShadow: 0xa06c4c, hair: 0x16100c, beard: 0x2e2015,
@@ -1198,9 +1222,82 @@ export function buildHunter(p: Palette): { group: Group; refs: HunterRefs } {
   };
 }
 
+
+// ---------------------------------------------------------------------
+// Animação viva do caçador (GLB e procedural compartilham): velocidade
+// medida do deslocamento real (andar 1,7 / correr 4,3 m/s) casa a
+// cadência da passada sem deslizar; pose mistura porte baixo -> mira;
+// braço livre balança contralateral, armas de duas mãos bobam com o
+// passo; idle respira (applyPose time / torso procedural).
+type HunterAnim = {
+  last: number; phase: number; yaw: number; air: number;
+  prevX: number; prevZ: number; speed: number; amp: number; pose: Pose;
+};
+const newHunterAnim = (): HunterAnim => ({
+  last: 0, phase: 0, yaw: Math.PI, air: 0, prevX: 0, prevZ: 0,
+  speed: 0, amp: 0, pose: { ...CARRY.sal, hand: [...CARRY.sal.hand] as Vec3 },
+});
+function stepHunterAnim(a: HunterAnim, s: Sim, dt: number, now: number) {
+  const walking = s.player.moving && s.mode === 'playing' && !s.driving;
+  const dist = Math.hypot(s.player.x - a.prevX, s.player.z - a.prevZ);
+  a.prevX = s.player.x; a.prevZ = s.player.z;
+  const measured = walking && dist < 2 ? dist / Math.max(dt, .001) : 0;
+  a.speed = damp(a.speed, Math.min(measured, 6), 7, dt);
+  a.amp = damp(a.amp, walking ? gaitAmp(a.speed) : 0, 7, dt);
+  if (walking) a.phase += dt * gaitPhaseRate(a.speed, 1.86, Math.max(a.amp, .3));
+  a.air = damp(a.air, s.player.y > .03 ? 1 : 0, 10, dt);
+  const aiming = s.action > 0 || s.shot > 0 || controls.aimHeld || controls.aimLocked;
+  const ready = aiming ? 1 : walking ? (s.player.running ? .18 : .3) : .62;
+  const target = lerpPose(CARRY[s.weapon], POSES[s.weapon], ready);
+  const pose = a.pose;
+  pose.rSh = damp(pose.rSh, target.rSh, 11, dt);
+  pose.rShZ = damp(pose.rShZ, target.rShZ, 11, dt);
+  pose.rEl = damp(pose.rEl, target.rEl, 11, dt);
+  pose.lSh = damp(pose.lSh, target.lSh, 11, dt);
+  pose.lShZ = damp(pose.lShZ, target.lShZ, 11, dt);
+  pose.lEl = damp(pose.lEl, target.lEl, 11, dt);
+  pose.twist = damp(pose.twist, target.twist, 10, dt);
+  pose.hand = [damp(pose.hand[0], target.hand[0], 13, dt), 0,
+    damp(pose.hand[2], target.hand[2], 13, dt)];
+
+  const progress = s.action > 0 && s.actionDuration > 0 ? 1 - s.action / s.actionDuration : 0;
+  const strike = Math.sin(progress * Math.PI);
+  const recoil = s.shot > 0 ? Math.min(1, s.shot / .22) : 0;
+  const swing = Math.sin(a.phase) * a.amp;
+  let rSh = pose.rSh + recoil * .18 + swing * .05 * (1 - ready);
+  let rEl = pose.rEl + recoil * .24;
+  let rShZ = pose.rShZ + recoil * .04;
+  let lSh = pose.lSh - swing * .05 * (1 - ready);
+  let lEl = pose.lEl;
+  // Braço esquerdo livre (faca/estaca/água) balança de verdade ao andar.
+  if (s.weapon === 'prata' || s.weapon === 'estaca' || s.weapon === 'agua') {
+    lSh += swing * .62 * (1 - ready * .55);
+    lEl -= Math.max(0, -swing) * .18;
+  }
+  if (s.weapon === 'prata' && s.action > 0) { rSh -= strike * .75; rEl += strike * .45; rShZ -= strike * .5; }
+  if (s.weapon === 'estaca' && s.action > 0) { rSh = -2.15 + progress * 1.6; rEl = -.85 + progress * .7; }
+  if (s.weapon === 'agua' && s.action > 0) { rSh = -2.0 + progress * 1.55; rEl = -1.05 + progress * .95; }
+  const reloadTotal = WEAPONS[s.weapon].reload;
+  const reloading = s.reload > 0 && reloadTotal > 0;
+  if (reloading) {
+    const pump = Math.sin((1 - s.reload / reloadTotal) * Math.PI * 3);
+    lSh = -.95; lEl = -.55 + pump * .32; rEl = -.5; rSh = -.68;
+  }
+  const breathe = Math.sin(now * 1.55);
+  return {
+    walking, aiming, ready, phase: a.phase, amp: a.amp, air: a.air,
+    swing, pose, rSh, rShZ, rEl, lSh, lEl, progress, recoil, reloading,
+    breathe, lean: (reloading ? .14 : 0) - recoil * .05
+      + a.amp * .13 + a.air * .1,
+    headYaw: aiming ? -pose.twist * .85 : walking ? swing * .05 : 0,
+  };
+}
+const firstPerson = (s: Sim) =>
+  controls.cameraMode === 'first' && !s.driving && s.mode !== 'menu';
+
 const PlayerProcedural = forwardRef<PlayerHandle, { palette: Palette }>(function PlayerProcedural({ palette: p }, ref) {
   const built = useMemo(() => buildHunter(p), [p]);
-  const anim = useRef({ last: 0, phase: 0, yaw: Math.PI, air: 0, pose: { ...POSES.sal, hand: [...POSES.sal.hand] as Vec3 } });
+  const anim = useRef(newHunterAnim());
 
   useEffect(() => () => {
     built.group.traverse(o => {
@@ -1217,73 +1314,43 @@ const PlayerProcedural = forwardRef<PlayerHandle, { palette: Palette }>(function
     const now = performance.now() / 1000;
     const dt = Math.min(.05, Math.max(.001, now - (anim.current.last || now)));
     anim.current.last = now;
-    b.visible = !s.driving;
+    b.visible = !s.driving && !firstPerson(s);
     b.position.set(s.player.x, groundY(s), s.player.z);
-    const aiming = s.action > 0 || s.shot > 0;
-    anim.current.yaw = dampAngle(anim.current.yaw, aiming ? controls.yaw : s.player.yaw, 11, dt);
+    const st = stepHunterAnim(anim.current, s, dt, now);
+    anim.current.yaw = dampAngle(anim.current.yaw,
+      st.aiming ? controls.yaw : s.player.yaw, 11, dt);
     b.rotation.y = anim.current.yaw;
     for (const w of Object.keys(r.weapons) as WeaponId[]) {
       const model = r.weapons[w]; if (model) model.visible = s.weapon === w;
     }
     r.backGun.visible = s.weapon !== 'sal';
-
-    const walking = s.player.moving && s.mode === 'playing';
-    if (walking) anim.current.phase += dt * (s.player.running ? 11.5 : 8);
-    const phase = anim.current.phase;
-    const swing = walking ? Math.sin(phase) * (s.player.running ? .72 : .48) : 0;
-    const idle = Math.sin(now * 1.7) * .02;
-    anim.current.air = damp(anim.current.air, s.player.y > .03 ? 1 : 0, 10, dt);
-    const air = anim.current.air;
-
-    r.lThigh.rotation.x = swing * (1 - air) - .55 * air;
-    r.rThigh.rotation.x = -swing * (1 - air) + .3 * air;
-    r.lShin.rotation.x = (walking ? Math.max(0, Math.sin(phase - .7)) * .85 + .06 : .04) * (1 - air) + .95 * air;
-    r.rShin.rotation.x = (walking ? Math.max(0, Math.sin(phase + Math.PI - .7)) * .85 + .06 : .04) * (1 - air) + .45 * air;
-
-    const target = POSES[s.weapon];
-    const ready = aiming ? 1 : walking ? (s.player.running ? .62 : .8) : .92;
-    const pose = anim.current.pose;
-    pose.rSh = damp(pose.rSh, target.rSh * ready, 12, dt);
-    pose.rShZ = damp(pose.rShZ, target.rShZ, 12, dt);
-    pose.rEl = damp(pose.rEl, target.rEl, 12, dt);
-    pose.lSh = damp(pose.lSh, target.lSh * ready, 12, dt);
-    pose.lShZ = damp(pose.lShZ, target.lShZ, 12, dt);
-    pose.lEl = damp(pose.lEl, target.lEl, 12, dt);
-    pose.twist = damp(pose.twist, target.twist * ready, 10, dt);
-    pose.hand = [damp(pose.hand[0], target.hand[0], 14, dt), damp(pose.hand[1], target.hand[1], 14, dt), damp(pose.hand[2], target.hand[2], 14, dt)];
-
-    const progress = s.action > 0 && s.actionDuration > 0 ? 1 - s.action / s.actionDuration : 0;
-    const strike = Math.sin(progress * Math.PI);
-    const recoil = s.shot > 0 ? s.shot / .22 : 0;
-    let rSh = pose.rSh + recoil * .16; let rEl = pose.rEl + recoil * .22; let rShZ = pose.rShZ;
-    let lSh = pose.lSh; let lEl = pose.lEl;
-    if (s.weapon === 'prata' && s.action > 0) { rSh -= strike * .7; rEl += strike * .5; rShZ -= strike * .55; }
-    if (s.weapon === 'estaca' && s.action > 0) { rSh = -2.3 + progress * 1.75; rEl = -.9 + progress * .75; }
-    if (s.weapon === 'agua' && s.action > 0) { rSh = -2.15 + progress * 1.7; rEl = -1.15 + progress * 1.05; }
-    const reloadTotal = WEAPONS[s.weapon].reload;
-    const reloading = s.reload > 0 && reloadTotal > 0;
-    if (reloading) {
-      const pump = Math.sin((1 - s.reload / reloadTotal) * Math.PI * 3);
-      lSh = -1.05; lEl = -.95 + pump * .3; rEl = -.75; rSh = -.72;
-    }
-    if (walking && (s.weapon === 'prata' || s.weapon === 'estaca' || s.weapon === 'agua')) lSh += swing * .55;
-
-    r.rShoulder.rotation.x = rSh; r.rShoulder.rotation.z = rShZ;
-    r.rElbow.rotation.x = rEl;
-    r.lShoulder.rotation.x = lSh + idle; r.lShoulder.rotation.z = pose.lShZ;
-    r.lElbow.rotation.x = lEl;
-    r.rHand.rotation.set(pose.hand[0] + (reloading ? .45 : 0), pose.hand[1], pose.hand[2]);
-
-    r.hips.position.y = walking ? Math.abs(Math.sin(phase)) * (s.player.running ? .07 : .04) : Math.sin(now * 1.7) * .012;
-    r.hips.rotation.z = walking ? Math.sin(phase) * .05 : 0;
-    r.hips.rotation.x = (s.player.running && walking ? .1 : .02) + air * .08;
-    r.torso.rotation.y = pose.twist + (walking ? Math.sin(phase) * .07 : 0);
-    r.torso.rotation.x = (reloading ? .14 : 0) - recoil * .05
-      + (walking ? (s.player.running ? .17 : .06) : 0) + air * .1;
-    r.torso.position.y = 1.04 + Math.sin(now * 1.7) * .006;
-    r.head.rotation.x = reloading ? .32 : aiming ? -.04 : Math.sin(now * .6) * .04;
-    r.head.rotation.y = aiming ? -pose.twist * .8 : Math.sin(now * .43) * .12;
-
+    const { phase, amp, air, swing, pose } = st;
+    const thighSwing = swing * .62;
+    r.lThigh.rotation.x = thighSwing * (1 - air) - .55 * air;
+    r.rThigh.rotation.x = -thighSwing * (1 - air) + .3 * air;
+    r.lThigh.rotation.z = .035; r.rThigh.rotation.z = -.035;
+    r.lShin.rotation.x = (Math.max(0, Math.sin(phase - .7)) * .82 * amp + .05) * (1 - air) + .95 * air;
+    r.rShin.rotation.x = (Math.max(0, Math.sin(phase + Math.PI - .7)) * .82 * amp + .05) * (1 - air) + .45 * air;
+    r.rShoulder.rotation.x = st.rSh; r.rShoulder.rotation.z = st.rShZ;
+    r.rElbow.rotation.x = st.rEl;
+    r.lShoulder.rotation.x = st.lSh + st.breathe * .012 * (1 - amp);
+    r.lShoulder.rotation.z = pose.lShZ;
+    r.lElbow.rotation.x = st.lEl;
+    r.rHand.rotation.set(pose.hand[0] + (st.reloading ? .45 : 0), 0, pose.hand[2]);
+    r.hips.position.y = Math.abs(Math.cos(phase)) * .045 * amp
+      + st.breathe * .006 * (1 - amp);
+    r.hips.position.x = swing * .02 + Math.sin(now * .45) * .012 * (1 - amp);
+    r.hips.rotation.z = swing * .055 + Math.sin(now * .45) * .03 * (1 - amp);
+    r.hips.rotation.y = swing * .09;
+    r.hips.rotation.x = amp * .06 + air * .08;
+    r.torso.rotation.y = pose.twist - swing * .11;
+    r.torso.rotation.x = st.lean + st.breathe * .012 * (1 - amp);
+    r.torso.position.y = 1.04 + st.breathe * .007 * (1 - amp * .6);
+    r.head.rotation.x = st.reloading ? .32 : st.aiming ? -.04
+      : Math.sin(now * .61) * .03 * (1 - amp) + Math.sin(phase * 2) * .02 * amp;
+    r.head.rotation.y = st.headYaw + (st.walking ? 0 : Math.sin(now * .37) * .1);
+    r.head.rotation.z = Math.sin(now * .53) * .025 * (1 - amp) + swing * .03;
+    const progress = st.progress;
     const gunFlash = s.shot > .12 && (s.weapon === 'sal' || s.weapon === 'ferro');
     for (const w of ['sal', 'ferro'] as WeaponId[]) {
       const flash = r.flashes[w];
@@ -1309,7 +1376,7 @@ const PlayerGlb = forwardRef<PlayerHandle, { palette: Palette }>(function Player
   const glb = useRef<GlbActorHandle>(null);
   const fallback = useRef<PlayerHandle>(null);
   const root = useRef<Group>(null);
-  const anim = useRef({ last: 0, phase: 0, yaw: Math.PI, air: 0, pose: { ...POSES.sal, hand: [...POSES.sal.hand] as Vec3 } });
+  const anim = useRef(newHunterAnim());
 
   // Extrai armas, slash e luz do flash do hunter procedural; o corpo
   // procedural é descartado (quem aparece é o GLB).
@@ -1340,63 +1407,29 @@ const PlayerGlb = forwardRef<PlayerHandle, { palette: Palette }>(function Player
     const dt = Math.min(.05, Math.max(.001, now - (anim.current.last || now)));
     anim.current.last = now;
     if (root.current) {
-      root.current.visible = !s.driving;
+      root.current.visible = !s.driving && !firstPerson(s);
       root.current.position.set(s.player.x, groundY(s), s.player.z);
     }
-    const aiming = s.action > 0 || s.shot > 0;
-    anim.current.yaw = dampAngle(anim.current.yaw, aiming ? controls.yaw : s.player.yaw, 11, dt);
+    const st = stepHunterAnim(anim.current, s, dt, now);
+    anim.current.yaw = dampAngle(anim.current.yaw,
+      st.aiming ? controls.yaw : s.player.yaw, 11, dt);
     if (root.current) root.current.rotation.y = anim.current.yaw;
     for (const w of Object.keys(r.weapons) as WeaponId[]) {
       const model = r.weapons[w]; if (model) model.visible = s.weapon === w;
     }
-
-    const walking = s.player.moving && s.mode === 'playing';
-    if (walking) anim.current.phase += dt * (s.player.running ? 11.5 : 8);
-    const phase = anim.current.phase;
-    anim.current.air = damp(anim.current.air, s.player.y > .03 ? 1 : 0, 10, dt);
-    const air = anim.current.air;
-
-    const target = POSES[s.weapon];
-    const ready = aiming ? 1 : walking ? (s.player.running ? .62 : .8) : .92;
-    const pose = anim.current.pose;
-    pose.rSh = damp(pose.rSh, target.rSh * ready, 12, dt);
-    pose.rShZ = damp(pose.rShZ, target.rShZ, 12, dt);
-    pose.rEl = damp(pose.rEl, target.rEl, 12, dt);
-    pose.lSh = damp(pose.lSh, target.lSh * ready, 12, dt);
-    pose.lShZ = damp(pose.lShZ, target.lShZ, 12, dt);
-    pose.lEl = damp(pose.lEl, target.lEl, 12, dt);
-    pose.twist = damp(pose.twist, target.twist * ready, 10, dt);
-    pose.hand = [damp(pose.hand[0], target.hand[0], 14, dt), damp(pose.hand[1], target.hand[1], 14, dt), damp(pose.hand[2], target.hand[2], 14, dt)];
-
-    const progress = s.action > 0 && s.actionDuration > 0 ? 1 - s.action / s.actionDuration : 0;
-    const strike = Math.sin(progress * Math.PI);
-    const recoil = s.shot > 0 ? s.shot / .22 : 0;
-    let rSh = pose.rSh + recoil * .16; let rEl = pose.rEl + recoil * .22; let rShZ = pose.rShZ;
-    let lSh = pose.lSh; let lEl = pose.lEl;
-    if (s.weapon === 'prata' && s.action > 0) { rSh -= strike * .7; rEl += strike * .5; rShZ -= strike * .55; }
-    if (s.weapon === 'estaca' && s.action > 0) { rSh = -2.3 + progress * 1.75; rEl = -.9 + progress * .75; }
-    if (s.weapon === 'agua' && s.action > 0) { rSh = -2.15 + progress * 1.7; rEl = -1.15 + progress * 1.05; }
-    const reloadTotal = WEAPONS[s.weapon].reload;
-    const reloading = s.reload > 0 && reloadTotal > 0;
-    if (reloading) {
-      const pump = Math.sin((1 - s.reload / reloadTotal) * Math.PI * 3);
-      lSh = -1.05; lEl = -.95 + pump * .3; rEl = -.75; rSh = -.72;
-    }
-    const swing = walking ? Math.sin(phase) * (s.player.running ? .72 : .48) : 0;
-    if (walking && (s.weapon === 'prata' || s.weapon === 'estaca' || s.weapon === 'agua')) lSh += swing * .55;
-    gear.hand.rotation.set(pose.hand[0] + (reloading ? .45 : 0), pose.hand[1], pose.hand[2]);
-
+    gear.hand.rotation.set(st.pose.hand[0] + (st.reloading ? .45 : 0), 0, st.pose.hand[2]);
     glb.current?.pose({
-      phase,
-      amp: walking ? (s.player.running ? .72 : .5) : 0, soft: .5,
-      lean: (reloading ? .14 : 0) - recoil * .05 + (walking ? (s.player.running ? .17 : .06) : 0) + air * .1,
-      airborne: air,
-      twist: pose.twist + (walking ? Math.sin(phase) * .07 : 0),
-      headYaw: aiming ? -pose.twist * .8 : Math.sin(now * .43) * .12,
-      armR: [rSh, rShZ, rEl],
-      armL: [lSh, pose.lShZ, lEl],
+      phase: st.phase, amp: st.amp, soft: .92, legSoft: 1, armSwing: 1.15,
+      time: now,
+      lean: st.lean,
+      airborne: st.air,
+      twist: st.pose.twist,
+      bob: st.breathe * .004 * (1 - st.amp),
+      headYaw: st.headYaw,
+      armR: [st.rSh, st.rShZ, st.rEl],
+      armL: [st.lSh, st.pose.lShZ, st.lEl],
     });
-
+    const progress = st.progress;
     const gunFlash = s.shot > .12 && (s.weapon === 'sal' || s.weapon === 'ferro');
     for (const w of ['sal', 'ferro'] as WeaponId[]) {
       const flash = r.flashes[w];
@@ -1416,6 +1449,126 @@ const PlayerGlb = forwardRef<PlayerHandle, { palette: Palette }>(function Player
     </group>
   </GlbBoundary>;
 });
+
+
+/**
+ * Viewmodel de primeira pessoa: braços/mãos do caçador segurando a arma
+ * equipada (espingarda/revólver duas mãos, faca em guarda, estaca
+ * erguida, frasco de água benta), com balanço ao andar e recuo ao
+ * atirar. Espaço local: +Z p/ frente da mira, mão da arma em -X
+ * (direita da tela sob rotation.y=yaw). O corpo GLB some neste modo
+ * (firstPerson nos draws) e dirigindo volta a terceira pessoa.
+ */
+const VM_WEAPON: Record<WeaponId, { pos: Vec3; rot: Vec3; leftHand: Vec3 }> = {
+  sal:    { pos: [-.15, -.24, .46], rot: [.05, .05, 0],    leftHand: [-.08, -.29, .80] },
+  ferro:  { pos: [-.19, -.25, .52], rot: [.03, .03, 0],    leftHand: [-.14, -.30, .62] },
+  prata:  { pos: [-.23, -.27, .48], rot: [-.28, .06, -.15], leftHand: [.26, -.36, .38] },
+  estaca: { pos: [-.25, -.20, .48], rot: [-.75, .05, -.10], leftHand: [.26, -.36, .38] },
+  agua:   { pos: [-.21, -.18, .52], rot: [.12, .03, .08],  leftHand: [.26, -.36, .38] },
+};
+export function Viewmodel({ palette: p }: { palette: Palette }) {
+  const built = useMemo(() => {
+    const m = hunterMats(p);
+    const hunter = buildHunter(p);
+    const root = new Group();
+    root.visible = false;
+    const weaponGroup = new Group();
+    const weapons: Partial<Record<WeaponId, Group>> = {};
+    const flashes: Partial<Record<WeaponId, Mesh>> = {};
+    for (const w of Object.keys(hunter.refs.weapons) as WeaponId[]) {
+      const model = hunter.refs.weapons[w];
+      if (!model) continue;
+      model.position.set(0, 0, 0); model.rotation.set(0, 0, 0);
+      weapons[w] = model; weaponGroup.add(model);
+      const flash = hunter.refs.flashes[w];
+      if (flash) flashes[w] = flash;
+    }
+    root.add(weaponGroup);
+    // Braços: manga de couro em tubo até a mão; mão direita na
+    // empunhadura, esquerda muda por arma (bomba/apoio/guarda).
+    const arm = (from: Vec3, to: Vec3, side: 1 | -1) => {
+      const g = new Group();
+      const mid: Vec3 = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 - .07,
+        (from[2] + to[2]) / 2];
+      g.add(M(tube([from, mid, to], [.066, .058, .047], { seg: 10 }), m.jacket));
+      const cuffAt: Vec3 = [to[0] + (from[0] - to[0]) * .16,
+        to[1] + (from[1] - to[1]) * .16, to[2] + (from[2] - to[2]) * .16];
+      g.add(M(tube([cuffAt, to], [.052, .049], { seg: 10 }), m.jacketDark));
+      const hand = buildHand(m, side, true);
+      hand.position.set(to[0], to[1] + .015, to[2]);
+      hand.rotation.set(-.7, side * .25, side * .5);
+      hand.scale.setScalar(1.08);
+      g.add(hand);
+      g.traverse(o => { o.frustumCulled = false; });
+      return g;
+    };
+    const rightArm = arm([-.46, -.60, .0], [-.17, -.27, .44], 1);
+    root.add(rightArm);
+    const leftArms = {} as Record<WeaponId, Group>;
+    (Object.keys(VM_WEAPON) as WeaponId[]).forEach(w => {
+      const g = arm([.46, -.60, .0], VM_WEAPON[w].leftHand, -1);
+      leftArms[w] = g; root.add(g);
+    });
+    root.traverse(o => { o.frustumCulled = false; });
+    return { root, weaponGroup, weapons, flashes, leftArms };
+  }, [p]);
+  const anim = useRef({ phase: 0, speed: 0, amp: 0, prevX: 0, prevZ: 0 });
+  useEffect(() => () => {
+    built.root.traverse(o => {
+      const mesh = o as Mesh;
+      if (mesh.geometry) mesh.geometry.dispose();
+      const mat = mesh.material as Material | Material[] | undefined;
+      if (Array.isArray(mat)) mat.forEach(x => x.dispose());
+      else if (mat) mat.dispose();
+    });
+  }, [built]);
+  useFrame((_, rawDelta) => {
+    const s = useGame.getState().sim;
+    const dt = Math.min(rawDelta, .05);
+    const on = firstPerson(s) && s.mode === 'playing';
+    built.root.visible = on;
+    if (!on) return;
+    const a = anim.current;
+    const dist = Math.hypot(s.player.x - a.prevX, s.player.z - a.prevZ);
+    a.prevX = s.player.x; a.prevZ = s.player.z;
+    const walking = s.player.moving;
+    a.speed = damp(a.speed, walking && dist < 2 ? Math.min(dist / Math.max(dt, .001), 6) : 0, 7, dt);
+    a.amp = damp(a.amp, walking ? gaitAmp(a.speed) : 0, 7, dt);
+    if (walking) a.phase += dt * gaitPhaseRate(a.speed, 1.86, Math.max(a.amp, .3));
+    const now = performance.now() / 1000;
+    const recoil = s.shot > 0 ? Math.min(1, s.shot / .22) : 0;
+    const progress = s.action > 0 && s.actionDuration > 0 ? 1 - s.action / s.actionDuration : 0;
+    const strike = Math.sin(progress * Math.PI);
+    const bobY = Math.sin(a.phase * 2) * .014 * a.amp + Math.sin(now * 1.55) * .004 * (1 - a.amp);
+    const bobX = Math.sin(a.phase) * .011 * a.amp;
+    const aimPitch = (controls.pitch - .12) * .92 + .03;
+    built.root.position.set(
+      s.player.x + Math.sin(controls.yaw) * .06,
+      groundY(s) + 1.62 + bobY,
+      s.player.z + Math.cos(controls.yaw) * .06);
+    built.root.rotation.order = 'YXZ';
+    built.root.rotation.set(
+      aimPitch + Math.sin(a.phase * 2) * .012 * a.amp - recoil * .13
+        + (s.weapon === 'prata' || s.weapon === 'estaca' ? strike * .35 : 0),
+      controls.yaw,
+      Math.sin(a.phase) * .014 * a.amp
+        + (s.weapon === 'prata' ? -strike * .55 : s.weapon === 'estaca' ? -strike * .3 : 0));
+    const vm = VM_WEAPON[s.weapon];
+    const reloading = s.reload > 0;
+    built.weaponGroup.position.set(
+      vm.pos[0] + bobX, vm.pos[1] - (reloading ? .07 : 0) + recoil * .025,
+      vm.pos[2] - recoil * .085);
+    built.weaponGroup.rotation.set(
+      vm.rot[0] + (reloading ? .38 : 0) - recoil * .1, vm.rot[1], vm.rot[2]);
+    for (const w of Object.keys(built.weapons) as WeaponId[]) {
+      const model = built.weapons[w]; if (model) model.visible = s.weapon === w;
+      const armG = built.leftArms[w]; if (armG) armG.visible = s.weapon === w;
+      const flash = built.flashes[w];
+      if (flash) { flash.visible = s.shot > .12 && s.weapon === w; flash.rotation.z = now * 31; }
+    }
+  });
+  return <primitive object={built.root} />;
+}
 
 export const Player = forwardRef<PlayerHandle, { palette: Palette }>(function Player(props, ref) {
   if (!hasGlbModel('cacador')) return <PlayerProcedural ref={ref} {...props} />;

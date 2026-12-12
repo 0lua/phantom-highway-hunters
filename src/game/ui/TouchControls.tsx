@@ -1,22 +1,25 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowBigUp, BookOpen, Circle, Crosshair, Flashlight, Hand, Octagon, Pause, RefreshCw, Repeat2 } from 'lucide-react';
+import { ArrowBigUp, BookOpen, Camera, Circle, Crosshair, Flashlight, Hand, Lock, LockOpen, Octagon, Pause, RefreshCw, Repeat2 } from 'lucide-react';
 import { controls, resetTouchControls } from '../controls';
-import { cameraOffsetDrag, joystickVector, lookDrag, TouchPointerTracker, POINTER_CANCEL_GRACE_MS, type PointerOutcome, type TouchRole } from '../sim/input';
+import { cameraOffsetDrag, floatingStickOrigin, joystickVector, lookDrag, TouchPointerTracker, POINTER_CANCEL_GRACE_MS, STICK_RADIUS, STICK_ZONE_FRACTION, type PointerOutcome, type TouchRole } from '../sim/input';
 import { WEAPONS } from '../sim/content';
 import { cycleWeapon, fire, interact, laySalt, nearbyInteraction, reloadWeapon, toggleFlashlight } from '../sim/engine';
 import { useGame } from '../store';
 import { roadAudio } from '../audio/mixer';
 import { Button } from '@/components/ui/button';
 
-// Fase 1 — controles de toque completos.
+// Controles de toque estilo Free Fire (pedido do Paulo).
 // Aparecem sempre que houver toque (CSS: any-pointer: coarse), sem depender
-// da trava de orientação. Joystick fixo no canto inferior esquerdo
-// (empurrar até a borda = correr; dirigindo = acelerar/frear e virar),
-// arrastar na metade direita gira a câmera (dirigindo, desloca a câmera ao
-// redor do carro) e botões grandes para todas as ações do teclado.
-// As zonas ignoram o mouse: num notebook com tela de toque, o mouse
-// continua funcionando como no desktop.
+// da trava de orientação. Joystick FLUTUANTE: a base nasce onde o dedo toca
+// na metade esquerda (empurrar pouco = andar devagar, até a borda = correr;
+// dirigindo = acelerar/frear e virar) e volta para o canto ao soltar.
+// Arrastar no resto da tela (metade direita) gira a câmera (dirigindo,
+// desloca a câmera ao redor do carro). Botões redondos à direita: Atirar
+// grande e fácil, Pular/Arma ao lado, Recarga acima, Ação quando há
+// interação, Lanterna/Sal menores e Diário/Pausa no topo — sem roubar a
+// área de mira nem poluir o HUD. As zonas ignoram o mouse: num notebook
+// com tela de toque, o mouse continua funcionando como no desktop.
 //
 // Correção (travamento ao trocar de arma): os ponteiros NÃO são mais
 // rastreados por handlers no elemento de cada zona com um único pointerId.
@@ -29,7 +32,10 @@ import { Button } from '@/components/ui/button';
 // move com o dedo na tela re-adquire o papel, segundo dedo na zona assume
 // se o principal soltar e move desconhecido dentro da zona é adotado.
 export function TouchControls() {
-  useGame(g => g.revision); const g = useGame.getState(); const s = g.sim;
+  useGame(g => g.revision);
+  const aimLocked = useGame(g => g.aimLocked);
+  const cameraMode = useGame(g => g.cameraMode);
+  const g = useGame.getState(); const s = g.sim;
   const tracker = useRef<TouchPointerTracker | null>(null);
   if (!tracker.current) tracker.current = new TouchPointerTracker();
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -42,29 +48,31 @@ export function TouchControls() {
     if (!active) {
       pointers.clear(); resetTouchControls();
       if (stickKnob.current) stickKnob.current.style.transform = 'translate(0px, 0px)';
+      if (stickBase.current) { stickBase.current.style.left = ''; stickBase.current.style.top = ''; }
       stickBase.current?.classList.remove('touch-stick-running', 'touch-stick-active');
       return;
     }
-    const stickCenter = () => {
-      const rect = stickBase.current?.getBoundingClientRect();
-      return rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, radius: rect.width / 2 } : { x: 0, y: 0, radius: 56 };
-    };
     // Aplica o estado do tracker de forma idempotente: qualquer evento
     // (inclusive o toque no botão Arma/HUD) reaplica o vetor atual do
-    // joystick em vez de zerá-lo.
+    // joystick em vez de zerá-lo. A base flutuante é posicionada direto no
+    // DOM (sem render do React por movimento) onde o dedo nasceu.
     const apply = (outcome: PointerOutcome) => {
-      if (outcome.stick) {
-        const center = stickCenter();
-        const dx = outcome.stick.x - center.x; const dy = outcome.stick.y - center.y;
-        const vector = joystickVector(dx, dy, center.radius);
+      if (outcome.stick && outcome.stickOrigin) {
+        const origin = floatingStickOrigin(outcome.stickOrigin.x, outcome.stickOrigin.y, window.innerWidth, window.innerHeight, STICK_RADIUS);
+        const dx = outcome.stick.x - origin.x; const dy = outcome.stick.y - origin.y;
+        const vector = joystickVector(dx, dy, STICK_RADIUS);
         controls.touchForward = vector.forward; controls.touchStrafe = vector.strafe; controls.touchRun = vector.run;
-        const length = Math.hypot(dx, dy); const scale = length > center.radius ? center.radius / length : 1;
+        const length = Math.hypot(dx, dy); const scale = length > STICK_RADIUS ? STICK_RADIUS / length : 1;
         if (stickKnob.current) stickKnob.current.style.transform = `translate(${dx * scale}px, ${dy * scale}px)`;
+        if (stickBase.current) { stickBase.current.style.left = `${origin.x}px`; stickBase.current.style.top = `${origin.y}px`; }
         stickBase.current?.classList.add('touch-stick-active');
         stickBase.current?.classList.toggle('touch-stick-running', vector.run);
       } else {
         controls.touchForward = 0; controls.touchStrafe = 0; controls.touchRun = false;
         if (stickKnob.current) stickKnob.current.style.transform = 'translate(0px, 0px)';
+        // Sem dedo: limpa a posição flutuante e a base volta (com transição
+        // do CSS) para o canto inferior esquerdo, onde fica de referência.
+        if (stickBase.current) { stickBase.current.style.left = ''; stickBase.current.style.top = ''; }
         stickBase.current?.classList.remove('touch-stick-running', 'touch-stick-active');
       }
       controls.touchJump = outcome.jump;
@@ -100,15 +108,12 @@ export function TouchControls() {
     // Zona sob o dedo para adotar move de ponteiro desconhecido (down
     // engolido por overlay/remontagem ou retomada com o dedo já na tela).
     // Sobre botão/HUD não adota; fora isso, vale a geometria das zonas
-    // (CSS: joystick = esquerda 46% × baixo 74%; mira = direita 54%).
+    // (CSS: joystick = metade esquerda; mira = o resto da tela).
     const adoptRoleOf = (e: PointerEvent): 'stick' | 'look' | null => {
       const role = roleOf(e);
       if (role === 'stick' || role === 'look') return role;
       if (role === 'button' || role === 'jump') return null;
-      const w = window.innerWidth; const h = window.innerHeight;
-      if (e.clientX < w * .46 && e.clientY > h * .26) return 'stick';
-      if (e.clientX >= w * .46 && e.clientY > 56) return 'look';
-      return null;
+      return e.clientX < window.innerWidth * STICK_ZONE_FRACTION ? 'stick' : 'look';
     };
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') return;
@@ -189,27 +194,29 @@ export function TouchControls() {
       <span className="touch-stick-label">{s.driving ? 'Dirigir' : 'Andar'}</span>
     </div>
     <div className="touch-cluster">
+      <Button variant="gameGhost" className={`touch-btn touch-btn-camera ${cameraMode === 'first' ? 'touch-toggle-on' : ''}`} aria-label={cameraMode === 'first' ? 'Câmera em primeira pessoa; tocar para terceira pessoa' : 'Câmera em terceira pessoa; tocar para primeira pessoa'} aria-pressed={cameraMode === 'first'}
+        onPointerDown={press(() => g.toggleCameraMode())}><Camera /><span>Câmera</span><small>{cameraMode === 'first' ? '1ª pessoa' : '3ª pessoa'}</small></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-journal" aria-label="Diário de caça" onPointerDown={press(() => g.toggleJournal())}><BookOpen /><span>Diário</span></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-pause" aria-label="Pausar jogo" onPointerDown={press(() => g.pause())}><Pause /><span>Pausa</span></Button>
       <Button variant="gameGhost" className="touch-action-interact" aria-label={action ?? 'Ação'} disabled={!action}
         onPointerDown={press(() => { roadAudio.start(); if (interact(s) === 'save') g.save(); g.refresh(); })}>
         <Hand /><span>{action ?? 'Ação'}</span>
       </Button>
-      <div className="touch-action-buttons">
-        <Button variant="gameGhost" aria-label="Diário de caça" onPointerDown={press(() => g.toggleJournal())}><BookOpen /><span>Diário</span></Button>
-        <Button variant="gameGhost" aria-label="Pausar jogo" onPointerDown={press(() => g.pause())}><Pause /><span>Pausa</span></Button>
-        <Button variant="gameGhost" aria-label={s.flashlight ? 'Desligar lanterna' : 'Ligar lanterna'} className={s.flashlight ? 'touch-toggle-on' : ''} disabled={s.driving}
-          onPointerDown={press(() => { toggleFlashlight(s); g.refresh(); })}><Flashlight /><span>Lanterna</span></Button>
-        <Button variant="gameGhost" aria-label="Traçar círculo de sal" disabled={s.driving || s.saltCount <= 0}
-          onPointerDown={press(() => { laySalt(s); g.refresh(); })}><Circle /><span>Sal</span><small>{s.saltCount} círculos</small></Button>
-        <Button variant="gameGhost" aria-label={s.driving ? 'Freio de mão' : 'Pular'} data-touch-role="jump"
-          onPointerDown={press(() => {})} onContextMenu={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}>{s.driving ? <Octagon /> : <ArrowBigUp />}<span>{s.driving ? 'Freio' : 'Pular'}</span></Button>
-        <Button variant="gameGhost" aria-label="Recarregar arma" disabled={s.driving || WEAPONS[s.weapon].melee || s.reload > 0}
-          onPointerDown={press(() => { reloadWeapon(s); g.refresh(); })}><RefreshCw /><span>Recarga</span></Button>
-        <Button variant="gameGhost" aria-label="Trocar arma" disabled={s.driving}
-          onPointerDown={press(swapWeapon)}><Repeat2 /><span>Arma</span><small>{WEAPONS[s.weapon].short}</small></Button>
-        <Button variant="gameGhost" className="touch-fire" aria-label="Atirar" disabled={s.driving}
-          onPointerDown={press(shoot)} onPointerUp={releaseAim} onPointerCancel={releaseAim}
-          onPointerLeave={releaseAim} onContextMenu={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}><Crosshair /><span>Atirar</span></Button>
-      </div>
+      <Button variant="gameGhost" className={`touch-btn touch-btn-flashlight ${s.flashlight ? 'touch-toggle-on' : ''}`} aria-label={s.flashlight ? 'Desligar lanterna' : 'Ligar lanterna'} disabled={s.driving}
+        onPointerDown={press(() => { toggleFlashlight(s); g.refresh(); })}><Flashlight /><span>Lanterna</span></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-salt" aria-label="Traçar círculo de sal" disabled={s.driving || s.saltCount <= 0}
+        onPointerDown={press(() => { laySalt(s); g.refresh(); })}><Circle /><span>Sal</span><small>{s.saltCount} círculos</small></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-jump" aria-label={s.driving ? 'Freio de mão' : 'Pular'} data-touch-role="jump"
+        onPointerDown={press(() => {})} onContextMenu={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}>{s.driving ? <Octagon /> : <ArrowBigUp />}<span>{s.driving ? 'Freio' : 'Pular'}</span></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-weapon" aria-label="Trocar arma" disabled={s.driving}
+        onPointerDown={press(swapWeapon)}><Repeat2 /><span>Arma</span><small>{WEAPONS[s.weapon].short}</small></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-reload" aria-label="Recarregar arma" disabled={s.driving || WEAPONS[s.weapon].melee || s.reload > 0}
+        onPointerDown={press(() => { reloadWeapon(s); g.refresh(); })}><RefreshCw /><span>Recarga</span></Button>
+      <Button variant="gameGhost" className={`touch-btn touch-btn-lock ${aimLocked ? 'touch-toggle-on' : ''}`} aria-label={aimLocked ? 'Mira travada; tocar para destravar' : 'Travar mira'} aria-pressed={aimLocked} disabled={s.driving}
+        onPointerDown={press(() => g.toggleAimLock())}>{aimLocked ? <Lock /> : <LockOpen />}<span>{aimLocked ? 'Travado' : 'Travar'}</span></Button>
+      <Button variant="gameGhost" className="touch-btn touch-fire" aria-label="Atirar" disabled={s.driving}
+        onPointerDown={press(shoot)} onPointerUp={releaseAim} onPointerCancel={releaseAim}
+        onPointerLeave={releaseAim} onContextMenu={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}><Crosshair /><span>Atirar</span></Button>
     </div>
   </div>;
 }

@@ -55,9 +55,11 @@ describe('monstros parados/empilhados (print do Paulo no diner, 2026-12-11)', ()
   it('nascem longe do diner, do jogador e da parceira, sem empilhar entre si', () => {
     const s = createGame(() => .5);
     for (const m of s.monsters) {
-      expect(Math.hypot(m.x + 20, m.z - 5), m.kind).toBeGreaterThan(90); // diner
-      expect(Math.hypot(m.x - s.player.x, m.z - s.player.z), m.kind).toBeGreaterThan(90);
-      expect(Math.hypot(m.x - s.partner.x, m.z - s.partner.z), m.kind).toBeGreaterThan(90);
+      // Presença perto das rotas, mas nunca em cima do spawn/diner: a casa
+      // mais perto (fantasma do motel) fica a ~57 m do jogador.
+      expect(Math.hypot(m.x + 20, m.z - 5), m.kind).toBeGreaterThan(70); // diner
+      expect(Math.hypot(m.x - s.player.x, m.z - s.player.z), m.kind).toBeGreaterThan(50);
+      expect(Math.hypot(m.x - s.partner.x, m.z - s.partner.z), m.kind).toBeGreaterThan(50);
       expect(m.homeX).toBe(m.x); expect(m.homeZ).toBe(m.z);
     }
     for (let i = 0; i < s.monsters.length; i++)

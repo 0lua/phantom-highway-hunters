@@ -38,9 +38,12 @@ export const PARTNER_FOLLOW_DISTANCE = 3.1;
 export const PARTNER_TALK_RANGE = 3.6;
 /** Além disso (teleporte/save longe) ela reaparece perto do jogador. */
 export const PARTNER_TELEPORT_DISTANCE = 30;
-const MAX_SPEED = 14.2; // um pouco acima da corrida do jogador (12)
-const RUN_SPEED = 8.6;
-const ACCEL = 30;
+// Casadas com a velocidade nova do jogador (andar 1,7 / correr 4,3 m/s):
+// teto um pouco acima da corrida p/ alcançar sem deslizar, limiar de
+// "correndo" no meio do caminho e aceleração no mesmo ritmo da dele.
+export const PARTNER_MAX_SPEED = 5;
+export const PARTNER_RUN_SPEED = 2.9;
+const ACCEL = 14;
 const STUCK_TELEPORT_AFTER = 1.4;
 const MONSTER_FACE_RANGE = 13;
 
@@ -202,7 +205,7 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
   }
   npc.prevPlayerX = player.x; npc.prevPlayerZ = player.z;
   const playerSpeed = Math.hypot(npc.playerVelX, npc.playerVelZ);
-  if (playerSpeed > 1.4) {
+  if (playerSpeed > .55) {
     npc.heading = dampAngle(npc.heading, Math.atan2(npc.playerVelX, npc.playerVelZ), 4.5, dt);
   }
 
@@ -218,9 +221,9 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
   // fica onde está se já estiver perto — inclusive lado a lado a ~1,7 m,
   // sem se afastar sozinha da pose inicial.
   let slotX: number; let slotZ: number;
-  if (playerSpeed > 1.4) {
+  if (playerSpeed > .55) {
     const fx = Math.sin(npc.heading); const fz = Math.cos(npc.heading);
-    const back = 1.85 + Math.min(1.05, playerSpeed * .07);
+    const back = 1.85 + Math.min(.55, playerSpeed * .1);
     slotX = player.x - fx * back + fz * 1.3;
     slotZ = player.z - fz * back - fx * 1.3;
   } else if (npc.backingOff || distPlayer < 1.5) {
@@ -243,13 +246,13 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
   // Velocidade desejada: acompanha o ritmo dele + correção p/ o ponto.
   // Parado e já no lugar: zero (sem tremedeira em volta do jogador).
   let desiredX = 0; let desiredZ = 0;
-  if (distSlot > .28 || playerSpeed > 1.4) {
+  if (distSlot > .28 || playerSpeed > .55) {
     desiredX = npc.playerVelX + toSlotX * 2.1;
     desiredZ = npc.playerVelZ + toSlotZ * 2.1;
     const desiredSpeed = Math.hypot(desiredX, desiredZ);
-    if (desiredSpeed > MAX_SPEED) {
-      desiredX *= MAX_SPEED / desiredSpeed;
-      desiredZ *= MAX_SPEED / desiredSpeed;
+    if (desiredSpeed > PARTNER_MAX_SPEED) {
+      desiredX *= PARTNER_MAX_SPEED / desiredSpeed;
+      desiredZ *= PARTNER_MAX_SPEED / desiredSpeed;
     }
   }
   // Monstro encostando: ela desvia dele (não bloqueia a criatura nem o tiro).
@@ -296,7 +299,7 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
   const actualSpeed = Math.hypot(npc.x - startX, npc.z - startZ) / dt;
   npc.speed += (actualSpeed - npc.speed) * (1 - Math.exp(-10 * dt));
   npc.moving = npc.speed > .45;
-  npc.running = npc.speed > RUN_SPEED;
+  npc.running = npc.speed > PARTNER_RUN_SPEED;
 
   // Presa longe demais (parede/interior entre os dois): reaparece perto.
   if (distSlot > 1.6 && distPlayer > 4.2 && actualSpeed < .55) {

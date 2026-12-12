@@ -70,7 +70,7 @@ describe('Recuperação de movimento preso', () => {
     const s = createGame(); s.mode = 'playing';
     s.reload = 5; s.cooldown = 5; s.action = 5; s.shot = 5;
     const z = s.player.z;
-    for (let i = 0; i < 10; i++) step(s, { ...still, forward: 1 }, .05);
+    for (let i = 0; i < 20; i++) step(s, { ...still, forward: 1 }, .05);
     expect(s.player.z).toBeLessThan(z - 1);
   });
 
@@ -79,7 +79,7 @@ describe('Recuperação de movimento preso', () => {
     s.player.x = -10.5; s.player.z = -2;
     // Diagonal para dentro da parede leste do diner: o componente tangencial
     // (z) tem que continuar andando, sem atravessar a parede.
-    for (let i = 0; i < 16; i++) step(s, { ...still, forward: 1, strafe: 1, yaw: -Math.PI / 2 }, .05);
+    for (let i = 0; i < 64; i++) step(s, { ...still, forward: 1, strafe: 1, yaw: -Math.PI / 2 }, .05); // 1,7 m/s deslizando
     expect(s.player.x).toBeGreaterThan(-11.6);
     expect(s.player.z).toBeLessThan(-5);
     expect(pointInObstacle(s.player.x, s.player.z, .4)).toBeNull();

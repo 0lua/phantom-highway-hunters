@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CASES, WEAPONS, distance, type WeaponId, type WolfVariantId } from './content';
-import { createGame, fire, interact, laySalt, loadSnapshot, saveSnapshot, spawnMonster, step, weaponDamage } from './engine';
+import { createGame, fire, interact, laySalt, loadSnapshot, MONSTER_CHASE_SPEED, saveSnapshot, spawnMonster, step, VAMPIRE_DASH_MULTIPLIER, weaponDamage } from './engine';
 const still = { forward: 0, strafe: 0, run: false, jump: false, yaw: Math.PI };
 describe('Regras de caça', () => {
   it('sal e ferro ferem fantasmas, mas prata não', () => { expect(weaponDamage('fantasma', 'sal')).toBe(55); expect(weaponDamage('fantasma', 'ferro')).toBe(34); expect(weaponDamage('fantasma', 'prata')).toBe(0); });
@@ -58,29 +58,30 @@ describe('Integração das novas criaturas', () => {
     const wolf = spawnMonster(1, 'lobisomem', 0, 0, -1, () => random);
     expect(wolf.variant).toBe(variant); expect(wolf.health).toBeCloseTo(health); expect(wolf.maxHealth).toBeCloseTo(health);
   });
-  it('o vampiro corre por 0,6 segundo a 2,8 vezes a velocidade, com intervalo de 3 segundos', () => {
-    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = 0;
-    const vampire = spawnMonster(8, 'vampiro', 0, 10, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
+  it('o vampiro corre por 0,6 segundo a 1,5 vezes a velocidade, com intervalo de 3 segundos', () => {
+    // Fora do refúgio do diner (lá nenhuma criatura persegue).
+    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = -40;
+    const vampire = spawnMonster(8, 'vampiro', 0, -30, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
     step(s, still, .05);
     expect(vampire.dashTime).toBe(.6); expect(vampire.dashCooldown).toBe(3);
-    expect(vampire.z).toBeCloseTo(10 - 6.5 * 2.8 * .05);
+    expect(vampire.z).toBeCloseTo(-30 - MONSTER_CHASE_SPEED.vampiro * VAMPIRE_DASH_MULTIPLIER * .05);
     for (let frame = 0; frame < 11; frame++) { s.player.z = vampire.z - 10; step(s, still, .05); }
     expect(vampire.dashTime).toBeCloseTo(.05);
     s.player.z = vampire.z - 10; step(s, still, .05);
     expect(vampire.dashTime).toBeCloseTo(0);
     s.player.z = vampire.z - 10; const before = vampire.z; step(s, still, .05);
-    expect(before - vampire.z).toBeCloseTo(6.5 * .05);
+    expect(before - vampire.z).toBeCloseTo(MONSTER_CHASE_SPEED.vampiro * .05);
     for (let frame = 0; frame < 48; frame++) { s.player.z = vampire.z - 10; step(s, still, .05); }
     expect(vampire.dashTime).toBe(.6); expect(vampire.dashCooldown).toBe(3);
   });
   it.each([4, 16])('o vampiro inicia a corrida no limite de %s metros', range => {
-    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = 0;
-    const vampire = spawnMonster(8, 'vampiro', 0, range, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
+    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = -40;
+    const vampire = spawnMonster(8, 'vampiro', 0, -40 + range, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
     step(s, still, .05); expect(vampire.dashTime).toBe(.6);
   });
   it.each([3.9, 16.1])('o vampiro não inicia corrida fora da faixa, a %s metros', range => {
-    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = 0;
-    const vampire = spawnMonster(8, 'vampiro', 0, range, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
+    const s = createGame(); s.mode = 'playing'; s.player.x = 0; s.player.z = -40;
+    const vampire = spawnMonster(8, 'vampiro', 0, -40 + range, -1); vampire.dashCooldown = 0; s.monsters = [vampire];
     step(s, still, .05); expect(vampire.dashTime).toBe(0);
   });
   it('separa dois monstros na mesma posição por 1,8 metro', () => {

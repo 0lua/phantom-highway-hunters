@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { cameraOffsetDrag, decayCameraOffset, joystickVector, lookDrag, mergeMoveInput, CAMERA_OFFSET_LIMITS, TouchPointerTracker, POINTER_CANCEL_GRACE_MS } from './input';
+import { cameraOffsetDrag, decayCameraOffset, floatingStickOrigin, joystickVector, lookDrag, mergeMoveInput, CAMERA_OFFSET_LIMITS, TouchPointerTracker, POINTER_CANCEL_GRACE_MS, STICK_RADIUS } from './input';
 
 describe('Controles de toque', () => {
   it('arrastar para cima move para frente e para a direita move para a direita', () => {
     expect(joystickVector(0, -56)).toEqual({ forward: 1, strafe: 0, run: true });
-    expect(joystickVector(28, 0)).toEqual({ forward: -0, strafe: .5, run: false });
+    // Analógico reescalado (zona morta .12 → corrida .85): meio empurrão
+    // anda devagar, não na velocidade cheia.
+    expect(joystickVector(28, 0).strafe).toBeCloseTo(.52, 2);
+    expect(joystickVector(28, 0).run).toBe(false);
+    expect(joystickVector(0, -20).forward).toBeGreaterThan(0);
+    expect(joystickVector(0, -20).forward).toBeLessThan(.4);
   });
   it('limita a diagonal e combina teclado e joystick sem exceder a velocidade', () => {
     const stick = joystickVector(56, -56);
@@ -17,14 +22,14 @@ describe('Controles de toque', () => {
 describe('Olhar ao redor (Fase 1)', () => {
   it('a pé, arrastar para a direita gira o olhar e o pitch tem limite', () => {
     const r = lookDrag(0, .12, 100, 0);
-    expect(r.yaw).toBeCloseTo(-.75);
+    expect(r.yaw).toBeCloseTo(-.88);
     expect(lookDrag(0, .12, 0, 10000).pitch).toBe(.7);
     expect(lookDrag(0, .12, 0, -10000).pitch).toBe(-.25);
   });
   it('dirigindo, o arraste desloca a câmera com limite (não gira o carro)', () => {
     const r = cameraOffsetDrag(0, 0, -100, 40);
-    expect(r.yaw).toBeCloseTo(.75);
-    expect(r.pitch).toBeCloseTo(.2);
+    expect(r.yaw).toBeCloseTo(.88);
+    expect(r.pitch).toBeCloseTo(.208);
     expect(cameraOffsetDrag(0, 0, -100000, 0).yaw).toBe(CAMERA_OFFSET_LIMITS.yaw);
     expect(cameraOffsetDrag(0, 0, 100000, 0).yaw).toBe(-CAMERA_OFFSET_LIMITS.yaw);
   });
@@ -220,5 +225,36 @@ describe('TouchPointerTracker — recuperação de movimento preso', () => {
     expect(down(t, 2, 700, 330, 'button').look).toBe(true);
     expect(t.up({ id: 2, x: 700, y: 330, buttons: 0 }).look).toBe(true);
     expect(t.up({ id: 1, x: 660, y: 200, buttons: 0 }).look).toBe(false);
+  });
+});
+
+describe('Joystick flutuante (Free Fire)', () => {
+  it('base nasce onde o dedo toca, limitada à metade esquerda e à tela', () => {
+    expect(floatingStickOrigin(200, 250, 800, 400)).toEqual({ x: 200, y: 250 });
+    // Toque perto da borda: base inteira dentro da tela.
+    expect(floatingStickOrigin(10, 390, 800, 400)).toEqual({ x: STICK_RADIUS + 6, y: 400 - STICK_RADIUS - 6 });
+    // Toque no limite da zona não invade a área de mira.
+    expect(floatingStickOrigin(360, 200, 800, 400).x).toBe(360);
+    expect(floatingStickOrigin(500, 200, 800, 400).x).toBe(360);
+  });
+
+  it('tracker expõe a origem do dedo principal e renasce na reserva sem salto', () => {
+    const t = new TouchPointerTracker();
+    const down = t.down({ id: 1, x: 150, y: 280, buttons: 1 }, 'stick');
+    expect(down.stickOrigin).toEqual({ x: 150, y: 280 });
+    const moved = t.move({ id: 1, x: 150, y: 230, buttons: 1 }, 'stick');
+    expect(moved.stick).toEqual({ x: 150, y: 230 });
+    expect(moved.stickOrigin).toEqual({ x: 150, y: 280 }); // origem fixa no toque
+    // Botão com o outro dedo não mexe na origem.
+    expect(t.down({ id: 2, x: 700, y: 330, buttons: 1 }, 'button').stickOrigin).toEqual({ x: 150, y: 280 });
+    t.up({ id: 2, x: 700, y: 330, buttons: 0 });
+    // Segundo dedo na zona vira reserva; ao soltar o principal, a base
+    // renasce sob o dedo reserva (vetor zero, sem salto de direção).
+    t.down({ id: 3, x: 110, y: 320, buttons: 1 }, 'stick');
+    t.move({ id: 3, x: 110, y: 270, buttons: 1 }, 'stick');
+    const promoted = t.up({ id: 1, x: 150, y: 230, buttons: 0 });
+    expect(promoted.stick).toEqual({ x: 110, y: 270 });
+    expect(promoted.stickOrigin).toEqual({ x: 110, y: 270 });
+    expect(t.up({ id: 3, x: 110, y: 270, buttons: 0 }).stickOrigin).toBeNull();
   });
 });

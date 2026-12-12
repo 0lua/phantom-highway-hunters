@@ -35,7 +35,12 @@ import type { ArmPose, BoneName } from './skin';
 
 export type ActorId =
   | 'cacador' | 'parceira' | 'vampiro' | 'lobisomem'
-  | 'fantasma' | 'demonio' | 'policial' | 'carro';
+  | 'fantasma' | 'demonio' | 'policial' | 'carro'
+  // Moradores NPC (sim/npcs.ts): url null = procedural de npcModels.ts;
+  // registrar um GLB aqui troca o morador sem mexer em rotina/animação.
+  | 'npc-lia' | 'npc-nina' | 'npc-theo' | 'npc-bento' | 'npc-otavio'
+  | 'npc-rui' | 'npc-davi' | 'npc-marina' | 'npc-enzo' | 'npc-andre'
+  | 'npc-horacio' | 'npc-vera' | 'npc-tomas';
 
 export type SocketName = 'maoDireita' | 'maoEsquerda' | 'costas' | 'cabeca';
 
@@ -89,7 +94,9 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     url: null,
     loadUrl: () => import('./data/cacador').then(m => m.default),
     height: 1.86, yawOffset: 0, armPose: 'down',
-    sockets: { maoDireita: { position: [-.19, -.16, .13] } },
+    // x recalculado p/ o pivô do cotovelo mais perto do corpo
+    // (skin.ts BONE_REST elbowR .25H -> .18H): mesma mão no mundo.
+    sockets: { maoDireita: { position: [-.06, -.16, .13] } },
   },
   // Parceira real (MeshShift figurine sem textura/base removida, cores
   // projetadas da referência frente/costas; 59 mil tris, 418 KB).
@@ -110,6 +117,20 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   demonio: { url: null, height: 2.45, yawOffset: 0 },
   policial: { url: null, height: 1.86, yawOffset: 0 },
   carro: { url: null, height: 1.53, yawOffset: 0, skinned: false, fitLength: 5.5 },
+  // Alturas batendo com sim/npcs.ts (NPC_DEFS).
+  'npc-lia': { url: null, height: 1.66, yawOffset: 0 },
+  'npc-nina': { url: null, height: 1.62, yawOffset: 0 },
+  'npc-theo': { url: null, height: 1.74, yawOffset: 0 },
+  'npc-bento': { url: null, height: 1.92, yawOffset: 0 },
+  'npc-otavio': { url: null, height: 1.88, yawOffset: 0 },
+  'npc-rui': { url: null, height: 1.84, yawOffset: 0 },
+  'npc-davi': { url: null, height: 1.76, yawOffset: 0 },
+  'npc-marina': { url: null, height: 1.68, yawOffset: 0 },
+  'npc-enzo': { url: null, height: 1.78, yawOffset: 0 },
+  'npc-andre': { url: null, height: 1.86, yawOffset: 0 },
+  'npc-horacio': { url: null, height: 1.72, yawOffset: 0 },
+  'npc-vera': { url: null, height: 1.7, yawOffset: 0 },
+  'npc-tomas': { url: null, height: 1.8, yawOffset: 0 },
 };
 
 export function glbConfig(actor: ActorId): GlbModelConfig {

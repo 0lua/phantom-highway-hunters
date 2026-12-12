@@ -30,7 +30,7 @@ describe('Fase 3 — troca de arma', () => {
         s.reload = 1.2; // recarregando ao trocar
         const before = { x: s.player.x, z: s.player.z };
         cycleWeapon(s);
-        for (let f = 0; f < 10; f++) step(s, input, .016);
+        for (let f = 0; f < 40; f++) step(s, input, .016);
         expect(Math.hypot(s.player.x - before.x, s.player.z - before.z)).toBeGreaterThan(.5);
         expect(s.player.moving).toBe(true);
       }
@@ -38,7 +38,7 @@ describe('Fase 3 — troca de arma', () => {
       for (const w of WEAPON_ORDER) {
         const before = { x: s.player.x, z: s.player.z };
         equipWeapon(s, w);
-        for (let f = 0; f < 10; f++) step(s, input, .016);
+        for (let f = 0; f < 40; f++) step(s, input, .016);
         expect(Math.hypot(s.player.x - before.x, s.player.z - before.z)).toBeGreaterThan(.5);
       }
     }

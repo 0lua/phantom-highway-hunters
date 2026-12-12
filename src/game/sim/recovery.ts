@@ -46,7 +46,7 @@ export function unstickPosition(pos: { x: number; z: number }, radius: number): 
 }
 
 export type SanitizableSim = {
-  player: { x: number; y: number; z: number; yaw: number; vy: number };
+  player: { x: number; y: number; z: number; yaw: number; vy: number; velX: number; velZ: number; speed: number };
   car: { x: number; z: number; yaw: number; speed: number; steer: number };
   health: number; hour: number; time: number;
   reload: number; cooldown: number; shot: number; action: number; actionDuration: number;
@@ -77,6 +77,9 @@ export function sanitizeSim(s: SanitizableSim): boolean {
   if (!Number.isFinite(s.player.y) || s.player.y < 0) { s.player.y = 0; changed = true; }
   if (!Number.isFinite(s.player.vy)) { s.player.vy = 0; changed = true; }
   if (!Number.isFinite(s.player.yaw)) { s.player.yaw = Math.PI; changed = true; }
+  if (!Number.isFinite(s.player.velX)) { s.player.velX = 0; changed = true; }
+  if (!Number.isFinite(s.player.velZ)) { s.player.velZ = 0; changed = true; }
+  if (!Number.isFinite(s.player.speed) || s.player.speed < 0) { s.player.speed = 0; changed = true; }
   if (!Number.isFinite(s.car.yaw)) { s.car.yaw = Math.PI; changed = true; }
   if (!Number.isFinite(s.car.speed)) { s.car.speed = 0; changed = true; }
   if (!Number.isFinite(s.car.steer)) { s.car.steer = 0; changed = true; }

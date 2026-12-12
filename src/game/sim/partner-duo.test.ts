@@ -174,7 +174,7 @@ describe('Presença de dupla e gesto', () => {
     const player = { x: 0, z: 0, yaw: 0 };
     npc.x = 1.3; npc.z = -1.8; npc.prevPlayerX = 0; npc.prevPlayerZ = 0;
     for (let i = 0; i < 60 * 6; i++) {
-      player.z += 7 * DT;
+      player.z += 1.7 * DT;
       stepPartner(npc, ctx(player), DT);
     }
     expect(dist(npc, player)).toBeLessThan(3.2);

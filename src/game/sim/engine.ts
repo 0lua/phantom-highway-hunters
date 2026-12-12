@@ -3,6 +3,10 @@ import { OBSTACLES, interiorAt, pointInObstacle, resolveCollisions, segmentBlock
 import { unstickPosition } from './recovery';
 import { createPoliceman, nearPoliceman, policemanLine, resolvePolicemanCollision, stepPoliceman, type Policeman } from './policeman';
 import {
+  createNpcs, nearestNpc, npcSpeechDuration, resolveNpcPlayerCollisions,
+  stepNpcs, talkToNpc, type Npc,
+} from './npcs';
+import {
   createPartner, nearPartner, partnerSpeechDuration, partnerTalkLine, stepPartner,
   tryPartnerEventLine, PARTNER_RADIUS, type Partner, type PartnerEvent,
 } from './partner';
@@ -11,7 +15,11 @@ export const PLAYER_RADIUS = .55;
 // Carro: aceleração/drag calibrados p/ velocidade final realista (~30 m/s =
 // 108 km/h; antes o drag limitava a ~21,5 m/s e o teto de 36 nunca era
 // alcançado). Ré limitada a 8 m/s, freio bem mais forte que o acelerador.
-export const FEEL = { WALK: 7, RUN: 12, CAR_ACCEL: 13, CAR_REVERSE_ACCEL: 8.5, CAR_BRAKE: 24, CAR_HANDBRAKE: 26, CAR_DRAG: .42, CAR_MAX: 30, CAR_REVERSE_MAX: 8, STEER: 1.65, GRAVITY: 22, JUMP: 8 };
+// A pé em escala humana (pedido do Paulo: antes 7/12 m/s era rápido demais
+// e a animação deslizava): andar 1,7 m/s, correr 4,3 m/s. MOVE_ACCEL/
+// MOVE_DECEL são taxas exponenciais (1/s) de aproximação da velocidade-alvo:
+// arranca e freia suave em ~0,3 s, sem tranco nem deslize longo ao soltar.
+export const FEEL = { WALK: 1.7, RUN: 4.3, MOVE_ACCEL: 8.5, MOVE_DECEL: 10.5, CAR_ACCEL: 13, CAR_REVERSE_ACCEL: 8.5, CAR_BRAKE: 24, CAR_HANDBRAKE: 26, CAR_DRAG: .42, CAR_MAX: 30, CAR_REVERSE_MAX: 8, STEER: 1.65, GRAVITY: 22, JUMP: 8 };
 /** Distância máxima (da carroceria, não do centro) para entrar no carro. */
 export const CAR_ENTRY_RANGE = 2.3;
 /** Velocidade exibida no velocímetro do HUD. */
@@ -20,9 +28,62 @@ export type Monster = {
   id: number; kind: MonsterKind; x: number; z: number; health: number; maxHealth: number; visible: boolean; phase: number; caseId: number; attack: number;
   yaw: number; recoilX: number; recoilZ: number; lunge: number; dashCooldown: number; dashTime: number; variant: WolfVariantId | null;
   homeX: number; homeZ: number;
+  /** Rota de patrulha do território (vazia = órbita ao redor de casa). */
+  route: { x: number; z: number }[]; routeLoop: boolean; routeIndex: number; routeDir: 1 | -1; routeAt: number;
 };
+/**
+ * Ritmo das criaturas calibrado p/ o jogador atual (andar ~1,7 m/s, correr
+ * ~4,3 m/s): patrulha visível sem enxame e perseguição ameaçadora mas
+ * escapável correndo — só o lobisomem à noite (4,75, teto 5,0 na variante
+ * rápida) e o arranque curto do vampiro passam da corrida, e a coleira de
+ * território + o refúgio do diner dão a saída.
+ */
+export const MONSTER_PATROL_SPEED: Record<MonsterKind, number> = {
+  lobisomem: 2, vampiro: 1.7, demonio: .95, fantasma: 1.35, espirito: 1.5,
+};
+export const MONSTER_CHASE_SPEED: Record<MonsterKind, number> = {
+  lobisomem: 4.75, vampiro: 3.7, demonio: 2.75, fantasma: 3.55, espirito: 3.55,
+};
+export const VAMPIRE_DASH_MULTIPLIER = 1.5;
+/**
+ * Territórios de presença: cada criatura mora perto de uma rota/lugar que o
+ * jogador visita (estrada, motel, casas, cemitério, celeiro, posto,
+ * cruzamento) e patrulha cruzando a estrada por pontos visíveis, em vez de
+ * orbitar longe de tudo (relato do Paulo: "quase não vi nenhum bicho" — o
+ * fantasma morava na floresta a 112,-240 e dois bichos dividiam o
+ * cruzamento). Nenhuma casa fica a menos de ~55 m do spawn (5,20) e todos
+ * os pontos da rota estão dentro da coleira de 55 m de casa.
+ */
+export type MonsterTerritory = {
+  id: number; kind: MonsterKind; caseId: number;
+  home: { x: number; z: number }; route: { x: number; z: number }[]; loop: boolean;
+};
+const pt = (x: number, z: number) => ({ x, z });
+export const MONSTER_TERRITORIES: MonsterTerritory[] = [
+  // Espírito: cemitério → portão → cruza a estrada até o mercado e volta.
+  { id: 0, kind: 'espirito', caseId: 0, home: pt(41, -93), loop: false,
+    route: [pt(41, -93), pt(36, -78), pt(14, -76), pt(4, -80), pt(-10, -88), pt(-2, -99), pt(14, -105)] },
+  // Lobisomem: cerca do celeiro → abertura da cerca → cruza a estrada.
+  { id: 1, kind: 'lobisomem', caseId: 1, home: pt(44, 132), loop: true,
+    route: [pt(44, 132), pt(42, 142), pt(28, 138), pt(10, 132), pt(-4, 126), pt(-10, 134), pt(-4, 146), pt(10, 152), pt(26, 148), pt(42, 142)] },
+  // Possuído: ronda o quintal da Casa dos Sussurros (varanda e laterais).
+  { id: 2, kind: 'demonio', caseId: 2, home: pt(-65, -186), loop: true,
+    route: [pt(-65, -186), pt(-55, -185.2), pt(-54, -196), pt(-58, -204), pt(-72, -204), pt(-76, -196), pt(-72, -185.2)] },
+  // Fantasma do motel/casas: entre o motel e a casa leste, cruzando a estrada.
+  { id: 3, kind: 'fantasma', caseId: -1, home: pt(16, 82), loop: true,
+    route: [pt(16, 82), pt(8, 72), pt(-4, 76), pt(-16, 84), pt(-14, 98), pt(2, 100), pt(12, 94)] },
+  // Fantasma do Marco 13: ronda o cruzamento sul.
+  { id: 4, kind: 'fantasma', caseId: -1, home: pt(5, 275), loop: true,
+    route: [pt(5, 275), pt(-12, 264), pt(-20, 278), pt(-8, 290), pt(10, 292), pt(20, 280), pt(16, 266)] },
+  // Vampiro da cidade: Hollow Creek, cruzando a estrada entre as casas.
+  { id: 5, kind: 'vampiro', caseId: -1, home: pt(-14, -112), loop: true,
+    route: [pt(-14, -112), pt(-6, -101), pt(6, -106), pt(12, -118), pt(2, -130), pt(-12, -136), pt(-20, -120)] },
+  // Vampiro do posto: posto/trailer, cruzando a estrada.
+  { id: 6, kind: 'vampiro', caseId: -1, home: pt(16, 196), loop: true,
+    route: [pt(16, 196), pt(8, 206), pt(-6, 212), pt(-12, 222), pt(-6, 236), pt(6, 240), pt(12, 218)] },
+];
 export type Sim = {
-  player: { x: number; y: number; z: number; yaw: number; vy: number; moving: boolean; running: boolean };
+  player: { x: number; y: number; z: number; yaw: number; vy: number; velX: number; velZ: number; speed: number; moving: boolean; running: boolean };
   car: { x: number; z: number; yaw: number; speed: number; steer: number }; driving: boolean; health: number;
   hour: number; time: number; weather: 'neblina' | 'chuva'; flashlight: boolean; weapon: WeaponId;
   ammo: Record<WeaponId, number>; reserve: Record<WeaponId, number>; reload: number; shot: number; cooldown: number; action: number; actionDuration: number;
@@ -33,36 +94,51 @@ export type Sim = {
   partner: Partner;
   /** Legenda da parceira (canal próprio: nunca rouba nem é roubada pelo aviso). */
   partnerSpeech: string; partnerSpeechUntil: number;
+  /** Moradores NPC (sim/npcs.ts); fora do save, como policial/parceira. */
+  npcs: Npc[];
+  /** Legenda do morador falando (canal próprio, como a da parceira). */
+  npcSpeech: string; npcSpeechUntil: number;
 };
-export type Input = { forward: number; strafe: number; run: boolean; jump: boolean; yaw: number };
-export function spawnMonster(id: number, kind: MonsterKind, x: number, z: number, caseId: number, random: () => number = () => 0): Monster {
+export type Input = {
+  forward: number; strafe: number; run: boolean; jump: boolean; yaw: number;
+  /**
+   * Modo travado/mira: o corpo encara `yaw` (câmera) o tempo todo e o
+   * movimento vira strafe (lados/trás sem virar as costas). Sem isto, o
+   * corpo vira para a direção do movimento (modo GTA livre).
+   */
+  aimLocked?: boolean;
+};
+export function spawnMonster(
+  id: number, kind: MonsterKind, x: number, z: number, caseId: number,
+  random: () => number = () => 0,
+  route: { points: readonly { x: number; z: number }[]; loop: boolean } = { points: [], loop: true },
+): Monster {
   const variantIds = Object.keys(WOLF_VARIANTS) as WolfVariantId[];
   const variant = kind === 'lobisomem' ? variantIds[Math.floor(random() * variantIds.length)] ?? 'cinzento' : null;
   const baseHealth = kind === 'vampiro' ? 7 : kind === 'demonio' ? 140 : kind === 'fantasma' ? 90 : 110;
   const health = baseHealth * (variant ? WOLF_VARIANTS[variant].health : 1);
-  return { id, kind, x, z, health, maxHealth: health, visible: true, phase: id * 2, caseId, attack: 0, yaw: 0, recoilX: 0, recoilZ: 0, lunge: 0, dashCooldown: 3, dashTime: 0, variant, homeX: x, homeZ: z };
+  return {
+    id, kind, x, z, health, maxHealth: health, visible: true, phase: id * 2, caseId, attack: 0,
+    yaw: 0, recoilX: 0, recoilZ: 0, lunge: 0, dashCooldown: 3, dashTime: 0, variant, homeX: x, homeZ: z,
+    route: route.points.map(p => ({ ...p })), routeLoop: route.loop,
+    routeIndex: route.points.length > 1 ? 1 : 0, routeDir: 1, routeAt: id * 2,
+  };
 }
 export function createGame(random: () => number = () => 0): Sim {
   return {
-    player: { x: 5, y: 0, z: 20, yaw: Math.PI, vy: 0, moving: false, running: false },
+    player: { x: 5, y: 0, z: 20, yaw: Math.PI, vy: 0, velX: 0, velZ: 0, speed: 0, moving: false, running: false },
     car: { x: -4.8, z: 15, yaw: Math.PI, speed: 0, steer: 0 }, driving: false, health: 100, hour: 19.3, time: 0,
     weather: 'neblina', flashlight: true, weapon: 'sal', ammo: { sal: 6, ferro: 12, prata: 1, estaca: 1, agua: 4 }, reserve: { sal: 36, ferro: 72, prata: 1, estaca: 1, agua: 16 },
     reload: 0, shot: 0, cooldown: 0, action: 0, actionDuration: 0, clues: [], completed: [], discovered: [], activeCase: 0,
-    // Nascem fora dos prédios (com colisão, nascer dentro prenderia a criatura):
-    // espírito entre as lápides, lobisomem na porta do celeiro, possuído no quintal.
-    monsters: CASES.map(c => {
-      const spawn = c.id === 1 ? { x: 64, z: 130 } : c.id === 2 ? { x: -65, z: -186 } : { x: c.x + 5, z: c.z - 5 };
-      return spawnMonster(c.id, c.kind, spawn.x, spawn.z, c.id, random);
-    }).concat([
-      spawnMonster(3, 'fantasma', 112, -240, -1, random),
-      spawnMonster(4, 'fantasma', 5, 275, -1, random),
-      spawnMonster(5, 'vampiro', -14, -112, -1, random),
-      spawnMonster(6, 'vampiro', 8, 272, -1, random),
-    ]),
+    // Nascem em casa, fora dos prédios (com colisão, nascer dentro prenderia
+    // a criatura), cada uma no seu território de presença (ver acima).
+    monsters: MONSTER_TERRITORIES.map(t =>
+      spawnMonster(t.id, t.kind, t.home.x, t.home.z, t.caseId, random, { points: t.route, loop: t.loop })),
     salt: null, saltCount: 3, emf: 0, notice: '', noticeUntil: 0, mode: 'menu', result: null,
     policeman: createPoliceman(),
     // Parceira nasce fresca, lado a lado no ponto inicial; fora do save.
     partner: createPartner(), partnerSpeech: '', partnerSpeechUntil: 0,
+    npcs: createNpcs(), npcSpeech: '', npcSpeechUntil: 0,
   };
 }
 export function tell(s: Sim, text: string) { s.notice = text; s.noticeUntil = s.time + 5; }
@@ -247,6 +323,28 @@ function patrolTarget(m: Monster, orbitR: number, orbitW: number) {
   return target;
 }
 
+/** Alvo da rota de patrulha do território: avança ao chegar perto do ponto
+ * (ou se demorar demais — ponto inalcançável atrás de cerca não congela a
+ * criatura). Rota em loop gira; rota aberta vai e volta (espírito sai do
+ * cemitério, cruza a estrada e retorna pelo mesmo caminho). */
+function routeTarget(m: Monster): { x: number; z: number } | null {
+  const pts = m.route;
+  if (pts.length < 2) return null;
+  let target = pts[m.routeIndex % pts.length]!;
+  if (Math.hypot(m.x - target.x, m.z - target.z) < 2.2 || m.phase - m.routeAt > 28) {
+    if (m.routeLoop) {
+      m.routeIndex = (m.routeIndex + 1) % pts.length;
+    } else {
+      m.routeIndex += m.routeDir;
+      if (m.routeIndex >= pts.length) { m.routeDir = -1; m.routeIndex = pts.length - 2; }
+      else if (m.routeIndex < 0) { m.routeDir = 1; m.routeIndex = 1; }
+    }
+    m.routeAt = m.phase;
+    target = pts[m.routeIndex % pts.length]!;
+  }
+  return target;
+}
+
 /** Empurra o monstro para fora de outro corpo (jogador/parceira): ninguém
  * dentro de ninguém. Só o monstro se move — jogador e parceira nunca são
  * empurrados. Se o empurrão radial cai em colisor, gira ao redor do corpo
@@ -330,7 +428,7 @@ const DINER_SAVE_POINT = { x: -15, z: 12 };
  * tinha prioridade absoluta num raio de 8 m), nem o carro pode bloquear o
  * salvamento de quem está na porta do diner.
  */
-export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman' | 'partner' | null {
+export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman' | 'partner' | 'npc' | null {
   if (s.driving) return 'car';
   const nearCar = carBodyDistance(s.car, s.player) < CAR_ENTRY_RANGE;
   const nearDiner = distance(s.player, DINER_SAVE_POINT) < 8;
@@ -342,6 +440,9 @@ export function interactionTarget(s: Sim): 'car' | 'diner' | 'clue' | 'policeman
   // save no diner nem pista. A parceira acompanha o jogador, então fica
   // abaixo do policial — senão ela roubaria a conversa na delegacia.
   if (nearPoliceman(s.policeman, s.player)) return 'policeman';
+  // Morador antes da parceira: ela acompanha o jogador e roubaria a
+  // conversa em qualquer lugar com morador perto.
+  if (nearestNpc(s.npcs, s.player)) return 'npc';
   return nearPartner(s.partner, s.player) ? 'partner' : null;
 }
 export function nearbyInteraction(s: Sim): string | null {
@@ -353,6 +454,10 @@ export function nearbyInteraction(s: Sim): string | null {
     if (clue) return s.flashlight ? `Investigar ${clue.name.toLowerCase()}` : 'Ligar a lanterna para investigar';
   }
   if (target === 'policeman') return 'Falar com o policial de Ashwood';
+  if (target === 'npc') {
+    const npc = nearestNpc(s.npcs, s.player);
+    if (npc) return `Falar com ${npc.def.name}`;
+  }
   if (target === 'partner') return 'Falar com a parceira';
   return null;
 }
@@ -364,7 +469,7 @@ export function interact(s: Sim): 'save' | undefined {
     s.driving = false;
     const exit = carExitPosition(s);
     s.player.x = exit.x; s.player.z = exit.z; s.player.y = 0; s.player.vy = 0;
-    s.player.yaw = s.car.yaw; s.player.moving = false; s.player.running = false;
+    s.player.yaw = s.car.yaw; s.player.moving = false; s.player.running = false; s.player.velX = 0; s.player.velZ = 0; s.player.speed = 0;
     s.car.speed = 0; s.car.steer = 0;
     tell(s, 'De volta à estrada.');
     partnerSay(s, 'sair-carro', s.car); return;
@@ -378,6 +483,7 @@ export function interact(s: Sim): 'save' | undefined {
   if (target === 'car') {
     s.driving = true; s.car.speed = 0; s.car.steer = 0;
     s.player.x = s.car.x; s.player.z = s.car.z; s.player.y = 0; s.player.vy = 0;
+    s.player.velX = 0; s.player.velZ = 0; s.player.speed = 0; s.player.moving = false; s.player.running = false;
     tell(s, 'Motor ligado. A estrada é sua.');
     partnerSay(s, 'entrar-carro', s.car); return;
   }
@@ -391,6 +497,13 @@ export function interact(s: Sim): 'save' | undefined {
   if (target === 'policeman') {
     tell(s, policemanLine(s.policeman.talks));
     s.policeman.talks++;
+  }
+  if (target === 'npc') {
+    const npc = nearestNpc(s.npcs, s.player);
+    if (npc) {
+      const line = talkToNpc(npc, s.player, s.time);
+      s.npcSpeech = line; s.npcSpeechUntil = s.time + npcSpeechDuration(line);
+    }
   }
   if (target === 'partner') {
     // Conversa na legenda dela (antes disputava o aviso do jogo).
@@ -567,22 +680,44 @@ export function step(s: Sim, input: Input, dt: number) {
       resolveCollisions(m, monsterRadius(m.kind));
     }
     s.player.x = s.car.x; s.player.z = s.car.z;
+    s.player.velX = 0; s.player.velZ = 0; s.player.speed = 0; s.player.moving = false; s.player.running = false;
   } else {
-    const length = Math.hypot(input.forward, input.strafe) || 1;
+    // Analógico de verdade: a magnitude do input (joystick empurrado só um
+    // pouco = andar devagar) escala a velocidade-alvo; teclado é magnitude 1.
+    const rawLength = Math.hypot(input.forward, input.strafe);
+    const magnitude = Math.min(1, rawLength);
     const fx = Math.sin(input.yaw); const fz = Math.cos(input.yaw);
-    const dx = (fx * input.forward - fz * input.strafe) / length;
-    const dz = (fz * input.forward + fx * input.strafe) / length;
-    s.player.moving = Math.hypot(dx, dz) > .1; s.player.running = input.run && s.player.moving;
-    const speed = input.run ? FEEL.RUN : FEEL.WALK;
+    const dx = rawLength > 0 ? (fx * input.forward - fz * input.strafe) / rawLength : 0;
+    const dz = rawLength > 0 ? (fz * input.forward + fx * input.strafe) / rawLength : 0;
+    const targetSpeed = magnitude * (input.run ? FEEL.RUN : FEEL.WALK);
+    // Aceleração/desaceleração suave: a velocidade real persegue a alvo com
+    // taxa exponencial (independente do fps). Virar de direção também passa
+    // pela suavização, então não há tranco nem parada instantânea.
+    if (!Number.isFinite(s.player.velX) || !Number.isFinite(s.player.velZ)) { s.player.velX = 0; s.player.velZ = 0; }
+    const currentSpeed = Math.hypot(s.player.velX, s.player.velZ);
+    const rate = targetSpeed >= currentSpeed ? FEEL.MOVE_ACCEL : FEEL.MOVE_DECEL;
+    const blend = 1 - Math.exp(-rate * dt);
+    s.player.velX += (dx * targetSpeed - s.player.velX) * blend;
+    s.player.velZ += (dz * targetSpeed - s.player.velZ) * blend;
+    if (targetSpeed === 0 && Math.hypot(s.player.velX, s.player.velZ) < .03) { s.player.velX = 0; s.player.velZ = 0; }
+    const speed = Math.hypot(s.player.velX, s.player.velZ);
     // Sub-passos curtos com colisão em cada um: desliza em parede/canto/
-    // batente de porta em vez de grudar ou atravessar num passo só
-    // (correndo a 12 m/s, um frame de 50 ms andava 0,6 m de uma vez).
+    // batente de porta em vez de grudar ou atravessar num passo só.
+    const startX = s.player.x; const startZ = s.player.z;
     const steps = Math.max(1, Math.min(4, Math.ceil(speed * dt / .2)));
     for (let i = 0; i < steps; i++) {
-      s.player.x += dx * speed * dt / steps; s.player.z += dz * speed * dt / steps;
+      s.player.x += s.player.velX * dt / steps; s.player.z += s.player.velZ * dt / steps;
       resolveCollisions(s.player, PLAYER_RADIUS);
     }
-    if (s.player.moving) s.player.yaw = Math.atan2(dx, dz);
+    // speed/moving/running refletem o deslocamento REAL (pós-colisão): a
+    // animação casa com o chão, sem deslizar encostado na parede.
+    s.player.speed = Math.hypot(s.player.x - startX, s.player.z - startZ) / dt;
+    s.player.moving = s.player.speed > .12;
+    s.player.running = s.player.speed > (FEEL.WALK + FEEL.RUN) / 2;
+    // Travado: corpo sempre de frente p/ a mira (strafe de shooter, inclusive
+    // parado e andando de costas). Livre: corpo vira p/ onde anda.
+    if (input.aimLocked) s.player.yaw = input.yaw;
+    else if (magnitude > .12) s.player.yaw = Math.atan2(dx, dz);
     if (input.jump && s.player.y <= .01) s.player.vy = FEEL.JUMP;
     s.player.vy -= FEEL.GRAVITY * dt; s.player.y = Math.max(0, s.player.y + s.player.vy * dt);
     if (s.player.y === 0) s.player.vy = 0;
@@ -596,9 +731,25 @@ export function step(s: Sim, input: Input, dt: number) {
   // Parceira: acompanha a pé, vai de carona dirigindo, nunca empurra o
   // jogador (quem sai da frente é ela) e não entra no save.
   stepPartner(s.partner, { player: s.player, driving: s.driving, car: s.car, monsters: s.monsters }, dt);
+  // Moradores: rotina, separação de jogador/parceira/monstros/carro e
+  // colisão suave com o jogador a pé (mundo resolve depois do empurrão).
+  stepNpcs(s.npcs, {
+    player: s.player, partner: s.partner, monsters: s.monsters,
+    driving: s.driving, car: s.car, time: s.time,
+  }, dt);
+  if (!s.driving && resolveNpcPlayerCollisions(s.npcs, s.player, PLAYER_RADIUS)) {
+    resolveCollisions(s.player, PLAYER_RADIUS);
+  }
   s.player.x = Math.max(-390, Math.min(390, s.player.x)); s.player.z = Math.max(-390, Math.min(390, s.player.z));
   s.car.x = Math.max(-390, Math.min(390, s.car.x)); s.car.z = Math.max(-390, Math.min(390, s.car.z));
   s.emf = 0;
+  // Contexto do jogador p/ presença: interior assombrado e refúgio do diner
+  // (perto do diner nenhuma criatura persegue/assombra — é o porto seguro;
+  // o EMF continua reagindo, só o ataque não entra).
+  const playerInterior = s.driving ? null : interiorAt(s.player.x, s.player.z);
+  const playerInHauntedInterior = !!playerInterior &&
+    (HAUNTED_INTERIORS.has(playerInterior.id) || playerInterior.light === 'vela');
+  const playerSafeAtDiner = Math.hypot(s.player.x + 20, s.player.z - 5) < 24;
   for (const m of s.monsters) {
     if (m.health <= 0) continue;
     m.phase += dt; m.attack = Math.max(0, m.attack - dt); m.lunge = Math.max(0, m.lunge - dt);
@@ -606,41 +757,60 @@ export function step(s: Sim, input: Input, dt: number) {
     m.x += m.recoilX * dt; m.z += m.recoilZ * dt;
     resolveCollisions(m, monsterRadius(m.kind));
     const recoilDamping = Math.exp(-10 * dt); m.recoilX *= recoilDamping; m.recoilZ *= recoilDamping;
-    m.visible = m.kind === 'fantasma' || m.kind === 'espirito' ? Math.sin(m.phase * 1.3) > -.65 : true;
-    const d = distance(s.player, m); s.emf = Math.max(s.emf, Math.max(0, 1 - d / 55));
-    if (m.kind === 'vampiro' && d < 44 && m.visible && !s.discovered.includes('vampiro')) {
+    const d = distance(s.player, m);
+    // Manifestação: fantasma/espírito some e volta, mas perto do jogador
+    // fica visível por mais tempo (encontro de verdade, não só EMF).
+    m.visible = m.kind === 'fantasma' || m.kind === 'espirito'
+      ? Math.sin(m.phase * 1.3) > (d < 24 ? -.9 : -.65) : true;
+    // EMF reage mesmo com a criatura invisível; espírito/fantasma "grita"
+    // de mais longe (60 m) que os corpóreos (50 m) — o bip do mixer e o
+    // medidor do HUD acompanham, e os postes piscam com fantasma a <30 m.
+    const emfRange = m.kind === 'fantasma' || m.kind === 'espirito' ? 60 : 50;
+    s.emf = Math.max(s.emf, Math.max(0, 1 - d / emfRange));
+    if (m.kind === 'vampiro' && d < 36 && m.visible && !s.discovered.includes('vampiro')) {
       s.discovered.push('vampiro'); tell(s, 'Vampiro à vista. Apenas a estaca de madeira é plenamente eficaz.');
     }
     const investigated = m.caseId < 0 || caseClues(s, m.caseId) === 3;
+    // Jogador no lugar assombrado DESTA criatura (interior assombrado ou
+    // perto do local do caso): ela se manifesta — assombra de qualquer
+    // ponto do território e, investigada, persegue de mais longe.
+    const casePlace = m.caseId >= 0 ? CASES[m.caseId] : undefined;
+    const inHauntPlace = !!casePlace && (playerInHauntedInterior ||
+      Math.hypot(s.player.x - casePlace.x, s.player.z - casePlace.z) < 34);
     // Território: longe demais de casa (atraída pelo jogador) ou jogador
     // longe demais do território dela, a criatura desiste e volta — nunca
     // segue/assombra até o diner nem fica empilhada na parceira lá.
     const homeDist = Math.hypot(m.x - m.homeX, m.z - m.homeZ);
     const playerHomeDist = Math.hypot(s.player.x - m.homeX, s.player.z - m.homeZ);
     const returning = homeDist > MONSTER_HOME_LEASH;
-    const chasing = d < (night ? 48 : 30) && investigated && !s.driving && !returning && playerHomeDist < MONSTER_HOME_LEASH + 7;
+    const chaseRange = (night ? 34 : 24) + (inHauntPlace ? 18 : 0);
+    const chasing = d < chaseRange && investigated && !s.driving && !returning &&
+      playerHomeDist < MONSTER_HOME_LEASH + 7 && !playerSafeAtDiner;
     if (chasing && d < 60) m.yaw = approachAngle(m.yaw, Math.atan2(s.player.x - m.x, s.player.z - m.z), 1 - Math.exp(-7 * dt));
     if (!chasing) {
       // Patrulha contínua (também invisível: fantasma some da vista, não
-      // congela no lugar): ronda o território em órbita por espécie e,
-      // sem investigação, assombra circulando num anel ao redor do
-      // jogador — antes parava a ~7 m e congelava ali para sempre
-      // (provado em simulação: 0,00 m no segundo minuto), e o jogador/
-      // parceira atravessavam/empilhavam nela.
-      const orbitR = m.kind === 'lobisomem' ? 16 : m.kind === 'vampiro' ? 13 : m.kind === 'demonio' ? 7 : 10;
-      const orbitW = m.kind === 'lobisomem' ? .11 : m.kind === 'vampiro' ? .09 : m.kind === 'demonio' ? .06 : .08;
-      let { x: tx, z: tz } = patrolTarget(m, orbitR, orbitW);
-      let patrolSpeed = m.kind === 'lobisomem' ? 2.6 : m.kind === 'vampiro' ? 2.1 : m.kind === 'demonio' ? 1.1 : 1.5;
+      // congela no lugar): segue a rota do território cruzando a estrada
+      // (sem rota, órbita ao redor de casa) e, sem investigação, assombra
+      // circulando num anel ao redor do jogador — antes parava a ~7 m e
+      // congelava ali para sempre (provado em simulação: 0,00 m no segundo
+      // minuto), e o jogador/parceira atravessavam/empilhavam nela.
+      const orbitR = m.kind === 'lobisomem' ? 16 : m.kind === 'vampiro' ? 13 : m.kind === 'demonio' ? 8 : 10;
+      const orbitW = m.kind === 'lobisomem' ? .11 : m.kind === 'vampiro' ? .09 : m.kind === 'demonio' ? .1 : .08;
+      let { x: tx, z: tz } = routeTarget(m) ?? patrolTarget(m, orbitR, orbitW);
+      let patrolSpeed = MONSTER_PATROL_SPEED[m.kind];
       let facePlayer = false;
       if (returning) {
-        tx = m.homeX; tz = m.homeZ; patrolSpeed = Math.max(patrolSpeed, 3.4);
-      } else if (!investigated && d < 26 && !s.driving && playerHomeDist < MONSTER_HOME_LEASH + 7) {
+        tx = m.homeX; tz = m.homeZ; patrolSpeed = Math.max(patrolSpeed, 3.1);
+      } else if (!investigated && !s.driving && !playerSafeAtDiner &&
+          playerHomeDist < MONSTER_HOME_LEASH + 7 && (d < 30 || inHauntPlace)) {
         // Assombra circulando: alvo adiantado no anel de ~7,5 m; se o
         // jogador avança, o alvo do anel recua de lado — ela nunca para
-        // sobre o jogador/parceira nem vira estátua encarando.
+        // sobre o jogador/parceira nem vira estátua encarando. No lugar
+        // assombrado dela, vem de qualquer ponto do território.
         const ring = hauntTarget(m, s.player.x, s.player.z, d);
         tx = ring.x; tz = ring.z;
-        patrolSpeed = Math.min(3.4, 2.3 + Math.abs(d - MONSTER_HAUNT_RING) * .35);
+        patrolSpeed = Math.min(inHauntPlace ? 3 : 2.7,
+          (inHauntPlace ? 2.3 : 2) + Math.abs(d - MONSTER_HAUNT_RING) * .3);
         facePlayer = true;
       }
       const pdx = tx - m.x; const pdz = tz - m.z; const pd = Math.hypot(pdx, pdz);
@@ -652,17 +822,21 @@ export function step(s: Sim, input: Input, dt: number) {
         1 - Math.exp(-4 * dt));
     }
     if (chasing) {
-      let speed = m.kind === 'lobisomem' ? (night ? 10 : 8) : m.kind === 'vampiro' ? 6.5 : m.kind === 'demonio' ? 3.5 : 4.6;
-      if (m.variant) speed *= WOLF_VARIANTS[m.variant].speed;
-      if (m.kind === 'demonio') speed *= .45 + Math.abs(Math.sin(m.phase * 5.7)) * 1.1;
+      // Perseguição no ritmo do jogador atual: correr (4,3) escapa de quase
+      // tudo; lobisomem à noite é a exceção que obriga a usar a coleira, o
+      // carro ou o refúgio do diner (variante rápida tem teto).
+      let speed = MONSTER_CHASE_SPEED[m.kind];
+      if (m.kind === 'lobisomem' && !night) speed *= .85;
+      if (m.variant) speed = Math.min(speed * WOLF_VARIANTS[m.variant].speed, night ? 5 : 4.6);
+      if (m.kind === 'demonio') speed *= .55 + Math.abs(Math.sin(m.phase * 5.7)) * .9;
       if (m.kind === 'vampiro' && d >= 4 && d <= 16 && m.dashCooldown === 0) { m.dashTime = .6; m.dashCooldown = 3; }
-      if (m.kind === 'vampiro' && m.dashTime > 0) speed *= 2.8;
+      if (m.kind === 'vampiro' && m.dashTime > 0) speed *= VAMPIRE_DASH_MULTIPLIER;
       const blocked = m.kind === 'demonio' && s.salt && distance(s.player, s.salt) < 4.5;
       if (blocked || d <= 2.15) {
         // No alcance do ataque (ou barrada pelo sal): circula o jogador
         // em vez de congelar colada nele/na parceira entre um golpe e outro.
         const ring = ringTarget(m, s.player.x, s.player.z, blocked ? 4.9 : 2.15, .8);
-        moveMonsterToward(m, ring.x, ring.z, m.kind === 'demonio' ? 1.3 : 1.8, dt);
+        moveMonsterToward(m, ring.x, ring.z, m.kind === 'demonio' ? 1.2 : 1.5, dt);
       } else {
         moveMonsterToward(m, s.player.x, s.player.z, speed, dt);
       }

@@ -53,17 +53,17 @@ describe('Parceira caçadora', () => {
     const npc = createPartner();
     const player = { x: 0, z: 0, yaw: 0 };
     npc.x = 1; npc.z = -3; npc.prevPlayerX = 0; npc.prevPlayerZ = 0;
-    // Anda para o norte (+z) no ritmo do jogador (7 m/s).
+    // Anda para o norte (+z) no ritmo do jogador (1,7 m/s).
     for (let i = 0; i < 60 * 6; i++) {
-      player.z += 7 * DT;
+      player.z += 1.7 * DT;
       stepPartner(npc, ctx(player, { car: { x: 60, z: 60, yaw: 0 } }), DT);
     }
     expect(dist(npc, player)).toBeLessThan(4.5);
     expect(npc.moving).toBe(true);
-    // Corre (12 m/s): ela corre junto e alcança.
+    // Corre (4,3 m/s): ela corre junto e alcança.
     let sawRunning = false;
     for (let i = 0; i < 60 * 6; i++) {
-      player.z += 12 * DT;
+      player.z += 4.3 * DT;
       stepPartner(npc, ctx(player, { car: { x: 60, z: 60, yaw: 0 } }), DT);
       if (npc.running) sawRunning = true;
     }
@@ -192,7 +192,7 @@ describe('Parceira caçadora', () => {
     const before = { x: s.player.x, z: s.player.z };
     s.partner.x = s.player.x; s.partner.z = s.player.z + 1.2;
     for (let i = 0; i < 60; i++) step(s, { ...still, forward: 1, yaw: 0 }, DT);
-    expect(s.player.z - before.z).toBeGreaterThan(5); // andou livre
+    expect(s.player.z - before.z).toBeGreaterThan(1); // andou livre (1,7 m/s por 1 s)
     expect(dist(s.partner, s.player)).toBeGreaterThan(.8);
   });
 

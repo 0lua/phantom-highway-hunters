@@ -5,6 +5,7 @@ import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   applyPose, boneRestPositions, dominantBone, floatAttributeValues,
+  gaitAmp, gaitPhaseRate,
   normalizeTransform, skinWeights, uncrossLegs,
   BONE_ORDER, BONE_PARENT, type BoneLike, type BoneName,
 } from './skin';
@@ -121,7 +122,11 @@ describe('registro de modelos', () => {
     const actors = Object.keys(GLB_MODELS) as ActorId[];
     expect(actors.sort()).toEqual([
       'cacador', 'carro', 'demonio', 'fantasma',
-      'lobisomem', 'parceira', 'policial', 'vampiro',
+      'lobisomem',
+      'npc-andre', 'npc-bento', 'npc-davi', 'npc-enzo', 'npc-horacio',
+      'npc-lia', 'npc-marina', 'npc-nina', 'npc-otavio', 'npc-rui',
+      'npc-theo', 'npc-tomas', 'npc-vera',
+      'parceira', 'policial', 'vampiro',
     ]);
     for (const actor of actors) {
       expect(GLB_MODELS[actor].url).toBeNull();
@@ -131,7 +136,7 @@ describe('registro de modelos', () => {
     // Modelos reais registrados via base64 preguiçoso (loadUrl).
     expect(hasGlbModel('cacador')).toBe(true);
     expect(hasGlbModel('parceira')).toBe(true);
-    for (const actor of ['vampiro', 'lobisomem', 'fantasma', 'demonio', 'policial', 'carro'] as ActorId[]) {
+    for (const actor of actors.filter(a => a !== 'cacador' && a !== 'parceira')) {
       expect(hasGlbModel(actor)).toBe(false);
     }
     expect(GLB_MODELS.carro.skinned).toBe(false);
@@ -384,6 +389,47 @@ describe('pernas reconstruídas da parceira (legs.ts)', () => {
     applyPose(idle, { phase: 0, amp: 0, soft: .3, legSoft: 1 }, h);
     expect(Math.abs(idle.thighL.rotation.x)).toBeLessThan(.01); // parada reta
     expect(Math.abs(idle.thighR.rotation.x)).toBeLessThan(.01);
+  });
+});
+
+describe('animação viva dos protagonistas', () => {
+  it('braços dos GLBs reais recebem osso de braço (não colados no corpo)', () => {
+    // Parceira: braço até .161H — o limiar antigo (.155-.235H) o ignorava.
+    expect(dominantBone(.15 * 1.68, .66 * 1.68, 0, 1.68)).toBe('shoulderR');
+    expect(dominantBone(-.145 * 1.68, .55 * 1.68, -.02, 1.68)).toBe('elbowL');
+    // Caçador: mão na frente do quadril segue o cotovelo.
+    expect(dominantBone(.09 * H, .52 * H, .11 * H, H)).toBe('elbowR');
+    // Espingarda nas costas (acima do ombro) não balança com o braço.
+    expect(dominantBone(.17 * H, .92 * H, -.08 * H, H)).not.toBe('shoulderR');
+    // Tronco continua tronco.
+    expect(dominantBone(.06 * H, .72 * H, .05 * H, H)).toBe('chest');
+  });
+
+  it('cadência casada com andar 1,7 e correr 4,3 m/s (sem deslizar)', () => {
+    expect(gaitAmp(1.7)).toBeCloseTo(.57, 1);
+    expect(gaitAmp(4.3)).toBeGreaterThan(.88);
+    expect(gaitAmp(0)).toBe(0);
+    const walk = gaitPhaseRate(1.7, 1.86, gaitAmp(1.7));
+    const run = gaitPhaseRate(4.3, 1.86, gaitAmp(4.3));
+    expect(walk).toBeGreaterThan(6.5); expect(walk).toBeLessThan(9.5);
+    expect(run).toBeGreaterThan(11); expect(run).toBeLessThan(15);
+    // Distância por ciclo coerente com a passada desenhada.
+    const cycle = 2 * Math.PI * 1.7 / walk;
+    expect(cycle).toBeGreaterThan(1.1); expect(cycle).toBeLessThan(1.7);
+  });
+
+  it('idle respira e transfere peso; armSwing amplia o balanço', () => {
+    const a = fakeBones(); applyPose(a, { amp: 0, time: 0 }, H);
+    const b = fakeBones(); applyPose(b, { amp: 0, time: 1.01 }, H);
+    expect(Math.abs(b.chest.rotation.x - a.chest.rotation.x)).toBeGreaterThan(.01);
+    const c = fakeBones(); applyPose(c, { amp: 0, time: 3.5 }, H);
+    expect(Math.abs(c.hips.position.x)).toBeGreaterThan(.005);
+    const base = fakeBones(); applyPose(base, { phase: Math.PI / 2, amp: .57, soft: .95 }, H);
+    const wide = fakeBones();
+    applyPose(wide, { phase: Math.PI / 2, amp: .57, soft: .95, armSwing: 1.25, armSpread: .16 }, H);
+    expect(Math.abs(wide.shoulderR.rotation.x)).toBeGreaterThan(Math.abs(base.shoulderR.rotation.x) * 1.15);
+    expect(wide.shoulderR.rotation.z).toBeGreaterThan(.14); // afastado do corpo
+    expect(wide.shoulderL.rotation.z).toBeLessThan(-.14);
   });
 });
 

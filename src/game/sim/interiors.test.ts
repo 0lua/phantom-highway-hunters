@@ -91,7 +91,7 @@ describe('Interiores — entradas de verdade', () => {
   it('jogador entra no diner andando e para no balcão', () => {
     const s = createGame(); s.mode = 'playing'; s.monsters = [];
     s.player.x = -20; s.player.z = 6;
-    for (let i = 0; i < 90; i++) step(s, { ...still, forward: 1, yaw: Math.PI }, .05);
+    for (let i = 0; i < 170; i++) step(s, { ...still, forward: 1, yaw: Math.PI }, .05); // 1,7 m/s até o balcão
     expect(interiorAt(s.player.x, s.player.z)?.id).toBe('diner');
     expect(s.player.z).toBeLessThan(-2);
     expect(s.player.z).toBeGreaterThan(-6.2); // balcão segura

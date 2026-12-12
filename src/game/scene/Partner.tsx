@@ -10,6 +10,7 @@ import type { Group, Material, Mesh } from 'three';
 import { useGame } from '../store';
 import { terrainHeight } from '../sim/content';
 import { damp } from './rig';
+import { gaitAmp, gaitPhaseRate } from './glb/skin';
 import { buildPartner } from './partnerModel';
 import { GlbActor, type GlbActorHandle } from './glb/GlbActor';
 import { GlbBoundary } from './glb/GlbBoundary';
@@ -41,13 +42,14 @@ function PartnerProcedural() {
     rig.root.position.set(npc.x, terrainHeight(npc.x, npc.z), npc.z);
     rig.root.rotation.y = npc.yaw;
 
-    const targetAmp = npc.moving ? Math.min(.8, .3 + npc.speed * .046) : 0;
+    const targetAmp = npc.moving ? gaitAmp(npc.speed) : 0;
     a.amp = damp(a.amp, targetAmp, 7, dt);
-    if (npc.moving) a.phase += dt * (3.1 + npc.speed * 1.02);
+    if (npc.moving) a.phase += dt * gaitPhaseRate(npc.speed, 1.68, Math.max(a.amp, .3));
     const swing = Math.sin(a.phase) * a.amp;
     const breathe = Math.sin(t * 1.6);
 
-    rig.hips.position.y = .94 + Math.abs(Math.cos(a.phase)) * .03 * a.amp + breathe * .003;
+    rig.hips.position.y = .94 + Math.abs(Math.cos(a.phase)) * .04 * a.amp + breathe * .004 * (1 - a.amp);
+    rig.hips.position.x = swing * .018 + Math.sin(t * .45) * .01 * (1 - a.amp);
     rig.hips.rotation.z = swing * .05 + Math.sin(t * .7) * .014 * (1 - a.amp);
     rig.hips.rotation.y = swing * .08;
     // Gesto da dupla: tronco vira/inclina p/ o foco; cabeça encara (sim).
@@ -65,18 +67,19 @@ function PartnerProcedural() {
 
     rig.thighL.rotation.x = swing * .62;
     rig.thighR.rotation.x = -swing * .62;
-    rig.shinL.rotation.x = Math.max(0, -Math.cos(a.phase)) * .78 * a.amp + .03;
-    rig.shinR.rotation.x = Math.max(0, Math.cos(a.phase)) * .78 * a.amp + .03;
+    rig.shinL.rotation.x = Math.max(0, Math.sin(a.phase - .7)) * .82 * a.amp + .04;
+    rig.shinR.rotation.x = Math.max(0, Math.sin(a.phase + Math.PI - .7)) * .82 * a.amp + .04;
     const runBend = npc.running ? .55 : .22;
     // Monstro perto e parada: braço direito aponta p/ o foco (só o rig
     // procedural articula assim; no GLB quem aponta é a inclinação).
     const point = Math.max(0, npc.alert - .55) / .45 * (1 - a.amp);
-    rig.shoulderL.rotation.x = -swing * .58;
-    rig.shoulderL.rotation.z = .1 + breathe * .01;
-    rig.shoulderR.rotation.x = swing * .58 * (1 - point) - .88 * point;
-    rig.shoulderR.rotation.z = -.1 - breathe * .01;
-    rig.elbowL.rotation.x = -.2 - runBend * a.amp - Math.max(0, swing) * .2;
-    rig.elbowR.rotation.x = (-.2 - runBend * a.amp - Math.max(0, -swing) * .2) * (1 - point) - .12 * point;
+    // Braços afastados do corpo e balançando contralateral às pernas.
+    rig.shoulderL.rotation.x = -swing * .72;
+    rig.shoulderL.rotation.z = .17 + breathe * .014 * (1 - a.amp);
+    rig.shoulderR.rotation.x = swing * .72 * (1 - point) - .88 * point;
+    rig.shoulderR.rotation.z = -.17 - breathe * .014 * (1 - a.amp);
+    rig.elbowL.rotation.x = -.16 - runBend * a.amp - Math.max(0, swing) * .22;
+    rig.elbowR.rotation.x = (-.16 - runBend * a.amp - Math.max(0, -swing) * .22) * (1 - point) - .12 * point;
   });
 
   return <primitive object={rig.root} />;
@@ -101,23 +104,25 @@ export function Partner() {
     const t = clock.elapsedTime;
     const a = anim.current;
     root.current.visible = !npc.riding;
-    const targetAmp = npc.moving ? Math.min(.55, .2 + npc.speed * .04) : 0;
+    const targetAmp = npc.moving ? gaitAmp(npc.speed) : 0;
     a.amp = damp(a.amp, targetAmp, 7, dt);
-    // Fase casada com a velocidade real (passada ~0,75 m): sem deslizar.
-    if (npc.moving) a.phase += dt * (npc.speed / .75) * Math.PI;
+    // Cadência casada com a velocidade real dela (1,7 andar / até ~5
+    // alcançando): passada sem deslizar, igual ao caçador.
+    if (npc.moving) a.phase += dt * gaitPhaseRate(npc.speed, 1.68, Math.max(a.amp, .3));
     // Pernas reconstruídas articulam de verdade (legSoft 1: passada
-    // normal, alternando sem cruzar); braços/mãos nos bolsos seguem
-    // suaves (soft) p/ não deformar o skinning por região.
-    root.current.position.set(npc.x,
-      terrainHeight(npc.x, npc.z) + Math.abs(Math.sin(a.phase)) * .03 * (a.amp / .55), npc.z);
-    root.current.rotation.set(0, npc.yaw, Math.sin(a.phase) * .024 * (a.amp / .55));
+    // normal, alternando sem cruzar) — NÃO mexer: foram refeitas e
+    // aprovadas. Braços agora balançam afastados (armSpread/armSwing +
+    // pesos novos em skin.ts); amplitudes moderadas p/ não deformar.
+    root.current.position.set(npc.x, terrainHeight(npc.x, npc.z), npc.z);
+    root.current.rotation.set(0, npc.yaw, 0);
     glb.current.pose({
-      phase: a.phase, amp: a.amp, soft: .3, legSoft: 1,
+      phase: a.phase, amp: a.amp, soft: .95, legSoft: 1,
+      armSwing: 1.25, armSpread: .16, time: t,
       // Inclinação de alerta/apontar + cabeça no foco (Mercer/monstro/fala),
       // calculados na simulação; braços seguem suaves nos bolsos.
       lean: (npc.moving ? Math.min(.1, .02 + npc.speed * .008) : 0) + npc.alert * .07,
       twist: npc.headYaw * .18,
-      bob: Math.sin(t * 1.6) * .003,
+      bob: Math.sin(t * 1.55) * .004 * (1 - a.amp),
       headYaw: npc.headYaw + Math.sin(t * .5) * .04 * (1 - a.amp),
       headTilt: npc.alert * .05,
     });

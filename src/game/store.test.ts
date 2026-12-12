@@ -2,15 +2,18 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { useGame } from './store';
 import { createGame } from './sim/engine';
 import { pointInObstacle } from './sim/world';
+import { controls, resetTouchControls } from './controls';
 
 // Regressão: estados presos que param o personagem ("às vezes para e não
 // consegue se mexer"). A store tem que se auto-curarem: autoPaused obsoleto
 // não pode desfazer pausa manual, diário/resultado inconsistentes não podem
 // bloquear para sempre e recover() desencalha/sanitiza a simulação.
 function reset(patch: Partial<ReturnType<typeof useGame.getState>> = {}) {
+  controls.cameraMode = 'third'; controls.aimLocked = false;
   useGame.setState({
     sim: createGame(), journal: false, controls: false,
-    orientationBlocked: false, autoPausedByOrientation: false, ...patch,
+    orientationBlocked: false, autoPausedByOrientation: false,
+    cameraMode: 'third', aimLocked: false, ...patch,
   });
 }
 
@@ -71,5 +74,45 @@ describe('Store — estados que prendiam o movimento', () => {
     useGame.setState({ journal: true }); // diário aberto com sim rodando atrás
     g.recover();
     expect(g.sim.mode).toBe('paused');
+  });
+});
+
+describe('Store — modos câmera/mira travada', () => {
+  beforeEach(() => reset());
+
+  it('toggleCameraMode alterna terceira/primeira pessoa e espelha em controls', () => {
+    const g = useGame.getState();
+    expect(g.cameraMode).toBe('third');
+    g.toggleCameraMode();
+    expect(useGame.getState().cameraMode).toBe('first');
+    expect(controls.cameraMode).toBe('first');
+    g.toggleCameraMode();
+    expect(useGame.getState().cameraMode).toBe('third');
+    expect(controls.cameraMode).toBe('third');
+  });
+
+  it('toggleAimLock/setAimLocked espelham em controls e sobrevivem ao reset de toque', () => {
+    const g = useGame.getState();
+    expect(g.aimLocked).toBe(false);
+    g.toggleAimLock();
+    expect(useGame.getState().aimLocked).toBe(true);
+    expect(controls.aimLocked).toBe(true);
+    // Soltar o dedo/pausar (resetTouchControls) não destrava o modo.
+    resetTouchControls();
+    expect(controls.aimLocked).toBe(true);
+    g.setAimLocked(false);
+    expect(useGame.getState().aimLocked).toBe(false);
+    expect(controls.aimLocked).toBe(false);
+  });
+
+  it('start destrava a mira e mantém a preferência de câmera', () => {
+    const g = useGame.getState();
+    g.toggleCameraMode(); // primeira pessoa
+    g.setAimLocked(true);
+    g.start();
+    expect(useGame.getState().aimLocked).toBe(false);
+    expect(controls.aimLocked).toBe(false);
+    expect(useGame.getState().cameraMode).toBe('first');
+    expect(controls.cameraMode).toBe('first');
   });
 });

@@ -1,14 +1,38 @@
+// Joystick flutuante estilo Free Fire: nasce onde o dedo toca na metade
+// esquerda da tela. A zona do joystick ocupa esta fração da largura (o CSS
+// de .touch-move-zone usa o mesmo valor) e o raio é o da base desenhada.
+export const STICK_ZONE_FRACTION = .45;
+export const STICK_RADIUS = 60;
+const STICK_DEAD_ZONE = .12;
+const STICK_RUN_AT = .85;
+/**
+ * Centro da base flutuante: onde o dedo tocou, limitado para a base caber
+ * na tela e ficar na metade esquerda (não invadir a área de mira/botões).
+ */
+export function floatingStickOrigin(x: number, y: number, width: number, height: number, radius = STICK_RADIUS) {
+  const minX = radius + 6;
+  const maxX = Math.max(minX, width * STICK_ZONE_FRACTION);
+  const minY = radius + 6;
+  const maxY = Math.max(minY, height - radius - 6);
+  return {
+    x: Math.max(minX, Math.min(maxX, x)),
+    y: Math.max(minY, Math.min(maxY, y)),
+  };
+}
 export function joystickVector(dx: number, dy: number, radius = 56) {
   const rawX = dx / Math.max(1, radius);
   const rawY = dy / Math.max(1, radius);
   const length = Math.hypot(rawX, rawY);
   // Zona morta: dedo descansando no joystick não faz o personagem andar
   // devagar nem o carro rastejar/virar sozinho.
-  if (length < .12) return { forward: 0, strafe: 0, run: false };
-  const scale = length > 1 ? 1 / length : 1;
-  const strafe = rawX * scale;
-  const forward = -rawY * scale;
-  return { forward, strafe, run: length > .88 };
+  if (length < STICK_DEAD_ZONE) return { forward: 0, strafe: 0, run: false };
+  // Magnitude analógica reescalada: da zona morta até STICK_RUN_AT o empurrão
+  // vai de 0 a 1 (andar devagar empurrando pouco); além disso é corrida
+  // (a pé) / acelerador e direção cheios (dirigindo), sem salto de magnitude.
+  const magnitude = Math.min(1, (length - STICK_DEAD_ZONE) / (STICK_RUN_AT - STICK_DEAD_ZONE));
+  const strafe = rawX / length * magnitude;
+  const forward = -rawY / length * magnitude;
+  return { forward, strafe, run: length > STICK_RUN_AT };
 }
 export function mergeMoveInput(keyForward: number, keyStrafe: number, touchForward: number, touchStrafe: number) {
   const forward = Math.max(-1, Math.min(1, keyForward + touchForward));
@@ -29,7 +53,9 @@ export function mergeDriveInput(keyForward: number, keyStrafe: number, touchForw
 }
 // --- Fase 1: olhar ao redor (a pé e dirigindo) ---
 // Sensibilidade do arraste de mira no toque (radianos por pixel arrastado).
-export const TOUCH_LOOK_SENSITIVITY = { yaw: .0075, pitch: .005 };
+// ~250 px de arraste giram ~126°: virar para trás num swipe só, sem a mira
+// ficar nervosa em ajustes curtos. Pitch um pouco menor que o yaw.
+export const TOUCH_LOOK_SENSITIVITY = { yaw: .0088, pitch: .0052 };
 export const PITCH_LIMITS = { min: -.25, max: .7 };
 // Dirigindo, o arraste não gira o carro: ele desloca a câmera ao redor do
 // carro (offset de yaw/pitch), limitado para não perder a estrada de vista.
@@ -88,6 +114,8 @@ export type PointerSample = { id: number; x: number; y: number; buttons: number 
 export type PointerOutcome = {
   /** Posição atual do dedo do joystick (inclusive durante a graça), ou null. */
   stick: { x: number; y: number } | null;
+  /** Onde a base flutuante nasceu (down/adoção do dedo principal), ou null. */
+  stickOrigin: { x: number; y: number } | null;
   /** Delta de mira deste evento (null se o evento não moveu a mira). */
   lookDelta: { dx: number; dy: number } | null;
   jump: boolean;
@@ -110,6 +138,8 @@ export const POINTER_CANCEL_GRACE_MS = 2500;
 
 type Tracked = {
   role: TouchRole; x: number; y: number;
+  /** Origem do joystick flutuante deste dedo (down ou adoção). */
+  originX: number; originY: number;
   /** true = é o dedo que comanda a zona (stick/look); false = reserva. */
   primary: boolean;
   /** Instante do cancelamento/perda de captura; null = contato normal. */
@@ -135,7 +165,12 @@ export class TouchPointerTracker {
   private promote(role: 'stick' | 'look') {
     if (this.primaryOf(role)) return;
     for (const p of this.pointers.values()) {
-      if (p.role === role && p.orphanSince === null) { p.primary = true; return; }
+      if (p.role === role && p.orphanSince === null) {
+        p.primary = true;
+        // Reserva assumindo: a base renasce sob o dedo dela, sem salto de vetor.
+        p.originX = p.x; p.originY = p.y;
+        return;
+      }
     }
   }
   /**
@@ -161,7 +196,7 @@ export class TouchPointerTracker {
       if (p.role === 'jump' && p.orphanSince === null) jump = true;
       if (p.primary && p.orphanSince !== null) orphaned = true;
     }
-    return { stick: stick ? { x: stick.x, y: stick.y } : null, lookDelta, jump, look: !!this.primaryOf('look'), orphaned };
+    return { stick: stick ? { x: stick.x, y: stick.y } : null, stickOrigin: stick ? { x: stick.originX, y: stick.originY } : null, lookDelta, jump, look: !!this.primaryOf('look'), orphaned };
   }
 
   down(sample: PointerSample, role: TouchRole): PointerOutcome {
@@ -170,7 +205,7 @@ export class TouchPointerTracker {
     // esperar a graça expirar (soltar e tocar de novo sempre funciona).
     if (role === 'stick' || role === 'look') this.supersedeOrphan(role, sample.id);
     const primary = (role === 'stick' || role === 'look') && !this.primaryOf(role);
-    this.pointers.set(sample.id, { role, x: sample.x, y: sample.y, primary, orphanSince: null, adoptable: role === 'other' });
+    this.pointers.set(sample.id, { role, x: sample.x, y: sample.y, originX: sample.x, originY: sample.y, primary, orphanSince: null, adoptable: role === 'other' });
     return this.outcome();
   }
 
@@ -188,11 +223,11 @@ export class TouchPointerTracker {
       // (adoptRole null e sem papel lembrado) também não — registra como
       // 'other' para deslizar para dentro da zona não virar joystick/mira.
       if (sample.buttons === 0) return this.outcome();
-      if (!role) { this.pointers.set(sample.id, { role: 'other', x: sample.x, y: sample.y, primary: false, orphanSince: null, adoptable: false }); return this.outcome(); }
+      if (!role) { this.pointers.set(sample.id, { role: 'other', x: sample.x, y: sample.y, originX: sample.x, originY: sample.y, primary: false, orphanSince: null, adoptable: false }); return this.outcome(); }
       this.remembered.delete(sample.id);
       this.supersedeOrphan(role, sample.id);
       const primary = !this.primaryOf(role);
-      this.pointers.set(sample.id, { role, x: sample.x, y: sample.y, primary, orphanSince: null, adoptable: false });
+      this.pointers.set(sample.id, { role, x: sample.x, y: sample.y, originX: sample.x, originY: sample.y, primary, orphanSince: null, adoptable: false });
       // Adoção/re-aquisição não gera delta de mira (evita salto de câmera).
       return this.outcome();
     }
@@ -217,12 +252,13 @@ export class TouchPointerTracker {
       known.role = adoptRole; known.adoptable = false;
       known.primary = !this.primaryOf(adoptRole);
       known.x = sample.x; known.y = sample.y;
+      known.originX = sample.x; known.originY = sample.y;
       return this.outcome();
     }
     // Reserva que mexe é dedo real: substitui principal órfão na hora.
     if ((known.role === 'stick' || known.role === 'look') && !known.primary) {
       this.supersedeOrphan(known.role, sample.id);
-      if (!this.primaryOf(known.role)) known.primary = true;
+      if (!this.primaryOf(known.role)) { known.primary = true; known.originX = sample.x; known.originY = sample.y; }
     }
     const dx = sample.x - known.x; const dy = sample.y - known.y;
     known.x = sample.x; known.y = sample.y;
