@@ -434,7 +434,7 @@ export function buildVampireModel() {
   return { group, nodes: { body, cape, head, arms, elbows, legs } as VampireNodes };
 }
 
-const VampireProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(function VampireProcedural(_props, ref) {
+const VampireProcedural = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette }>(function VampireProcedural({ monster }, ref) {
   const root = useRef<Group>(null);
   const model = useMemo(() => buildVampireModel(), []);
 
@@ -464,7 +464,7 @@ const VampireProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(fu
     });
   } }), [model]);
 
-  return <group ref={root}><primitive object={model.group} /></group>;
+  return <group ref={root} position={[monster.x, terrainHeight(monster.x, monster.z), monster.z]}><primitive object={model.group} /></group>;
 });
 
 
@@ -474,7 +474,7 @@ const VampireProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(fu
  * cobre o carregamento/erro e o GLB assume com a mesma assinatura draw(m)
  * (deslize inclinado, dash, ataque viram parâmetros de pose).
  */
-export const Vampire = forwardRef<CreatureRigHandle, { palette: Palette }>(function Vampire(props, ref) {
+export const Vampire = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette }>(function Vampire(props, ref) {
   const procedural = useRef<CreatureRigHandle>(null);
   const glb = useRef<GlbActorHandle>(null);
   const root = useRef<Group>(null);
@@ -492,7 +492,7 @@ export const Vampire = forwardRef<CreatureRigHandle, { palette: Palette }>(funct
     });
   } }), []);
   if (!hasGlbModel('vampiro')) return <VampireProcedural ref={ref} {...props} />;
-  return <group ref={root}>
+  return <group ref={root} position={[props.monster.x, terrainHeight(props.monster.x, props.monster.z), props.monster.z]}>
     <GlbBoundary label="vampiro" fallback={<VampireProcedural ref={procedural} {...props} />}>
       <GlbActor ref={glb} actor="vampiro" />
     </GlbBoundary>

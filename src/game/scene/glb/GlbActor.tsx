@@ -15,8 +15,9 @@ import {
 import { createPortal } from '@react-three/fiber';
 import { useGLTF } from '@react-three/drei';
 import {
-  Bone, BufferAttribute, Color, Float32BufferAttribute, Group, Matrix4, Mesh, Object3D, Skeleton,
-  SkinnedMesh, Vector3, type Material, type Object3DEventMap,
+  Bone, BufferAttribute, BufferGeometry, Color, Float32BufferAttribute, Group, Matrix4, Mesh,
+  MeshStandardMaterial, Object3D, Skeleton, SkinnedMesh, SRGBColorSpace, Vector3,
+  type Material, type Object3DEventMap,
 } from 'three';
 import {
   glbConfig, loadGlbUrl, resolveGlbUrl,
@@ -26,6 +27,7 @@ import {
   applyPose, boneRestPositions, floatAttributeValues, normalizeTransform, skinWeights,
   uncrossLegs, BONE_ORDER, BONE_PARENT, type BoneName, type GlbPose,
 } from './skin';
+import { buildLegsGeometry, cropLegTriangles } from './legs';
 
 export type GlbActorHandle = {
   /** Aplica a pose normalizada (ver GlbPose em skin.ts). */
@@ -40,6 +42,8 @@ export type GlbActorHandle = {
 type PreparedPart = {
   geometry: Mesh['geometry'];
   material: Material | Material[];
+  /** true = skinIndex/skinWeight já vêm prontos (pernas reconstruídas). */
+  hasSkin?: boolean;
 };
 type Prepared = { parts: PreparedPart[]; size: [number, number, number] };
 
@@ -85,6 +89,7 @@ function prepareModel(scene: Object3D, cfg: GlbModelConfig, cacheKey: string): P
     .multiply(yaw);
 
   const skinned = cfg.skinned !== false;
+  let legsRemoved = 0;
   const parts: PreparedPart[] = meshes.map(mesh => {
     const geometry = mesh.geometry.clone();
     // Desquantiza antes de transformar: posição int16 normalizada
@@ -99,7 +104,15 @@ function prepareModel(scene: Object3D, cfg: GlbModelConfig, cacheKey: string): P
       }
     }
     geometry.applyMatrix4(normalize.clone().multiply(mesh.matrixWorld));
-    if (cfg.uncrossLegs) {
+    if (cfg.rebuildLegs) {
+      // Pernas refeitas (legs.ts): recorta a malha original abaixo do
+      // quadril — some a pose cruzada e a textura riscada das pernas;
+      // tronco/cinto/fivela/camisa/mãos ficam do modelo.
+      const pos = geometry.attributes['position']!;
+      const { kept, removed } = cropLegTriangles(
+        pos.array as Float32Array, geometry.index?.array ?? null, cfg.height);
+      if (removed > 0 && kept.length >= 3) { geometry.setIndex(new BufferAttribute(kept, 1)); legsRemoved += removed; }
+    } else if (cfg.uncrossLegs) {
       // Pernas cruzadas da pose gerada viram linhas retas antes do
       // skinning (pesos calculados já sobre a geometria corrigida).
       const pos = geometry.attributes['position']!;
@@ -121,6 +134,38 @@ function prepareModel(scene: Object3D, cfg: GlbModelConfig, cacheKey: string): P
     geometry.computeBoundingSphere();
     return { geometry, material: mesh.material as Material | Material[] };
   });
+
+  // Só entra perna nova se o recorte realmente tirou a malha antiga
+  // (senão seriam duas pernas sobrepostas; o modelo fica como veio).
+  if (cfg.rebuildLegs && skinned && legsRemoved > 0) {
+    try {
+      const legs = buildLegsGeometry(cfg.height);
+      const geometry = new BufferGeometry();
+      geometry.setAttribute('position', new Float32BufferAttribute(legs.positions, 3));
+      // Cores sRGB -> linear (espaço de trabalho do three).
+      const linear = new Float32Array(legs.colors.length);
+      const tmp = new Color();
+      for (let i = 0; i < legs.colors.length; i += 3) {
+        tmp.setRGB(legs.colors[i]!, legs.colors[i + 1]!, legs.colors[i + 2]!, SRGBColorSpace);
+        linear[i] = tmp.r; linear[i + 1] = tmp.g; linear[i + 2] = tmp.b;
+      }
+      geometry.setAttribute('color', new Float32BufferAttribute(linear, 3));
+      geometry.setAttribute('skinIndex', new BufferAttribute(legs.skinIndex, 4));
+      geometry.setAttribute('skinWeight', new Float32BufferAttribute(legs.skinWeight, 4));
+      geometry.setIndex(new BufferAttribute(legs.index, 1));
+      geometry.computeVertexNormals();
+      geometry.computeBoundingSphere();
+      parts.push({
+        geometry,
+        material: new MeshStandardMaterial({ vertexColors: true, roughness: .88, metalness: 0 }),
+        hasSkin: true,
+      });
+    } catch {
+      // Sem pernas novas o modelo recortado ficaria sem pernas: nesse
+      // caso a GlbBoundary assume com o procedural (erro sobe).
+      throw new Error('Falha ao reconstruir as pernas do modelo');
+    }
+  }
 
   const prepared = { parts, size: norm.size };
   preparedCache.set(cacheKey, prepared);
@@ -185,7 +230,7 @@ export const GlbActor = forwardRef<GlbActorHandle, GlbActorProps>(function GlbAc
 
   const built = useMemo(() => {
     const cacheKey = [url, cfg.height, cfg.yawOffset, cfg.fitLength ?? '', cfg.skinned !== false,
-      cfg.uncrossLegs ?? false, cfg.legBoneX ?? ''].join('|');
+      cfg.uncrossLegs ?? false, cfg.rebuildLegs ?? false, cfg.legBoneX ?? ''].join('|');
     const prepared = prepareModel(scene, cfg, cacheKey);
     const group = new Group();
     group.visible = false; // aparece no primeiro pose()/draw do ator

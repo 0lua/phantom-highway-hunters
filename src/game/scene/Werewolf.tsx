@@ -800,7 +800,7 @@ const WerewolfProcedural = forwardRef<CreatureRigHandle, { monster: Monster; pal
     n.tail.rotation.x = .18 + Math.sin(m.phase * 3.1) * .13 + attack * .2;
   } }), [model, variant.scale]);
 
-  return <group ref={root}><primitive object={model.group} /></group>;
+  return <group ref={root} position={[monster.x, terrainHeight(monster.x, monster.z), monster.z]}><primitive object={model.group} /></group>;
 });
 
 

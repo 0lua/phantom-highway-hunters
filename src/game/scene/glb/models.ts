@@ -61,6 +61,11 @@ export type GlbModelConfig = {
   armPose?: ArmPose;
   /** Descruza pernas cruzadas da pose gerada (ver uncrossLegs em skin.ts). */
   uncrossLegs?: boolean;
+  /** Substitui as pernas do modelo por pernas novas retas com jeans/bota
+   *  limpos (ver legs.ts): recorta a malha abaixo do quadril e gera
+   *  coxa/canela/bota proporcionais. Para pose cruzada + textura riscada
+   *  que o descruzamento não resolve (parceira). */
+  rebuildLegs?: boolean;
   /** |x| do pivô coxa/canela em fração da altura (padrão .09; pernas
    *  estreitas pedem menos, senão o balanço vira órbita e cruza). */
   legBoneX?: number;
@@ -92,10 +97,12 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     url: null,
     loadUrl: () => import('./data/parceira').then(m => m.default),
     height: 1.68, yawOffset: 0, armPose: 'down',
-    // Referência com pernas cruzadas: descruza na geometria e alinha o
-    // pivô das pernas ao centro real delas (pedido do Paulo: pernas
-    // normais andando, sem cruzar).
-    uncrossLegs: true, legBoneX: .062,
+    // Pernas REFEITAS do zero (pedido do Paulo: "a perna dela torta isso
+    // deve ser da textura cara refaça a das pernas dela"): a malha
+    // cruzada/riscada abaixo do quadril é recortada e entram pernas
+    // novas retas (jeans + bota limpos, legs.ts). Pivô alinhado ao
+    // centro das pernas novas.
+    rebuildLegs: true, legBoneX: .052,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
   lobisomem: { url: null, height: 2.9, yawOffset: 0 },

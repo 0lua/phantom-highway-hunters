@@ -856,7 +856,7 @@ function buildDemon(): DemonModel {
 
 const SIDES = [-1, 1] as const;
 
-const PossessedProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(function PossessedProcedural(_props, ref) {
+const PossessedProcedural = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette }>(function PossessedProcedural({ monster }, ref) {
   const root = useRef<Group>(null); const body = useRef<Group>(null); const head = useRef<Group>(null);
   const arms = useRef<(Group | null)[]>([]); const elbows = useRef<(Group | null)[]>([]);
   const legs = useRef<(Group | null)[]>([]);
@@ -899,7 +899,7 @@ const PossessedProcedural = forwardRef<CreatureRigHandle, { palette: Palette }>(
     // gigante sobre a cabeça no aparelho do Paulo (print 2026-12-11).
   } }), []);
 
-  return <group ref={root}><group ref={body}>
+  return <group ref={root} position={[monster.x, terrainHeight(monster.x, monster.z), monster.z]}><group ref={body}>
     <Parts parts={model.torso} />
     <Parts parts={model.hips} />
     <group ref={head} position={[0, 2.02, .03]}>
@@ -947,7 +947,7 @@ export function previewDemon(): PreviewPart[] {
  * virando parâmetro de pose. A fumacinha vermelha dos olhos e o brilho do
  * procedural não acompanham o GLB (overlay futuro via socket cabeca).
  */
-export const Possessed = forwardRef<CreatureRigHandle, { palette: Palette }>(function Possessed(props, ref) {
+export const Possessed = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette }>(function Possessed(props, ref) {
   const procedural = useRef<CreatureRigHandle>(null);
   const glb = useRef<GlbActorHandle>(null);
   const root = useRef<Group>(null);
@@ -964,7 +964,7 @@ export const Possessed = forwardRef<CreatureRigHandle, { palette: Palette }>(fun
     });
   } }), []);
   if (!hasGlbModel('demonio')) return <PossessedProcedural ref={ref} {...props} />;
-  return <group ref={root}>
+  return <group ref={root} position={[props.monster.x, terrainHeight(props.monster.x, props.monster.z), props.monster.z]}>
     <GlbBoundary label="demonio" fallback={<PossessedProcedural ref={procedural} {...props} />}>
       <GlbActor ref={glb} actor="demonio" />
     </GlbBoundary>

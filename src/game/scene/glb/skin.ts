@@ -335,6 +335,10 @@ export type GlbPose = {
    *  nos bolsos/quadril deformam feio com skinning por região: parceira e
    *  caçador usam ~.4 — corpo inteiro balança, membros quase rígidos. */
   soft?: number;
+  /** Suaviza só as pernas (padrão: mesmo valor de `soft`). Pernas
+   *  reconstruídas (legs.ts) articulam de verdade: parceira usa
+   *  soft baixo nos braços (mãos nos bolsos) e legSoft 1. */
+  legSoft?: number;
   /** Pose explícita dos braços [ombroX, ombroZ, cotoveloX] por lado.
    *  Quando presente, substitui balanço/ataque genéricos daquele lado
    *  (poses por arma do caçador). */
@@ -365,6 +369,7 @@ export function applyPose(
   const spread = clamp(pose.armSpread ?? 0, 0, 1);
   const crouch = clamp(pose.crouch ?? 0, 0, 1);
   const soft = clamp(pose.soft ?? 1, .1, 1);
+  const legSoft = clamp(pose.legSoft ?? soft, .1, 1);
   const swing = Math.sin(phase) * amp;
   const spasmWave = Math.sin(phase * 7.3) * Math.sin(phase * 2.9) * spasm;
   const rest = boneRestPositions(height);
@@ -417,12 +422,12 @@ export function applyPose(
   for (const side of [-1, 1] as const) {
     const thigh = side < 0 ? bones.thighL : bones.thighR;
     const shin = side < 0 ? bones.shinL : bones.shinR;
-    const legSwing = (side < 0 ? swing : -swing) * .62 * soft;
+    const legSwing = (side < 0 ? swing : -swing) * .62 * legSoft;
     thigh.rotation.set(
       legSwing * (1 - air) + (side < 0 ? -.55 : .3) * air - crouch * .7 - attack * .12,
       0, side * (.02 + air * .12));
     shin.rotation.set(
-      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp * soft + .04) * (1 - air)
+      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp * legSoft + .04) * (1 - air)
         + (side < 0 ? .95 : .45) * air + crouch * 1.0,
       0, 0);
   }

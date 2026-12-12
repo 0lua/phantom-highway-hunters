@@ -260,3 +260,26 @@ mesma matemática de fog e descruzamento, modelos reais andando):
 - Prova visual: `cena-diner-fix.png` na biblioteca (render offline com
   caçador/parceira reais, demônio e espírito procedurais exportados do
   jogo): sem bola laranja, sem base branca, pernas retas.
+
+## Criaturas paradas/empilhadas + pernas refeitas (print do Paulo, 2026-12-11 22:14)
+
+- **Causa provada por simulação do loop real** (`step()` de `engine.ts`):
+  a patrulha rodava e os spawns já eram longe do diner (mín. 104 m);
+  o problema era perto do jogador. "Assombrar" congelava a ~7 m (alvo =
+  própria posição; 0,00 m percorridos no 2º minuto simulado), não havia
+  separação monstro×jogador/parceira (jogador atravessando chegou a
+  0,12 m do monstro e 1,32 m da parceira), sem coleira territorial,
+  patrulha travando em parede e rigs nascendo na origem (estrada do
+  diner). Correção: assombrar circula em anel de 7,5 m, separação
+  física mínima (lobisomem 1,90 m do jogador / 1,77 m da parceira),
+  coleira de 55 m com retorno ao território, perseguição circulando no
+  alcance, patrulha contínua com BFS mais fino, rigs nascem na posição
+  do monstro. Depois: patrulha 213–628 m em 5 min, maxStill ≤ 0,35 s,
+  assombrar 139,86 m no 2º minuto sem encostar.
+- **Pernas da parceira refeitas do zero** (`glb/legs.ts`): geometria
+  nova de coxa/canela/pé proporcionais, jeans skinny limpo e botas
+  marrons por cor de vértice (sem textura riscada), recorte da malha
+  original abaixo do quadril (21.072 triângulos removidos), passada
+  alternando sem torção. Caçador conferido, sem alteração. Prova:
+  `parceira-pernas.png` na biblioteca (frente/lado parada e andando).
+- Testes 164/164, tsc limpo, builds normal e Pages OK.

@@ -907,7 +907,7 @@ function buildGhost(spirit: boolean): GhostModel {
 }
 
 
-const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit?: boolean }>(function GhostProcedural({ palette: _p, spirit = false }, ref) {
+const GhostProcedural = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette; spirit?: boolean }>(function GhostProcedural({ monster, palette: _p, spirit = false }, ref) {
   const root = useRef<Group>(null); const body = useRef<Group>(null); const head = useRef<Group>(null);
   const tie = useRef<Group>(null); const bell = useRef<Group>(null);
   const arms = useRef<(Group | null)[]>([]); const legs = useRef<(Group | null)[]>([]);
@@ -962,7 +962,7 @@ const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit
     });
   } }), []);
 
-  return <group ref={root}>
+  return <group ref={root} position={[monster.x, terrainHeight(monster.x, monster.z), monster.z]}>
     <group ref={body}>
       {[-1, 1].map((side, i) => <group key={side} ref={g => { legs.current[i] = g; }} position={[side * .093, 1.04, 0]}>
         <Parts parts={side < 0 ? model.legL : model.legR} />
@@ -1010,7 +1010,7 @@ export function previewGhost(spirit = false): PreviewPart[] {
  * do fantasma (mesma criatura, correção do dono); correntes/sino, halo e
  * névoa procedurais não acompanham o GLB por enquanto.
  */
-export const Ghost = forwardRef<CreatureRigHandle, { palette: Palette; spirit?: boolean }>(
+export const Ghost = forwardRef<CreatureRigHandle, { monster: Monster; palette: Palette; spirit?: boolean }>(
   function Ghost(props, ref) {
     const procedural = useRef<CreatureRigHandle>(null);
     const glb = useRef<GlbActorHandle>(null);
@@ -1037,7 +1037,7 @@ export const Ghost = forwardRef<CreatureRigHandle, { palette: Palette; spirit?: 
       });
     } }), []);
     if (!hasGlbModel('fantasma')) return <GhostProcedural ref={ref} {...props} />;
-    return <group ref={root}>
+    return <group ref={root} position={[props.monster.x, terrainHeight(props.monster.x, props.monster.z), props.monster.z]}>
       <GlbBoundary label="fantasma" fallback={<GhostProcedural ref={procedural} {...props} />}>
         <GlbActor ref={glb} actor="fantasma" mutableMaterial />
       </GlbBoundary>

@@ -1,8 +1,8 @@
 import { BESTIARY, CASES, WEAPONS, WEAPON_ORDER, WOLF_VARIANTS, distance, terrainHeight, type MonsterKind, type WeaponId, type WolfVariantId } from './content';
-import { pointInObstacle, resolveCollisions, segmentBlocked } from './world';
+import { OBSTACLES, pointInObstacle, resolveCollisions, segmentBlocked } from './world';
 import { unstickPosition } from './recovery';
 import { createPoliceman, nearPoliceman, policemanLine, resolvePolicemanCollision, stepPoliceman, type Policeman } from './policeman';
-import { createPartner, nearPartner, partnerLine, stepPartner, type Partner } from './partner';
+import { createPartner, nearPartner, partnerLine, stepPartner, PARTNER_RADIUS, type Partner } from './partner';
 export const SAVE_KEY = 'estrada-sobrenatural-save-v1';
 export const PLAYER_RADIUS = .55;
 // Carro: aceleração/drag calibrados p/ velocidade final realista (~30 m/s =
@@ -67,22 +67,28 @@ export function tell(s: Sim, text: string) { s.notice = text; s.noticeUntil = s.
  * que mais aproxima do alvo sem entrar em colisor. Sem isso, perseguição
  * de frente para cerca/muro virava estátua (relato do Paulo). */
 
-/** Busca de caminho em grade (2 m) quando a linha reta até o alvo está
- * bloqueada por muro/cerca/prédio: devolve um ponto de passagem ~5 m à
- * frente no caminho. Cache por monstro/alvo para não recalcular todo frame. */
-const pathCache = new WeakMap<Monster, { key: string; at: number; points: { x: number; z: number }[] }>();
+/** Busca de caminho em grade (1,25 m) quando a linha reta até o alvo está
+ * bloqueada por muro/cerca/prédio: devolve o ponto de passagem mais longe
+ * do caminho que ainda é visível daqui (mirar num ponto depois da esquina
+ * fazia a criatura vibrar encostada na parede). Colisores pré-filtrados
+ * pela caixa da busca — varrer os ~770 por célula era o custo dominante.
+ * Cache por monstro/alvo/posição para não recalcular todo frame. */
+const pathCache = new WeakMap<Monster, { key: string; at: number; fromX: number; fromZ: number; wp: { x: number; z: number } | null }>();
 function pathWaypoint(m: Monster, tx: number, tz: number): { x: number; z: number } | null {
   const key = `${Math.round(tx / 4)},${Math.round(tz / 4)}`;
-  let entry = pathCache.get(m);
-  if (!entry || entry.key !== key || m.phase - entry.at > 2.5) {
-    const cell = 2;
-    const minX = Math.min(m.x, tx) - 24; const maxX = Math.max(m.x, tx) + 24;
-    const minZ = Math.min(m.z, tz) - 24; const maxZ = Math.max(m.z, tz) + 24;
-    const nx = Math.ceil((maxX - minX) / cell); const nz = Math.ceil((maxZ - minZ) / cell);
-    if (nx * nz > 9000) return null;
+  const cached = pathCache.get(m);
+  if (cached && cached.key === key && m.phase - cached.at < 1.2 &&
+      Math.hypot(m.x - cached.fromX, m.z - cached.fromZ) < 2.5) return cached.wp;
+  const cell = 1.25;
+  const minX = Math.min(m.x, tx) - 20; const maxX = Math.max(m.x, tx) + 20;
+  const minZ = Math.min(m.z, tz) - 20; const maxZ = Math.max(m.z, tz) + 20;
+  const nx = Math.ceil((maxX - minX) / cell); const nz = Math.ceil((maxZ - minZ) / cell);
+  let wp: { x: number; z: number } | null = null;
+  if (nx * nz <= 16000) {
     const radius = monsterRadius(m.kind);
+    const near = OBSTACLES.filter(o => o.x > minX - 16 && o.x < maxX + 16 && o.z > minZ - 16 && o.z < maxZ + 16);
     const blocked = (ix: number, iz: number) =>
-      pointInObstacle(minX + ix * cell, minZ + iz * cell, radius * .8) !== null;
+      pointInObstacle(minX + ix * cell, minZ + iz * cell, radius * .6, near) !== null;
     const start = { ix: Math.round((m.x - minX) / cell), iz: Math.round((m.z - minZ) / cell) };
     const goal = { ix: Math.round((tx - minX) / cell), iz: Math.round((tz - minZ) / cell) };
     const prev = new Int32Array(nx * nz).fill(-2);
@@ -108,17 +114,18 @@ function pathWaypoint(m: Monster, tx: number, tz: number): { x: number; z: numbe
       }
       points.reverse();
     }
-    entry = { key, at: m.phase, points };
-    pathCache.set(m, entry);
+    // Ponto visível mais longe ao longo do caminho (até ~7 m de percurso).
+    let acc = 0; let last = points[0];
+    for (const pt of points) {
+      if (last) acc += Math.hypot(pt.x - last.x, pt.z - last.z);
+      last = pt;
+      if (acc > 7) break;
+      if (Math.hypot(pt.x - m.x, pt.z - m.z) > .6 && !segmentBlocked(m, pt, .1)) wp = pt;
+    }
+    if (!wp && points.length) wp = points[Math.min(points.length - 1, 3)] ?? null;
   }
-  if (!entry.points.length) return null;
-  // Ponto ~5 m à frente no caminho (ou o último).
-  let acc = 0; let last = entry.points[0]!;
-  for (const pt of entry.points) {
-    acc += Math.hypot(pt.x - last.x, pt.z - last.z); last = pt;
-    if (acc > 5) return pt;
-  }
-  return last;
+  pathCache.set(m, { key, at: m.phase, fromX: m.x, fromZ: m.z, wp });
+  return wp;
 }
 
 function moveMonsterToward(m: Monster, tx: number, tz: number, speed: number, dt: number) {
@@ -132,19 +139,115 @@ function moveMonsterToward(m: Monster, tx: number, tz: number, speed: number, dt
   const stepLen = Math.min(d, speed * dt);
   const direct = { x: m.x + ux * stepLen, z: m.z + uz * stepLen };
   if (!resolveCollisions(direct, monsterRadius(m.kind))) { m.x = direct.x; m.z = direct.z; return; }
-  // Bateu: contorna tangencialmente (lado fixo por monstro, para não
-  // oscilar) até achar a ponta do muro/portão. Escolher sempre o passo
-  // mais perto do alvo prendia a criatura no meio da parede.
+  // Bateu: avalia leque de desvios (lado preferido fixo por monstro, para
+  // não oscilar) e fica com o passo que de fato anda e mais aproxima do
+  // alvo. Antes o primeiro desvio "aceitável" era tomado mesmo encostado
+  // no muro — a criatura deslizava no mesmo trecho e parecia travada.
   const side = m.id % 2 ? 1 : -1;
-  for (const turn of [side * 1.35, side * 1.9, -side * 1.35, -side * 1.9, side * .8, -side * .8]) {
-    const a = Math.atan2(ux, uz) + turn;
-    const cand = { x: m.x + Math.sin(a) * stepLen, z: m.z + Math.cos(a) * stepLen };
-    const hit = resolveCollisions(cand, monsterRadius(m.kind));
-    if (Math.hypot(cand.x - m.x, cand.z - m.z) < stepLen * .45) continue;
-    m.x = cand.x; m.z = cand.z;
-    if (!hit) return;
-    return;
+  const heading = Math.atan2(ux, uz);
+  let best: { x: number; z: number } | null = null; let bestScore = -Infinity;
+  for (const turn of [.55, 1.05, 1.57, 2.15, 2.7, Math.PI]) {
+    for (const sgn of [side, -side]) {
+      const a = heading + sgn * turn;
+      const cand = { x: m.x + Math.sin(a) * stepLen, z: m.z + Math.cos(a) * stepLen };
+      resolveCollisions(cand, monsterRadius(m.kind));
+      const moved = Math.hypot(cand.x - m.x, cand.z - m.z);
+      if (moved < stepLen * .3) continue;
+      const progress = d - Math.hypot(tx - cand.x, tz - cand.z);
+      const score = progress + moved * .35 + (sgn === side ? stepLen * .2 : 0);
+      if (score > bestScore) { bestScore = score; best = cand; }
+    }
   }
+  if (best) { m.x = best.x; m.z = best.z; }
+}
+
+/** Território: além disto do ponto de origem a criatura desiste de
+ * assombrar/perseguir e volta para casa — ninguém é atraído até o diner
+ * (print do Paulo: lobisomem empilhado na parceira na estrada do diner). */
+export const MONSTER_HOME_LEASH = 55;
+/** Raio do anel em que a criatura não investigada circula assombrando. */
+export const MONSTER_HAUNT_RING = 7.5;
+/** Distância mínima centro-a-centro entre monstro e outro corpo. */
+export function monsterSeparation(kind: MonsterKind, otherRadius: number) {
+  return monsterRadius(kind) + otherRadius + .35;
+}
+
+/** Ponto num anel ao redor de (cx,cz), adiantado no sentido de giro da
+ * criatura: ela circula em vez de congelar encarando o jogador. */
+function ringTarget(m: Monster, cx: number, cz: number, ring: number, lead: number) {
+  const dir = m.id % 2 ? 1 : -1;
+  const a = Math.atan2(m.x - cx, m.z - cz) + dir * lead;
+  return { x: cx + Math.sin(a) * ring, z: cz + Math.cos(a) * ring };
+}
+
+/** Alvo do assombrar: ponto do anel alcançável daqui (livre e com linha
+ * de visão), girando a partir do ângulo desejado. Sem isso, jogador do
+ * outro lado de cerca/parede fazia a criatura vibrar encostada no muro
+ * tentando circular por dentro dele. O ponto escolhido fica valendo por
+ * ~1,6 s (ou até chegar nele): sem esse compromisso, dois candidatos do
+ * anel alternavam a cada frame na quina da parede e a criatura tremia
+ * no lugar (provado: 70 m "percorridos" numa caixa de 0,1×0,2 m).
+ * Se nenhum ponto do anel é visível, mantém o desejado e a busca de
+ * caminho a leva pela porta/portão. */
+const hauntCache = new WeakMap<Monster, { at: number; x: number; z: number; playerX: number; playerZ: number }>();
+function hauntTarget(m: Monster, cx: number, cz: number, d: number) {
+  const cached = hauntCache.get(m);
+  if (cached && m.phase - cached.at < 1.6 &&
+      Math.hypot(cx - cached.playerX, cz - cached.playerZ) < 2.5 &&
+      Math.hypot(m.x - cached.x, m.z - cached.z) > 1) return cached;
+  const dir = m.id % 2 ? 1 : -1;
+  const desired = Math.atan2(m.x - cx, m.z - cz) +
+    dir * .55 * Math.min(1, MONSTER_HAUNT_RING / Math.max(3, d));
+  let target = { x: cx + Math.sin(desired) * MONSTER_HAUNT_RING, z: cz + Math.cos(desired) * MONSTER_HAUNT_RING };
+  for (const turn of [0, .45, -.45, .9, -.9, 1.35, -1.35, 1.8, -1.8, 2.3, -2.3, Math.PI]) {
+    const a = desired + turn;
+    const cand = { x: cx + Math.sin(a) * MONSTER_HAUNT_RING, z: cz + Math.cos(a) * MONSTER_HAUNT_RING };
+    if (pointInObstacle(cand.x, cand.z, monsterRadius(m.kind) * .8)) continue;
+    if (segmentBlocked(m, cand, .1)) continue;
+    target = cand; break;
+  }
+  hauntCache.set(m, { at: m.phase, ...target, playerX: cx, playerZ: cz });
+  return target;
+}
+
+/** Alvo de patrulha: ponto da órbita que não esteja dentro de prédio/
+ * cerca (órbita do lobisomem cruza o celeiro; mirar dentro dele fazia a
+ * criatura pacer encostada na parede). Gira o ângulo até achar chão livre. */
+const patrolCache = new WeakMap<Monster, { at: number; x: number; z: number }>();
+function patrolTarget(m: Monster, orbitR: number, orbitW: number) {
+  // Cache curto: pointInObstacle varre ~770 colisores; alvo de órbita não
+  // precisa ser recalculado todo frame.
+  const cached = patrolCache.get(m);
+  if (cached && m.phase - cached.at < .3) return cached;
+  const base = m.phase * orbitW + m.id * 2.4;
+  let target = { x: m.homeX, z: m.homeZ };
+  for (let k = 0; k < 16; k++) {
+    const a = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * .4;
+    const x = m.homeX + Math.sin(a) * orbitR;
+    const z = m.homeZ + Math.cos(a) * orbitR;
+    if (!pointInObstacle(x, z, monsterRadius(m.kind))) { target = { x, z }; break; }
+  }
+  patrolCache.set(m, { at: m.phase, ...target });
+  return target;
+}
+
+/** Empurra o monstro para fora de outro corpo (jogador/parceira): ninguém
+ * dentro de ninguém. Só o monstro se move — jogador e parceira nunca são
+ * empurrados. Se o empurrão radial cai em colisor, gira ao redor do corpo
+ * até achar ponto livre na distância mínima. */
+function separateMonsterFrom(m: Monster, cx: number, cz: number, minimum: number): boolean {
+  const dx = m.x - cx; const dz = m.z - cz; const d = Math.hypot(dx, dz);
+  if (d >= minimum) return false;
+  const base = d > .001 ? Math.atan2(dx, dz) : m.id * 2.4;
+  for (const turn of [0, .45, -.45, .9, -.9, 1.4, -1.4, 1.95, -1.95, 2.5, -2.5, Math.PI]) {
+    const a = base + turn;
+    const cand = { x: cx + Math.sin(a) * minimum, z: cz + Math.cos(a) * minimum };
+    if (pointInObstacle(cand.x, cand.z, monsterRadius(m.kind) * .85)) continue;
+    m.x = cand.x; m.z = cand.z; return true;
+  }
+  m.x = cx + Math.sin(base) * minimum; m.z = cz + Math.cos(base) * minimum;
+  resolveCollisions(m, monsterRadius(m.kind));
+  return true;
 }
 
 export function weaponDamage(kind: MonsterKind, weapon: WeaponId) {
@@ -486,33 +589,44 @@ export function step(s: Sim, input: Input, dt: number) {
       s.discovered.push('vampiro'); tell(s, 'Vampiro à vista. Apenas a estaca de madeira é plenamente eficaz.');
     }
     const investigated = m.caseId < 0 || caseClues(s, m.caseId) === 3;
-    const chasing = d < (night ? 48 : 30) && investigated && !s.driving;
+    // Território: longe demais de casa (atraída pelo jogador) ou jogador
+    // longe demais do território dela, a criatura desiste e volta — nunca
+    // segue/assombra até o diner nem fica empilhada na parceira lá.
+    const homeDist = Math.hypot(m.x - m.homeX, m.z - m.homeZ);
+    const playerHomeDist = Math.hypot(s.player.x - m.homeX, s.player.z - m.homeZ);
+    const returning = homeDist > MONSTER_HOME_LEASH;
+    const chasing = d < (night ? 48 : 30) && investigated && !s.driving && !returning && playerHomeDist < MONSTER_HOME_LEASH + 7;
     if (chasing && d < 60) m.yaw = approachAngle(m.yaw, Math.atan2(s.player.x - m.x, s.player.z - m.z), 1 - Math.exp(-7 * dt));
-    if (!chasing && m.visible) {
-      // Patrulha: antes o monstro só se mexia investigado e perto — no
-      // resto do tempo era estátua (relato do Paulo). Agora ronda o
-      // território (órbita lenta ao redor do ponto de origem, raio e
-      // ritmo por espécie) e, sem investigação, aproxima-se até ~7 m
-      // para assombrar sem atacar.
-      const homeX = m.homeX ?? m.x; const homeZ = m.homeZ ?? m.z;
+    if (!chasing) {
+      // Patrulha contínua (também invisível: fantasma some da vista, não
+      // congela no lugar): ronda o território em órbita por espécie e,
+      // sem investigação, assombra circulando num anel ao redor do
+      // jogador — antes parava a ~7 m e congelava ali para sempre
+      // (provado em simulação: 0,00 m no segundo minuto), e o jogador/
+      // parceira atravessavam/empilhavam nela.
       const orbitR = m.kind === 'lobisomem' ? 16 : m.kind === 'vampiro' ? 13 : m.kind === 'demonio' ? 7 : 10;
       const orbitW = m.kind === 'lobisomem' ? .11 : m.kind === 'vampiro' ? .09 : m.kind === 'demonio' ? .06 : .08;
-      const a = m.phase * orbitW + m.id * 2.4;
-      let tx = homeX + Math.sin(a) * orbitR;
-      let tz = homeZ + Math.cos(a) * orbitR;
+      let { x: tx, z: tz } = patrolTarget(m, orbitR, orbitW);
       let patrolSpeed = m.kind === 'lobisomem' ? 2.6 : m.kind === 'vampiro' ? 2.1 : m.kind === 'demonio' ? 1.1 : 1.5;
-      if (!investigated && d < 26 && !s.driving) {
-        // Assombra de perto: para a ~7 m, encarando o jogador.
-        if (d > 7) { tx = s.player.x; tz = s.player.z; patrolSpeed = 2.2; }
-        else { tx = m.x; tz = m.z; }
-        m.yaw = approachAngle(m.yaw, Math.atan2(s.player.x - m.x, s.player.z - m.z), 1 - Math.exp(-5 * dt));
+      let facePlayer = false;
+      if (returning) {
+        tx = m.homeX; tz = m.homeZ; patrolSpeed = Math.max(patrolSpeed, 3.4);
+      } else if (!investigated && d < 26 && !s.driving && playerHomeDist < MONSTER_HOME_LEASH + 7) {
+        // Assombra circulando: alvo adiantado no anel de ~7,5 m; se o
+        // jogador avança, o alvo do anel recua de lado — ela nunca para
+        // sobre o jogador/parceira nem vira estátua encarando.
+        const ring = hauntTarget(m, s.player.x, s.player.z, d);
+        tx = ring.x; tz = ring.z;
+        patrolSpeed = Math.min(3.4, 2.3 + Math.abs(d - MONSTER_HAUNT_RING) * .35);
+        facePlayer = true;
       }
       const pdx = tx - m.x; const pdz = tz - m.z; const pd = Math.hypot(pdx, pdz);
-      if (pd > .4) {
-        moveMonsterToward(m, tx, tz, patrolSpeed, dt);
-        if (investigated || d >= 26 || s.driving)
-          m.yaw = approachAngle(m.yaw, Math.atan2(pdx, pdz), 1 - Math.exp(-4 * dt));
-      }
+      // Sem limiar de parada: ao alcançar o alvo da órbita ela acompanha o
+      // deslocamento dele em vez de parar e arrancar (stop-start).
+      if (pd > .05) moveMonsterToward(m, tx, tz, patrolSpeed, dt);
+      m.yaw = approachAngle(m.yaw,
+        facePlayer ? Math.atan2(s.player.x - m.x, s.player.z - m.z) : Math.atan2(pdx, pdz),
+        1 - Math.exp(-4 * dt));
     }
     if (chasing) {
       let speed = m.kind === 'lobisomem' ? (night ? 10 : 8) : m.kind === 'vampiro' ? 6.5 : m.kind === 'demonio' ? 3.5 : 4.6;
@@ -521,21 +635,49 @@ export function step(s: Sim, input: Input, dt: number) {
       if (m.kind === 'vampiro' && d >= 4 && d <= 16 && m.dashCooldown === 0) { m.dashTime = .6; m.dashCooldown = 3; }
       if (m.kind === 'vampiro' && m.dashTime > 0) speed *= 2.8;
       const blocked = m.kind === 'demonio' && s.salt && distance(s.player, s.salt) < 4.5;
-      if (d > 2 && !blocked && m.visible) moveMonsterToward(m, s.player.x, s.player.z, speed, dt);
+      if (blocked || d <= 2.15) {
+        // No alcance do ataque (ou barrada pelo sal): circula o jogador
+        // em vez de congelar colada nele/na parceira entre um golpe e outro.
+        const ring = ringTarget(m, s.player.x, s.player.z, blocked ? 4.9 : 2.15, .8);
+        moveMonsterToward(m, ring.x, ring.z, m.kind === 'demonio' ? 1.3 : 1.8, dt);
+      } else {
+        moveMonsterToward(m, s.player.x, s.player.z, speed, dt);
+      }
       if (d < 3 && m.attack === 0 && !blocked && m.visible && !segmentBlocked(m, s.player)) { s.health = Math.max(0, s.health - (night ? 14 : 9)); m.attack = 1.35; m.lunge = .42; }
     }
   }
-  for (let i = 0; i < s.monsters.length; i++) {
-    const a = s.monsters[i]; if (!a || a.health <= 0) continue;
-    for (let j = i + 1; j < s.monsters.length; j++) {
-      const b = s.monsters[j]; if (!b || b.health <= 0) continue;
-      const dx = b.x - a.x; const dz = b.z - a.z; const d = Math.hypot(dx, dz); const minimum = a.kind === 'lobisomem' || b.kind === 'lobisomem' ? 2.4 : 1.8;
-      if (d >= minimum) continue;
-      const nx = d > .001 ? dx / d : Math.sin(a.id + b.id + 1); const nz = d > .001 ? dz / d : Math.cos(a.id + b.id + 1); const push = (minimum - d) * .5;
-      a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+  // Separação física final (2 passadas: a colisão com o mundo pode empurrar
+  // de volta para dentro de alguém): monstro×monstro, monstro×jogador e
+  // monstro×parceira — ninguém dentro de ninguém, distância mínima sempre.
+  // Antes só havia monstro×monstro: perseguição parava a ~1,8 m do jogador
+  // exatamente onde a parceira fica (provado: 0,33 m dela) e o assombrar
+  // congelado era atravessado pelo jogador (0,12 m).
+  for (let pass = 0; pass < 2; pass++) {
+    const moved = new Set<Monster>();
+    for (const m of s.monsters) {
+      if (m.health <= 0) continue;
+      m.x = Math.max(-390, Math.min(390, m.x)); m.z = Math.max(-390, Math.min(390, m.z));
+      if (!s.driving && separateMonsterFrom(m, s.player.x, s.player.z, monsterSeparation(m.kind, PLAYER_RADIUS))) moved.add(m);
+      if (!s.partner.riding && separateMonsterFrom(m, s.partner.x, s.partner.z, monsterSeparation(m.kind, PARTNER_RADIUS))) moved.add(m);
     }
-    resolveCollisions(a, monsterRadius(a.kind));
-    a.x = Math.max(-390, Math.min(390, a.x)); a.z = Math.max(-390, Math.min(390, a.z));
+    for (let i = 0; i < s.monsters.length; i++) {
+      const a = s.monsters[i]; if (!a || a.health <= 0) continue;
+      for (let j = i + 1; j < s.monsters.length; j++) {
+        const b = s.monsters[j]; if (!b || b.health <= 0) continue;
+        const dx = b.x - a.x; const dz = b.z - a.z; const d = Math.hypot(dx, dz); const minimum = a.kind === 'lobisomem' || b.kind === 'lobisomem' ? 2.4 : 1.8;
+        if (d >= minimum) continue;
+        const nx = d > .001 ? dx / d : Math.sin(a.id + b.id + 1); const nz = d > .001 ? dz / d : Math.cos(a.id + b.id + 1); const push = (minimum - d) * .5;
+        a.x -= nx * push; a.z -= nz * push; b.x += nx * push; b.z += nz * push;
+        moved.add(a); moved.add(b);
+      }
+    }
+    // Só quem a separação moveu precisa re-resolver contra o mundo
+    // (resolveCollisions varre ~770 colisores × 3 passadas).
+    for (const m of moved) {
+      resolveCollisions(m, monsterRadius(m.kind));
+      m.x = Math.max(-390, Math.min(390, m.x)); m.z = Math.max(-390, Math.min(390, m.z));
+    }
+    if (!moved.size) break;
   }
   if (s.health <= 0) s.mode = 'dead';
 }

@@ -13,6 +13,9 @@ import {
   type ActorId,
 } from './models';
 import { GlbBoundary } from './GlbBoundary';
+import {
+  buildLegsGeometry, cropLegTriangles, LEG_CENTER_X, LEG_CUT_T,
+} from './legs';
 import { BufferAttribute } from 'three';
 
 const H = 1.8;
@@ -274,6 +277,113 @@ describe('uncrossLegs (pernas da parceira)', () => {
     expect(rest.thighL[0]).toBeCloseTo(-.05 * h);
     expect(rest.shinR[0]).toBeCloseTo(.05 * h);
     expect(boneRestPositions(h).thighR[0]).toBeCloseTo(.09 * h); // padrão intacto
+  });
+});
+
+describe('pernas reconstruídas da parceira (legs.ts)', () => {
+  const h = 1.68;
+  const legs = buildLegsGeometry(h);
+  const pos = legs.positions;
+
+  it('geometria íntegra: pés no chão, largura do quadril, volume positivo', () => {
+    let minY = Infinity; let maxX = 0; let volume = 0;
+    for (let i = 0; i < pos.length; i += 3) {
+      minY = Math.min(minY, pos[i + 1]!);
+      maxX = Math.max(maxX, Math.abs(pos[i]!));
+      expect(Number.isFinite(pos[i]! + pos[i + 1]! + pos[i + 2]!)).toBe(true);
+    }
+    expect(minY).toBeCloseTo(0, 6); // bota apoiada no chão
+    expect(maxX).toBeGreaterThan(.16); // casa com o quadril do modelo
+    expect(maxX).toBeLessThan(.19);
+    for (let i = 0; i < legs.index.length; i += 3) {
+      const a = legs.index[i]! * 3; const b = legs.index[i + 1]! * 3; const c = legs.index[i + 2]! * 3;
+      volume += pos[a]! * (pos[b + 1]! * pos[c + 2]! - pos[b + 2]! * pos[c + 1]!)
+        - pos[a + 1]! * (pos[b]! * pos[c + 2]! - pos[b + 2]! * pos[c]!)
+        + pos[a + 2]! * (pos[b]! * pos[c + 1]! - pos[b + 1]! * pos[c]!);
+    }
+    expect(volume).toBeGreaterThan(0); // winding p/ fora (FrontSide visível)
+    // Pesos somam 1 e só usam quadril/coxa/canela.
+    const allowed = new Set(['hips', 'thighL', 'shinL', 'thighR', 'shinR']);
+    for (let v = 0; v < pos.length / 3; v++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) {
+        const w = legs.skinWeight[v * 4 + k]!;
+        sum += w;
+        if (w > 0) expect(allowed.has(BONE_ORDER[legs.skinIndex[v * 4 + k]!]!)).toBe(true);
+      }
+      expect(sum).toBeCloseTo(1, 5);
+    }
+  });
+
+  it('pernas retas, separadas e paralelas em todas as faixas (sem tesoura)', () => {
+    for (const [t0, t1] of [[.02, .12], [.14, .24], [.26, .34], [.36, .45]] as const) {
+      for (const side of [-1, 1]) {
+        let sx = 0; let sz = 0; let n = 0; let inner = Infinity;
+        for (let i = 0; i < pos.length; i += 3) {
+          const t = pos[i + 1]! / h;
+          if (t < t0 || t >= t1 || Math.sign(pos[i]!) !== side) continue;
+          // Ignora o tampo da pelve (centro) nas faixas altas.
+          if (Math.abs(pos[i]!) < .02) continue;
+          sx += pos[i]!; sz += pos[i + 2]!; n++;
+          inner = Math.min(inner, Math.abs(pos[i]!));
+        }
+        expect(n).toBeGreaterThan(20);
+        // Centro da perna na sua linha reta, dos dois lados, sem cruzar.
+        expect(sx / n).toBeCloseTo(side * LEG_CENTER_X * h, 1);
+        expect(Math.abs(sz / n)).toBeLessThan(.03); // sem tesoura em z
+        expect(inner).toBeGreaterThan(.004); // vão entre as pernas
+      }
+    }
+  });
+
+  it('cores limpas: jeans azul acima, bota marrom abaixo', () => {
+    const avg = (t0: number, t1: number) => {
+      const sum: [number, number, number] = [0, 0, 0]; let n = 0;
+      for (let i = 0; i < pos.length; i += 3) {
+        const t = pos[i + 1]! / h;
+        if (t < t0 || t >= t1) continue;
+        sum[0] += legs.colors[i]!; sum[1] += legs.colors[i + 1]!; sum[2] += legs.colors[i + 2]!; n++;
+      }
+      return sum.map(v => v / n);
+    };
+    const jeans = avg(.2, .4);
+    expect(jeans[2]!).toBeGreaterThan(jeans[0]! + .08); // azul domina
+    const boot = avg(.03, .13);
+    expect(boot[0]!).toBeGreaterThan(boot[2]! + .08); // marrom domina
+  });
+
+  it('recorte tira a malha abaixo do quadril e poupa camisa/tronco', () => {
+    // Triângulos sintéticos: perna cruzada (baixo/centro), barra lateral
+    // da camisa (baixo/fora do corredor) e tronco (acima do corte).
+    const tri = (cx: number, cy: number) => [cx - .02, cy, 0, cx + .02, cy, 0, cx, cy + .03, 0];
+    const positions = new Float32Array([
+      ...tri(0, .1 * h), ...tri(-.05, .3 * h), // pernas: saem
+      ...tri(.24, .44 * h), // ponta lateral da camisa: fica
+      ...tri(0, .6 * h), ...tri(.1, (LEG_CUT_T + .02) * h), // tronco: fica
+    ]);
+    const { kept, removed } = cropLegTriangles(positions, null, h);
+    expect(removed).toBe(2);
+    expect(kept.length).toBe(9);
+  });
+
+  it('registro: parceira usa pernas refeitas; caçador segue original reto', () => {
+    expect(GLB_MODELS.parceira.rebuildLegs).toBe(true);
+    expect(GLB_MODELS.parceira.legBoneX).toBeCloseTo(LEG_CENTER_X);
+    expect(GLB_MODELS.cacador.rebuildLegs).toBeUndefined();
+  });
+
+  it('legSoft articula as pernas sem soltar os braços (mãos nos bolsos)', () => {
+    const bones = fakeBones();
+    applyPose(bones, { phase: Math.PI / 2, amp: .55, soft: .3, legSoft: 1 }, h);
+    // Passada de verdade: coxas opostas e amplas, sem cruzar (só eixo x).
+    expect(bones.thighL.rotation.x).toBeGreaterThan(.3);
+    expect(bones.thighR.rotation.x).toBeLessThan(-.3);
+    expect(Math.abs(bones.thighL.rotation.z)).toBeLessThan(.03);
+    expect(Math.abs(bones.shoulderL.rotation.x)).toBeLessThan(.12);
+    const idle = fakeBones();
+    applyPose(idle, { phase: 0, amp: 0, soft: .3, legSoft: 1 }, h);
+    expect(Math.abs(idle.thighL.rotation.x)).toBeLessThan(.01); // parada reta
+    expect(Math.abs(idle.thighR.rotation.x)).toBeLessThan(.01);
   });
 });
 
