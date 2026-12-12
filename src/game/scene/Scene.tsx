@@ -147,9 +147,12 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `uniform vec3 tint; varying vec2 vUv; varying vec3 vNormal; varying vec3 vView;
       void main(){
-        float along = pow(vUv.y, 2.1);
+        // uv.y=1 no ápice (junto ao jogador), 0 na boca do cone: o feixe
+        // some nas duas pontas e só aparece no meio — antes o ápice era o
+        // ponto mais brilhante e virava um cone sólido sobre o personagem.
+        float along = pow(sin(3.14159 * clamp(vUv.y, 0., 1.)), 1.5);
         float facing = abs(dot(normalize(vNormal), normalize(vView)));
-        float alpha = along * pow(facing, 1.4) * .17;
+        float alpha = along * pow(facing, 1.4) * .11;
         gl_FragColor = vec4(tint * 1.6, alpha);
       }`,
   }), [p]);
@@ -239,11 +242,13 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     }
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
     if (lamp.current) {
-      lamp.current.intensity = lampOn ? 265 : 0;
-      lamp.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.8 + s.player.y, s.player.z);
+      lamp.current.intensity = lampOn ? 150 : 0;
+      // Origem 1,4 m à frente do jogador: com a luz colada nas costas, o
+      // modelo GLB estourava em mancha branca/laranja nos prints.
+      lamp.current.position.set(s.player.x + Math.sin(controls.yaw) * 1.4, terrainHeight(s.player.x, s.player.z) + 1.8 + s.player.y, s.player.z + Math.cos(controls.yaw) * 1.4);
       lamp.current.target.position.set(s.player.x + Math.sin(controls.yaw) * 24, terrainHeight(s.player.x, s.player.z) + .3, s.player.z + Math.cos(controls.yaw) * 24); lamp.current.target.updateMatrixWorld();
     }
-    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 6 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
+    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 2.2 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
     if (lampBeam.current) { lampBeam.current.visible = lampOn; lampBeam.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.75 + s.player.y, s.player.z); lampBeam.current.rotation.y = controls.yaw; }
     CASES.flatMap(c => c.clues).forEach((c, i) => { const obj = clues.current[i]; if (obj) { obj.visible = !s.clues.includes(c.id) && s.flashlight; obj.position.y = terrainHeight(c.x, c.z) + .55 + Math.sin(clock.elapsedTime * 2 + i) * .08; obj.rotation.y += dt; } });
     if (salt.current) { salt.current.visible = s.salt !== null; if (s.salt) salt.current.position.set(s.salt.x, terrainHeight(s.salt.x, s.salt.z) + .06, s.salt.z); }

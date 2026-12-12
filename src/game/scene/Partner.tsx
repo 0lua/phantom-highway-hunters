@@ -110,9 +110,13 @@ export function Partner() {
   });
 
   if (!hasGlbModel('parceira')) return <PartnerProcedural />;
-  return <group ref={root}>
-    <GlbBoundary label="parceira" fallback={<PartnerProcedural />}>
+  // Fallback FORA do grupo posicionado: a procedural se posiciona sozinha
+  // em coordenadas de mundo; dentro do grupo ela somaria o deslocamento
+  // duas vezes (figurinha deslocada nos prints). E o Suspense garante
+  // que só um dos dois modelos aparece por vez — sem resíduo do antigo.
+  return <GlbBoundary label="parceira" fallback={<PartnerProcedural />}>
+    <group ref={root}>
       <GlbActor ref={glb} actor="parceira" />
-    </GlbBoundary>
-  </group>;
+    </group>
+  </GlbBoundary>;
 }

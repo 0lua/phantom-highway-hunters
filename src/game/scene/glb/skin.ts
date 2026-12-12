@@ -1,0 +1,335 @@
+// Skinning procedural em runtime para GLBs estáticos (image-to-3D).
+//
+// Os modelos gerados vêm sem esqueleto: aqui geramos 13 ossos espelhando as
+// juntas procedurais do jogo (hips/torso/chest/neck/head, ombros/cotovelos,
+// coxas/canelas) e pesos por vértice a partir de região (altura relativa +
+// lateralidade), com transições suaves. É uma aproximação: funciona bem para
+// andar/atacar/inclinar, mas não substitui um rig de verdade (sem dedos,
+// sem mandíbula/cauda/cabelo, capa e saia seguem o quadril).
+//
+// Convenções (iguais ao resto da cena): frente = +Z, pés em y=0, altura do
+// personagem = `height` em metros. Lado direito = +X (mesma convenção do
+// caçador procedural: rShoulder fica em +X), esquerdo = -X.
+//
+// Este arquivo é puro (sem React/three) para ser testável: GlbActor.tsx
+// traduz ossos/pesos/pose para objetos three.
+
+export type BoneName =
+  | 'hips' | 'torso' | 'chest' | 'neck' | 'head'
+  | 'shoulderL' | 'elbowL' | 'shoulderR' | 'elbowR'
+  | 'thighL' | 'shinL' | 'thighR' | 'shinR';
+
+export const BONE_ORDER: BoneName[] = [
+  'hips', 'torso', 'chest', 'neck', 'head',
+  'shoulderL', 'elbowL', 'shoulderR', 'elbowR',
+  'thighL', 'shinL', 'thighR', 'shinR',
+];
+
+export const BONE_PARENT: Record<BoneName, BoneName | null> = {
+  hips: null, torso: 'hips', chest: 'torso', neck: 'chest', head: 'neck',
+  shoulderL: 'chest', elbowL: 'shoulderL',
+  shoulderR: 'chest', elbowR: 'shoulderR',
+  thighL: 'hips', shinL: 'thighL',
+  thighR: 'hips', shinR: 'thighR',
+};
+
+/** Posições de repouso dos ossos, em frações da altura (x, y, z). */
+export const BONE_REST: Record<BoneName, [number, number, number]> = {
+  hips: [0, .52, 0],
+  torso: [0, .62, 0],
+  chest: [0, .74, 0],
+  neck: [0, .84, 0],
+  head: [0, .87, 0],
+  shoulderL: [-.20, .82, 0],
+  elbowL: [-.25, .62, 0],
+  shoulderR: [.20, .82, 0],
+  elbowR: [.25, .62, 0],
+  thighL: [-.09, .52, 0],
+  shinL: [-.095, .28, 0],
+  thighR: [.09, .52, 0],
+  shinR: [.095, .28, 0],
+};
+
+export function boneRestPositions(height: number): Record<BoneName, [number, number, number]> {
+  const out = {} as Record<BoneName, [number, number, number]>;
+  for (const name of BONE_ORDER) {
+    const [x, y, z] = BONE_REST[name];
+    out[name] = [x * height, y * height, z * height];
+  }
+  return out;
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+/** Smoothstep que aceita a > b (transição decrescente). */
+export const sstep = (a: number, b: number, v: number) => {
+  const t = clamp01((v - a) / (b - a));
+  return t * t * (3 - 2 * t);
+};
+/** Faixa vertical suave: sobe em [a,b], desce em [c,d]. */
+const band = (t: number, a: number, b: number, c: number, d: number) =>
+  sstep(a, b, t) * (1 - sstep(c, d, t));
+
+export type SkinWeights = { index: [number, number, number, number]; weight: [number, number, number, number] };
+
+/**
+ * Pesos de skinning de um vértice já normalizado (pés em y=0, centrado em
+ * x/z, altura total = `height`). Devolve até 4 influências somando 1.
+ *
+ * Heurística por região:
+ * - cabeça/pescoço: topo do corpo, perto do eixo;
+ * - braços: longe do eixo (|x| grande) na metade superior — cobre braços
+ *   para baixo, em A ou em T; antebraço é a parte mais baixa/afastada;
+ * - pernas: metade inferior, lado pelo sinal de x; centro baixo (capa,
+ *   saia, barra de casaco) fica com o quadril em vez de rasgar entre pernas;
+ * - tronco: faixas de altura hips/torso/chest com mistura suave.
+ */
+export function skinWeights(x: number, y: number, _z: number, height: number): SkinWeights {
+  const t = y / height; // altura relativa 0..1
+  const ax = Math.abs(x) / height;
+  const sideR = sstep(-.015, .015, x / height); // 1 = lado direito (+X)
+  const sideL = 1 - sideR;
+  const center = 1 - sstep(.05, .13, ax); // perto do eixo vertical
+
+  // Braço: longe do eixo e acima da cintura; some no topo (chapéu/cabelo
+  // largo continua cabeça) e abaixo do quadril (capa aberta é quadril).
+  const armness = sstep(.155, .235, ax) * sstep(.36, .45, t) * (1 - sstep(.90, .97, t));
+  // Antebraço: parte baixa do braço (braços p/ baixo) ou muito afastada (T/A).
+  const fore = Math.max(sstep(.68, .57, t), sstep(.34, .44, ax));
+  const upper = 1 - fore;
+
+  const legness = 1 - sstep(.45, .55, t);
+  const thighBand = sstep(.20, .30, t);
+  const shinBand = 1 - thighBand;
+
+  const scores: Record<BoneName, number> = {
+    hips: band(t, .34, .46, .58, .68) * (0.35 + 0.65 * center)
+      + legness * center * .9, // capa/saia no centro segue o quadril
+    torso: band(t, .52, .60, .68, .76),
+    chest: band(t, .64, .72, .80, .87),
+    neck: band(t, .79, .83, .86, .90) * (0.25 + 0.75 * center),
+    head: sstep(.845, .885, t) * (0.2 + 0.8 * Math.max(center, 1 - armness)),
+    shoulderL: armness * upper * sideL * 1.6,
+    elbowL: armness * fore * sideL * 1.6,
+    shoulderR: armness * upper * sideR * 1.6,
+    elbowR: armness * fore * sideR * 1.6,
+    thighL: legness * thighBand * sideL * (1 - center * .55) * 1.5,
+    shinL: legness * shinBand * sideL * (1 - center * .55) * 1.5,
+    thighR: legness * thighBand * sideR * (1 - center * .55) * 1.5,
+    shinR: legness * shinBand * sideR * (1 - center * .55) * 1.5,
+  };
+  // Tronco não deve puxar vértice de braço/perna já classificado.
+  const trunkDamp = (1 - armness * .88) * (1 - legness * (1 - center) * .8);
+  scores.torso *= trunkDamp;
+  scores.chest *= (1 - armness * .88);
+  scores.neck *= (1 - armness * .7);
+  scores.head *= (1 - armness * .55);
+
+  const ranked = BONE_ORDER
+    .map(name => ({ name, score: scores[name] }))
+    .filter(e => e.score > 1e-6)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 4);
+  if (!ranked.length) ranked.push({ name: 'hips', score: 1 });
+  const total = ranked.reduce((sum, e) => sum + e.score, 0);
+  const index: SkinWeights['index'] = [0, 0, 0, 0];
+  const weight: SkinWeights['weight'] = [0, 0, 0, 0];
+  ranked.forEach((e, i) => {
+    index[i] = BONE_ORDER.indexOf(e.name);
+    weight[i] = e.score / total;
+  });
+  return { index, weight };
+}
+
+/** Osso dominante de um vértice (útil em testes e depuração). */
+export function dominantBone(x: number, y: number, z: number, height: number): BoneName {
+  const { index } = skinWeights(x, y, z, height);
+  return BONE_ORDER[index[0]]!;
+}
+
+/**
+ * Valores de um atributo de geometria como Float32, desquantizando.
+ *
+ * GLBs otimizados (KHR_mesh_quantization) trazem posição como int16
+ * normalizado (-1..1) com a escala real no nó. Escrever a posição já
+ * normalizada para metros de volta nesse atributo estoura o int16:
+ * qualquer coordenada > 1 m vira negativa (wrap) e o modelo "explode"
+ * em cone/borrão — foi o bug dos prints do Paulo (a parceira, cuja
+ * altura alvo é 1,68 m; o caçador escapava porque, centrado, nenhuma
+ * coordenada passava de 1). Por isso o GlbActor converte os atributos
+ * quantizados para float ANTES de aplicar a matriz de normalização.
+ */
+export function floatAttributeValues(attr: {
+  count: number;
+  itemSize: number;
+  getComponent: (index: number, component: number) => number;
+}): Float32Array {
+  const out = new Float32Array(attr.count * attr.itemSize);
+  for (let i = 0; i < attr.count; i++) {
+    for (let c = 0; c < attr.itemSize; c++) {
+      out[i * attr.itemSize + c] = attr.getComponent(i, c);
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Normalização: caixa envolvente (já girada pelo yawOffset) -> escala +
+// deslocamento tais que p' = (p - [cx, minY, cz]) * scale, ou seja, pés no
+// chão (y=0), centrado em x/z e com a altura (ou comprimento) alvo.
+// ---------------------------------------------------------------------------
+export type NormalizeOptions = {
+  /** Altura alvo em metros (personagens). */
+  height: number;
+  /** Se definido, escala pelo comprimento em z em vez da altura (carro). */
+  fitLength?: number;
+};
+export type NormalizeTransform = {
+  scale: number;
+  /** Centro/min a subtrair antes de escalar: [cx, minY, cz]. */
+  subtract: [number, number, number];
+  /** Dimensões finais em metros. */
+  size: [number, number, number];
+};
+
+export function normalizeTransform(
+  min: [number, number, number],
+  max: [number, number, number],
+  opts: NormalizeOptions,
+): NormalizeTransform {
+  const size: [number, number, number] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+  const basis = opts.fitLength !== undefined ? size[2] : size[1];
+  const target = opts.fitLength !== undefined ? opts.fitLength : opts.height;
+  const scale = basis > 1e-9 ? target / basis : 1;
+  return {
+    scale,
+    subtract: [(min[0] + max[0]) / 2, min[1], (min[2] + max[2]) / 2],
+    size: [size[0] * scale, size[1] * scale, size[2] * scale],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Pose normalizada: os atores convertem seu estado (Monster, NPC, sim) para
+// estes parâmetros 0..1 e applyPose traduz para rotações dos ossos, com os
+// mesmos sinais das juntas procedurais (rotation.x negativo = membro para a
+// frente, canela dobra para trás com x positivo etc.).
+// ---------------------------------------------------------------------------
+export type ArmPose = 'down' | 'apose' | 'tpose';
+
+export type GlbPose = {
+  /** Fase da passada (radianos, avança com o movimento). */
+  phase?: number;
+  /** Amplitude da passada 0..1 (0 = parado). */
+  amp?: number;
+  /** Inclinação do tronco para a frente (radianos). */
+  lean?: number;
+  /** Ataque 0..1 (braços alcançam à frente, tronco avança). */
+  attack?: number;
+  /** Investida/deslize 0..1 (tronco inclina, braços abrem). */
+  dash?: number;
+  /** Espasmo/contorção 0..1 (cabeça e tronco tremem). */
+  spasm?: number;
+  /** No ar 0..1 (pernas dobradas, braços abertos). */
+  airborne?: number;
+  /** Deslocamento vertical extra do quadril (metros). */
+  bob?: number;
+  /** Inclinação lateral da cabeça (radianos). */
+  headTilt?: number;
+  /** Giro da cabeça (radianos). */
+  headYaw?: number;
+  /** Abertura lateral dos braços 0..1. */
+  armSpread?: number;
+  /** Agachamento 0..1. */
+  crouch?: number;
+  /** Giro do tronco (radianos) — mira com arma, por exemplo. */
+  twist?: number;
+  /** Pose explícita dos braços [ombroX, ombroZ, cotoveloX] por lado.
+   *  Quando presente, substitui balanço/ataque genéricos daquele lado
+   *  (poses por arma do caçador). */
+  armR?: [number, number, number];
+  armL?: [number, number, number];
+};
+
+export type BoneLike = {
+  rotation: { x: number; y: number; z: number; set: (x: number, y: number, z: number) => void };
+  position: { x: number; y: number; z: number };
+};
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+export function applyPose(
+  bones: Record<BoneName, BoneLike>,
+  pose: GlbPose,
+  height: number,
+  armPose: ArmPose = 'down',
+): void {
+  const phase = pose.phase ?? 0;
+  const amp = clamp(pose.amp ?? 0, 0, 1);
+  const lean = pose.lean ?? 0;
+  const attack = clamp(pose.attack ?? 0, 0, 1);
+  const dash = clamp(pose.dash ?? 0, 0, 1);
+  const spasm = clamp(pose.spasm ?? 0, 0, 1);
+  const air = clamp(pose.airborne ?? 0, 0, 1);
+  const spread = clamp(pose.armSpread ?? 0, 0, 1);
+  const crouch = clamp(pose.crouch ?? 0, 0, 1);
+  const swing = Math.sin(phase) * amp;
+  const spasmWave = Math.sin(phase * 7.3) * Math.sin(phase * 2.9) * spasm;
+  const rest = boneRestPositions(height);
+
+  const hips = bones.hips;
+  hips.position.y = rest.hips[1]
+    + Math.abs(Math.cos(phase)) * .035 * height * amp
+    + (pose.bob ?? 0) - crouch * .09 * height;
+  hips.rotation.set(lean * .35 + crouch * .3, swing * .07, swing * .05 + spasmWave * .06);
+
+  bones.torso.rotation.set(
+    lean * .65 + attack * .30 + dash * .22 + crouch * .35,
+    (pose.twist ?? 0) - swing * .09, spasmWave * .05);
+  bones.chest.rotation.set(
+    lean * .45 + attack * .22 + dash * .16,
+    (pose.twist ?? 0) * .6 - swing * .06, spasmWave * .04);
+  bones.neck.rotation.set(-lean * .5 - attack * .12, (pose.headYaw ?? 0) * .4, 0);
+  bones.head.rotation.set(
+    -lean * .55 - attack * .18 + Math.sin(phase * 1.7) * .03 * (1 - amp),
+    (pose.headYaw ?? 0) * .8 + Math.sin(phase * .9) * .05 * (1 - amp),
+    (pose.headTilt ?? 0) + spasmWave * .3 + swing * .03);
+
+  // Braços: o eixo do balanço depende da pose em que o modelo foi gerado.
+  // down: balanço em rotation.x; tpose (braços horizontais): em rotation.z;
+  // apose: mistura dos dois. Ataque sempre alcança à frente (x negativo
+  // quando o braço desce; em T, gira o braço horizontal para a frente em y).
+  const tMix = armPose === 'tpose' ? 1 : armPose === 'apose' ? .45 : 0;
+  for (const side of [-1, 1] as const) {
+    const shoulder = side < 0 ? bones.shoulderL : bones.shoulderR;
+    const elbow = side < 0 ? bones.elbowL : bones.elbowR;
+    const explicit = side < 0 ? pose.armL : pose.armR;
+    if (explicit) {
+      shoulder.rotation.set(explicit[0], 0, explicit[1]);
+      elbow.rotation.set(explicit[2], 0, 0);
+      continue;
+    }
+    const armSwing = (side < 0 ? -swing : swing) * .58; // contralateral à perna
+    const reach = -attack * 1.25 - dash * .35;
+    shoulder.rotation.set(
+      (armSwing + reach) * (1 - tMix) + air * -.5 * (1 - tMix),
+      reach * tMix * side * -1,
+      side * (.08 + spread * .55 + attack * .3 + dash * .3 + air * .5)
+        + armSwing * tMix * side);
+    elbow.rotation.set(
+      (-.22 - attack * .3 - amp * Math.max(0, side < 0 ? swing : -swing) * .35) * (1 - tMix * .6),
+      -.3 * tMix * side * (0.4 + attack),
+      side * spasmWave * .08);
+  }
+
+  for (const side of [-1, 1] as const) {
+    const thigh = side < 0 ? bones.thighL : bones.thighR;
+    const shin = side < 0 ? bones.shinL : bones.shinR;
+    const legSwing = (side < 0 ? swing : -swing) * .62;
+    thigh.rotation.set(
+      legSwing * (1 - air) + (side < 0 ? -.55 : .3) * air - crouch * .7 - attack * .12,
+      0, side * (.02 + air * .12));
+    shin.rotation.set(
+      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp + .04) * (1 - air)
+        + (side < 0 ? .95 : .45) * air + crouch * 1.0,
+      0, 0);
+  }
+}

@@ -1,0 +1,244 @@
+// Infra GLB: pesos de skinning, normalização, registro/fallback, base64,
+// pose e a fronteira de erro (procedural assume se o GLB falhar).
+import { createElement } from 'react';
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  applyPose, dominantBone, floatAttributeValues, normalizeTransform, skinWeights,
+  BONE_ORDER, BONE_PARENT, type BoneLike, type BoneName,
+} from './skin';
+import {
+  base64ToBytes, GLB_MODELS, hasGlbModel, resolveGlbSource, resolveGlbUrl,
+  type ActorId,
+} from './models';
+import { GlbBoundary } from './GlbBoundary';
+import { BufferAttribute } from 'three';
+
+const H = 1.8;
+
+describe('skinWeights', () => {
+  it('pesos somam 1 e índices são válidos numa grade de vértices sintéticos', () => {
+    for (let xi = -10; xi <= 10; xi++) {
+      for (let yi = 0; yi <= 20; yi++) {
+        for (const z of [-.3, 0, .3]) {
+          const { index, weight } = skinWeights(xi * .09, yi * .09, z, H);
+          const sum = weight.reduce((a, b) => a + b, 0);
+          expect(sum).toBeCloseTo(1, 6);
+          index.forEach((bone, i) => {
+            expect(bone).toBeGreaterThanOrEqual(0);
+            expect(bone).toBeLessThan(BONE_ORDER.length);
+            if (weight[i]! > 0) expect(weight[i]).toBeLessThanOrEqual(1);
+          });
+          // Sem osso repetido entre as influências com peso.
+          const used = index.filter((_, i) => weight[i]! > 0);
+          expect(new Set(used).size).toBe(used.length);
+        }
+      }
+    }
+  });
+
+  it('regiões corretas: cabeça, tronco, braços e pernas (direita = +X)', () => {
+    expect(dominantBone(0, .94 * H, 0, H)).toBe('head');
+    expect(dominantBone(0, .86 * H, 0, H)).toBe('neck');
+    expect(dominantBone(0, .76 * H, .08 * H, H)).toBe('chest');
+    expect(dominantBone(0, .63 * H, .08 * H, H)).toBe('torso');
+    expect(dominantBone(0, .52 * H, 0, H)).toBe('hips');
+    // Braços para baixo: ombro em cima, antebraço embaixo.
+    expect(dominantBone(.24 * H, .78 * H, 0, H)).toBe('shoulderR');
+    expect(dominantBone(.27 * H, .52 * H, 0, H)).toBe('elbowR');
+    expect(dominantBone(-.24 * H, .78 * H, 0, H)).toBe('shoulderL');
+    expect(dominantBone(-.27 * H, .52 * H, 0, H)).toBe('elbowL');
+    // Braço em T: ponta afastada é antebraço, base é ombro.
+    expect(dominantBone(.48 * H, .82 * H, 0, H)).toBe('elbowR');
+    expect(dominantBone(.30 * H, .82 * H, 0, H)).toBe('shoulderR');
+    // Pernas: coxa em cima, canela embaixo, lado pelo sinal de x.
+    expect(dominantBone(.10 * H, .40 * H, 0, H)).toBe('thighR');
+    expect(dominantBone(.10 * H, .14 * H, 0, H)).toBe('shinR');
+    expect(dominantBone(-.10 * H, .40 * H, 0, H)).toBe('thighL');
+    expect(dominantBone(-.10 * H, .14 * H, 0, H)).toBe('shinL');
+    // Centro baixo (capa/saia) fica com o quadril, não rasga entre pernas.
+    expect(dominantBone(0, .10 * H, -.18 * H, H)).toBe('hips');
+  });
+
+  it('transição suave na fronteira do cotovelo (sem corte seco)', () => {
+    const a = skinWeights(.26 * H, .66 * H, 0, H);
+    const names = a.index.map(i => BONE_ORDER[i]);
+    expect(names).toContain('shoulderR');
+    expect(names).toContain('elbowR');
+  });
+});
+
+describe('hierarquia de ossos', () => {
+  it('13 ossos, pai sempre antes do filho e nunca ele mesmo', () => {
+    expect(BONE_ORDER).toHaveLength(13);
+    BONE_ORDER.forEach((name, i) => {
+      const parent = BONE_PARENT[name];
+      if (name === 'hips') expect(parent).toBeNull();
+      else {
+        expect(parent).not.toBe(name);
+        expect(BONE_ORDER.indexOf(parent!)).toBeLessThan(i);
+      }
+    });
+  });
+});
+
+describe('normalizeTransform', () => {
+  it('altura alvo, pés no chão e centro em x/z', () => {
+    const min: [number, number, number] = [-1, 2, -.5];
+    const max: [number, number, number] = [3, 6, 1.5];
+    const n = normalizeTransform(min, max, { height: 1.8 });
+    expect(n.scale).toBeCloseTo(.45);
+    expect(n.size[1]).toBeCloseTo(1.8);
+    const apply = (p: [number, number, number]): [number, number, number] => [
+      (p[0] - n.subtract[0]) * n.scale,
+      (p[1] - n.subtract[1]) * n.scale,
+      (p[2] - n.subtract[2]) * n.scale,
+    ];
+    expect(apply(min)[1]).toBeCloseTo(0); // pés no chão
+    expect(apply(max)[1]).toBeCloseTo(1.8); // topo na altura alvo
+    expect((apply(min)[0] + apply(max)[0]) / 2).toBeCloseTo(0); // centrado x
+    expect((apply(min)[2] + apply(max)[2]) / 2).toBeCloseTo(0); // centrado z
+  });
+
+  it('fitLength escala pelo comprimento (carro)', () => {
+    const n = normalizeTransform([-1, 0, -2], [1, 1.1, 2], { height: 1.53, fitLength: 5.5 });
+    expect(n.size[2]).toBeCloseTo(5.5);
+    expect(n.scale).toBeCloseTo(1.375);
+  });
+
+  it('caixa degenerada não divide por zero', () => {
+    const n = normalizeTransform([0, 0, 0], [0, 0, 0], { height: 1.8 });
+    expect(Number.isFinite(n.scale)).toBe(true);
+  });
+});
+
+describe('registro de modelos', () => {
+  it('caçador e parceira têm GLB real; demais seguem procedurais', () => {
+    const actors = Object.keys(GLB_MODELS) as ActorId[];
+    expect(actors.sort()).toEqual([
+      'cacador', 'carro', 'demonio', 'fantasma',
+      'lobisomem', 'parceira', 'policial', 'vampiro',
+    ]);
+    for (const actor of actors) {
+      expect(GLB_MODELS[actor].url).toBeNull();
+      expect(resolveGlbUrl(actor)).toBeNull();
+      expect(GLB_MODELS[actor].height).toBeGreaterThan(0);
+    }
+    // Modelos reais registrados via base64 preguiçoso (loadUrl).
+    expect(hasGlbModel('cacador')).toBe(true);
+    expect(hasGlbModel('parceira')).toBe(true);
+    for (const actor of ['vampiro', 'lobisomem', 'fantasma', 'demonio', 'policial', 'carro'] as ActorId[]) {
+      expect(hasGlbModel(actor)).toBe(false);
+    }
+    expect(GLB_MODELS.carro.skinned).toBe(false);
+    expect(GLB_MODELS.carro.fitLength).toBe(5.5);
+  });
+
+  it('base64 decodifica e vira URL carregável; caminho absoluto passa pelo assetUrl', () => {
+    const magic = btoa('glTF'); // cabeçalho de todo GLB
+    expect(Array.from(base64ToBytes(magic))).toEqual([0x67, 0x6c, 0x54, 0x46]);
+    const url = resolveGlbSource(`base64:${magic}`);
+    expect(url.startsWith('blob:') || url.startsWith('data:model/gltf-binary')).toBe(true);
+    // Cache: mesma fonte, mesma URL (useGLTF não recarrega).
+    expect(resolveGlbSource(`base64:${magic}`)).toBe(url);
+    expect(resolveGlbSource('https://exemplo.com/vampiro.glb'))
+      .toBe('https://exemplo.com/vampiro.glb');
+    // Base "/" no teste: caminho do Lovable fica como está.
+    expect(resolveGlbSource('/__l5e/assets-v1/abc/vampiro.glb'))
+      .toBe('/__l5e/assets-v1/abc/vampiro.glb');
+  });
+});
+
+function fakeBones(): Record<BoneName, BoneLike> {
+  const bones = {} as Record<BoneName, BoneLike>;
+  for (const name of BONE_ORDER) {
+    bones[name] = {
+      rotation: {
+        x: 0, y: 0, z: 0,
+        set(x: number, y: number, z: number) { this.x = x; this.y = y; this.z = z; },
+      } as BoneLike['rotation'],
+      position: { x: 0, y: 0, z: 0 },
+    };
+  }
+  return bones;
+}
+
+describe('applyPose', () => {
+  it('passada balança pernas/braços em contralateral; parado fica neutro', () => {
+    const bones = fakeBones();
+    applyPose(bones, { phase: Math.PI / 2, amp: 1 }, H);
+    expect(bones.thighL.rotation.x).toBeGreaterThan(.4);
+    expect(bones.thighR.rotation.x).toBeLessThan(-.4);
+    expect(bones.shoulderL.rotation.x).toBeLessThan(-.4);
+    expect(bones.shoulderR.rotation.x).toBeGreaterThan(.4);
+
+    const idle = fakeBones();
+    applyPose(idle, { phase: 0, amp: 0 }, H);
+    expect(Math.abs(idle.thighL.rotation.x)).toBeLessThan(.05);
+    expect(idle.hips.position.y).toBeCloseTo(.52 * H);
+  });
+
+  it('ataque alcança os braços à frente e inclina o tronco', () => {
+    const bones = fakeBones();
+    applyPose(bones, { attack: 1, lean: .1 }, H);
+    expect(bones.shoulderR.rotation.x).toBeLessThan(-1);
+    expect(bones.shoulderL.rotation.x).toBeLessThan(-1);
+    expect(bones.torso.rotation.x).toBeGreaterThan(.3);
+  });
+
+  it('tpose balança os braços no eixo z; airborne dobra as pernas', () => {
+    const bones = fakeBones();
+    applyPose(bones, { phase: Math.PI / 2, amp: 1 }, H, 'tpose');
+    expect(Math.abs(bones.shoulderR.rotation.z)).toBeGreaterThan(.4);
+
+    const air = fakeBones();
+    applyPose(air, { airborne: 1 }, H);
+    expect(air.shinL.rotation.x).toBeGreaterThan(.8);
+    expect(air.thighL.rotation.x).toBeLessThan(-.4);
+  });
+});
+
+describe('desquantização (regressão dos prints de 2026-12-11)', () => {
+  // A parceira otimizada vem com posição int16 normalizada
+  // (KHR_mesh_quantization). Escrever a altura já em metros (1,68)
+  // de volta nesse atributo estoura o int16 e o vértice vira negativo:
+  // o modelo "explodia" em cone/borrão e sobrava uma figurinha — as
+  // duas figuras dos prints do Paulo eram partes do mesmo modelo.
+  it('int16 normalizado estoura acima de 1 m; float preserva', () => {
+    const raw = new Int16Array(1);
+    raw[0] = Math.round(1.68 * 32767); // o que setXYZ faria sem desquantizar
+    expect(raw[0]).toBeLessThan(0); // wrap: topo do corpo vai p/ baixo
+
+    const attr = new BufferAttribute(new Int16Array([32767, -32767, 16384]), 3, true);
+    const values = floatAttributeValues(attr);
+    expect(values[0]).toBeCloseTo(1, 5);
+    expect(values[1]).toBeCloseTo(-1, 5);
+    expect(values[2]).toBeCloseTo(.5, 3);
+    // Depois de desquantizar, escalar p/ metros não perde nada.
+    const scaled = new Float32Array(values.map(v => v * 1.68));
+    expect(scaled[0]).toBeCloseTo(1.68, 5);
+  });
+});
+
+describe('GlbBoundary', () => {
+  it('erro no GLB mostra o fallback procedural (não derruba a árvore)', () => {
+    const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Broken(): never { throw new Error('GLB 404'); }
+    render(createElement(GlbBoundary, {
+      fallback: createElement('div', null, 'procedural'),
+      label: 'vampiro',
+    }, createElement(Broken)));
+    expect(screen.getByText('procedural')).toBeTruthy();
+    consoleSpy.mockRestore();
+    errorSpy.mockRestore();
+  });
+
+  it('enquanto suspende, o fallback já está visível', () => {
+    function Loading(): never { throw new Promise(() => {}); }
+    render(createElement(GlbBoundary, {
+      fallback: createElement('div', null, 'carregando-procedural'),
+    }, createElement(Loading)));
+    expect(screen.getByText('carregando-procedural')).toBeTruthy();
+  });
+});

@@ -167,10 +167,10 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
     <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.78, l.z], scale: [1, 1, 1] }))}>
       <boxGeometry args={[.55, .13, .3]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.6} roughness={.3} />
     </Instances>
-    <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.7, l.z], scale: [1.6, 1.05, 1.6] }))}>
-      <sphereGeometry args={[1, 10, 8]} />
-      <meshBasicMaterial color={p.amber} transparent opacity={.1} blending={AdditiveBlending} depthWrite={false} />
-    </Instances>
+    {/* Sem esfera de halo: ela renderizava como disco marrom sólido
+        flutuante (silhueta dura, sem gradiente) nos prints do celular.
+        O brilho fica por conta da cabeça emissiva, da poça de luz no
+        asfalto abaixo e da luz pontual real. */}
     {/* poça de luz no asfalto sob cada poste (1 draw call p/ todos) */}
     <Instances items={LAMPS.map(l => ({
       pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + .06, l.z],

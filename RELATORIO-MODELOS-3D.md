@@ -138,3 +138,45 @@ de gzip). Testes 145/145, tsc limpo, builds normal e Pages OK,
   Paulo confirma a fluidez.
 - Restam procedurais: vampiro, lobisomem, fantasma/espírito, demônio,
   policial e carro — aguardando lanes gratuitas gerarem os GLBs.
+
+## Correção 2026-12-11/12 — figuras deformadas nos prints do celular
+
+Prints reais do Paulo mostraram uma figura explodida (cone translúcido,
+bola de luz laranja, mancha branca), uma figurinha minúscula ao lado e
+halos de poste como discos marrons sólidos.
+
+**Causa raiz (provada por simulação/render offline): overflow de
+quantização.** Os GLBs otimizados trazem posição em int16 normalizado
+(`KHR_mesh_quantization`, faixa -1..1, escala real no nó). O
+`prepareModel` aplicava a matriz de normalização (metros, altura
+1,86/1,68 m) escrevendo de volta no mesmo atributo int16: qualquer
+coordenada acima de 1 m estourava e virava negativa (wrap), rasgando o
+modelo — tronco/cabeça deslocados formavam o cone/borrão, as pernas
+restantes pareciam uma figurinha, e a lanterna estourava o resto em
+bola laranja/mancha branca. As duas figuras eram partes dos mesmos
+modelos GLB (caçador e parceira), não um modelo antigo sobreposto: o
+fallback procedural é substituído pelo Suspense quando o GLB carrega.
+Render offline reproduzindo a transformação: parceira invertida/
+esticada antes; caçador (1,86 m) e parceira (1,68 m) íntegros depois
+(`cena-antes-bug.png` / `cena-depois-fix.png` na biblioteca).
+
+**Correções:**
+- `GlbActor.prepareModel` desquantiza todos os atributos quantizados
+  para Float32 (`floatAttributeValues` em `skin.ts`) antes de aplicar a
+  matriz de normalização. Teste de regressão em `glb.test.ts`.
+- Parceira: altura 1,74 → 1,68 m; fallback procedural movido para fora
+  do grupo posicionado (dentro, ele somava o deslocamento duas vezes
+  durante o carregamento). Só um modelo aparece por vez.
+- Halos dos postes: removida a esfera aditiva de silhueta dura (disco
+  marrom sólido); ficam cabeça emissiva, poça de luz no asfalto e a luz
+  pontual real.
+- Lanterna: feixe some nas duas pontas (antes o ápice junto ao jogador
+  era o ponto mais brilhante, um cone sólido), origem do spotlight
+  1,4 m à frente do jogador, intensidade 265 → 150 e glow 6 → 2,2 —
+  sem estourar o modelo em mancha branca/laranja.
+
+**Evidências:** testes 146/146, `tsc` limpo, builds normal e Pages OK,
+`docs/` atualizado com o novo build. Limitação: sem navegador/EGL
+nesta máquina para capturar o jogo rodando; a verificação visual foi o
+render offline com a mesma transformação de normalização do jogo —
+confirmação final é no celular do Paulo.
