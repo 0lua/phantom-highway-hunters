@@ -113,8 +113,9 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
   // Lobisomem real (Tripo a partir da referência do Paulo; 52 mil tris,
-  // 505 KB). O braço esquerdo veio cotoco da geração e foi reconstruído
-  // espelhando o braço bom (modelos-3d/corrigir_braco_lobisomem.py).
+  // 497 KB). O braço esquerdo veio cotoco da geração; os dois braços
+  // foram reconstruídos simétricos a partir do braço bom inteiro
+  // (modelos-3d/corrigir_braco_lobisomem.py).
   // Altura base 2,75 m × escala da variante (cinzento 2,34 m, alfa
   // 3,03 m) — maior que o caçador (1,86 m), curvado pela pose do jogo.
   lobisomem: {

@@ -346,3 +346,12 @@ mesma matemática de fog e descruzamento, modelos reais andando):
   original (0,090), antebraço/garra largX iguais (0,082/0,069), ponta
   da garra na mesma altura. Otimizado: 53.887 tris, 514 KB. Prévias
   frente/costas atualizadas; publicado ?v=8.
+- Correção v9 (2026-12-12): Paulo viu a v8 e disse "tá do mesmo
+  jeito" — e estava: espelhar só triângulos com centroide x>.12 deixava
+  a superfície interna do braço bom fora da cópia, que nascia fina e
+  vertical ao lado do original cheio e afastado. Agora os DOIS braços
+  são reconstruídos da região inteira do braço bom (centroide x>.085,
+  .42<y<.80; x>.125 abaixo, mão/garra), removendo a região dos dois
+  lados e inserindo original + espelhada com largura ×.93 a partir da
+  borda. Render de frente/costas conferido: braços, ombros e garras
+  simétricos. Otimizado: 52.392 tris, 497 KB. Publicado ?v=9.

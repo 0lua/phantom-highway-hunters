@@ -3,13 +3,16 @@
 
 O braço esquerdo (x<0) termina no antebraço (~y .45 da altura), sem
 mão/garra; o direito (x>0) vai até ~y .35 com garra completa.
-Correção: remove o braço defeituoso inteiro, ombro incluído (centroide
-x<-.12 e .40<y<.74; ponta do cotoco x<-.145 abaixo de y .40, sem cortar
-coxa/tanga) e duplica espelhados os triângulos do braço bom (centroide
-x>.12 e .28<y<.74), com UV/normais espelhadas — textura e forma
-idênticas às do braço bom. Corte menor (v7: x .135/y .62) deixava
-resíduo do cotoco e o ombro original mais grosso, e o braço reconstruído
-ficava desproporcional na prévia.
+Correção v9: reconstrói os DOIS braços a partir do braço bom inteiro.
+As tentativas anteriores (v7/v8) só espelhavam os triângulos com
+centroide x>.12 — a superfície interna do braço bom ficava de fora, a
+cópia nascia fina/vertical e o lado original, cheio e afastado; o Paulo
+viu "do mesmo jeito" nas duas. Agora a região do braço é definida por
+centroide x>.085 (.42<y<.80, ombro/juba incluídos) e x>.125 abaixo de
+y .42 (mão/garra, sem pegar coxa/tanga): remove-se essa região dos dois
+lados e inserem-se duas cópias do lado bom (original + espelhada), com
+leve redução de largura (x escalado .93 a partir da borda x=.085) para o
+braço não ficar afastado demais. Simetria visual total de frente.
 
 Uso: python3 modelos-3d/corrigir_braco_lobisomem.py [entrada] [saida]
 """
@@ -18,7 +21,8 @@ import numpy as np
 
 SRC = sys.argv[1] if len(sys.argv) > 1 else 'modelos-3d/lobisomem-bruto.glb'
 DST = sys.argv[2] if len(sys.argv) > 2 else 'modelos-3d/lobisomem-braco-corrigido.glb'
-X_CUT, Y_CUT = 0.12, 0.74
+X_CUT, Y_CUT = 0.085, 0.80
+ARM_SCALE = 0.93  # largura do braço reconstruído (a partir da borda)
 
 d = open(SRC, 'rb').read()
 ln = struct.unpack('<I', d[12:16])[0]
@@ -38,24 +42,30 @@ uv = np.frombuffer(acc_bytes(prim['attributes']['TEXCOORD_0']), dtype=np.float32
 idx = np.frombuffer(acc_bytes(prim['indices']), dtype=np.uint32).reshape(-1, 3).copy()
 
 cent = pos[idx].mean(1)
-bad = (cent[:, 0] < -X_CUT) & (cent[:, 1] < Y_CUT) & (cent[:, 1] > 0.40)
-# ponta do cotoco abaixo de y .40, sem cortar coxa/tanga (x > -.145)
-bad |= (cent[:, 0] < -0.145) & (cent[:, 1] <= 0.40) & (cent[:, 1] > 0.28)
-good = (cent[:, 0] > X_CUT) & (cent[:, 1] < Y_CUT) & (cent[:, 1] > 0.28)
-print(f'tris total {len(idx)}, removidos (cotoco) {bad.sum()}, espelhados (braço bom) {good.sum()}')
+def arm_region(c, side):
+    x, y = c[:, 0] * side, c[:, 1]
+    return (((y >= 0.42) & (y < Y_CUT) & (x > X_CUT))
+            | ((y >= 0.27) & (y < 0.42) & (x > 0.125)))
+good = arm_region(cent, 1)
+bad = good | arm_region(cent, -1)
+print(f'tris total {len(idx)}, removidos (2 braços) {bad.sum()}, fonte (braço bom) {good.sum()}')
 
-# Vértices do braço bom espelhados em x (normais idem), winding invertido.
+# Duas cópias do braço bom: original e espelhada, ambas levemente mais
+# estreitas (escala em x a partir da borda, que fica fixa na emenda).
 good_tris = idx[good]
 used, inv = np.unique(good_tris, return_inverse=True)
-mir_pos = pos[used].copy(); mir_pos[:, 0] *= -1
+base_pos = pos[used].copy()
+base_pos[:, 0] = X_CUT + (base_pos[:, 0] - X_CUT) * ARM_SCALE
+mir_pos = base_pos.copy(); mir_pos[:, 0] *= -1
 mir_nor = nor[used].copy(); mir_nor[:, 0] *= -1
-mir_uv = uv[used].copy()
-mir_idx = (inv.reshape(-1, 3)[:, [0, 2, 1]] + len(pos)).astype(np.uint32)
+arm_idx = inv.reshape(-1, 3).astype(np.uint32)
+right_idx = arm_idx + len(pos)
+left_idx = arm_idx[:, [0, 2, 1]] + len(pos) + len(used)
 
-new_pos = np.vstack([pos, mir_pos]).astype(np.float32)
-new_nor = np.vstack([nor, mir_nor]).astype(np.float32)
-new_uv = np.vstack([uv, mir_uv]).astype(np.float32)
-new_idx = np.vstack([idx[~bad], mir_idx]).astype(np.uint32)
+new_pos = np.vstack([pos, base_pos, mir_pos]).astype(np.float32)
+new_nor = np.vstack([nor, nor[used], mir_nor]).astype(np.float32)
+new_uv = np.vstack([uv, uv[used], uv[used]]).astype(np.float32)
+new_idx = np.vstack([idx[~bad], right_idx, left_idx]).astype(np.uint32)
 print(f'verts {len(pos)} -> {len(new_pos)}, tris {len(idx)} -> {len(new_idx)}')
 
 # Reconstrói o binário: atributos novos + imagens originais copiadas.
