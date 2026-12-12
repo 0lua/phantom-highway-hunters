@@ -14,8 +14,8 @@ function gradeNight(palette: Palette): Palette {
   // cena e matava o contraste da noite nos prints do Paulo. A névoa
   // visível agora é localizada e baixa (GroundMist na Scene); o fog
   // global só fecha o horizonte em azul-marinho profundo.
-  palette.fog.lerp(srgb(.028, .045, .09), .86);
-  palette.sky.lerp(srgb(.014, .028, .068), .82);
+  palette.fog.lerp(srgb(.11, .16, .30), .88);
+  palette.sky.lerp(srgb(.05, .09, .22), .85);
   palette.day.lerp(srgb(.55, .64, .72), .55); // dia pálido azul-acinzentado
   palette.ghost.lerp(srgb(.55, .78, .82), .35); // fantasma ciano frio
   return palette;

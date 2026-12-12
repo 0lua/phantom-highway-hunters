@@ -2,9 +2,9 @@
 // esquerda da tela. A zona do joystick ocupa esta fração da largura (o CSS
 // de .touch-move-zone usa o mesmo valor) e o raio é o da base desenhada.
 export const STICK_ZONE_FRACTION = .45;
-export const STICK_RADIUS = 60;
-const STICK_DEAD_ZONE = .12;
-const STICK_RUN_AT = .85;
+export const STICK_RADIUS = 64;
+const STICK_DEAD_ZONE = .07;
+const STICK_RUN_AT = .94;
 /**
  * Centro da base flutuante: onde o dedo tocou, limitado para a base caber
  * na tela e ficar na metade esquerda (não invadir a área de mira/botões).
@@ -55,7 +55,7 @@ export function mergeDriveInput(keyForward: number, keyStrafe: number, touchForw
 // Sensibilidade do arraste de mira no toque (radianos por pixel arrastado).
 // ~250 px de arraste giram ~126°: virar para trás num swipe só, sem a mira
 // ficar nervosa em ajustes curtos. Pitch um pouco menor que o yaw.
-export const TOUCH_LOOK_SENSITIVITY = { yaw: .0088, pitch: .0052 };
+export const TOUCH_LOOK_SENSITIVITY = { yaw: .0060, pitch: .0040 };
 export const PITCH_LIMITS = { min: -.25, max: .7 };
 // Dirigindo, o arraste não gira o carro: ele desloca a câmera ao redor do
 // carro (offset de yaw/pitch), limitado para não perder a estrada de vista.

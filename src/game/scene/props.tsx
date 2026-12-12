@@ -39,7 +39,7 @@ export function Label({ text, sub = '', palette: p, position, width = 8, height 
     if (!flicker) return;
     const t = clock.elapsedTime;
     const drop = Math.sin(t * 23.7) * Math.sin(t * 5.1) > .93 || Math.sin(t * 2.3) > .995;
-    if (material.current) material.current.emissiveIntensity = drop ? .25 : neon ? 1.55 : .4;
+    if (material.current) material.current.emissiveIntensity = drop ? .4 : neon ? 1.9 : .55;
     if (glow.current) glow.current.opacity = drop ? .03 : .16;
   });
   return <group position={position} rotation={[0, rotationY, 0]}>
@@ -52,7 +52,7 @@ export function Label({ text, sub = '', palette: p, position, width = 8, height 
     <mesh>
       <planeGeometry args={[width, height]} />
       <meshStandardMaterial ref={material} map={texture} emissiveMap={texture} emissive={p.paper}
-        emissiveIntensity={neon ? 1.55 : .15} roughness={.7} envMapIntensity={.35} side={DoubleSide} />
+        emissiveIntensity={neon ? 1.9 : .35} roughness={.7} envMapIntensity={.35} side={DoubleSide} />
     </mesh>
   </group>;
 }
@@ -154,7 +154,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       const haunted = s.monsters.some(m => m.health > 0 && (m.kind === 'fantasma' || m.kind === 'espirito') &&
         Math.hypot(m.x - lamp.x, m.z - lamp.z) < 30);
       const flicker = haunted ? (Math.sin(clock.elapsedTime * 31 + i * 7) > .1 ? 1 : .12) : 1;
-      light.intensity = (1 - daylight) * 34 * flicker;
+      light.intensity = (1 - daylight) * 68 * flicker;
     });
   });
   return <>
@@ -383,7 +383,7 @@ export function PlaceLightPool() {
       light.decay = spec.decay;
       // fade suave: apaga antes de sair do pool, sem "pop" na troca
       const fade = Math.min(1, Math.max(0, (spec.distance * 2.4 - entry.dist) / (spec.distance * 1.1)));
-      light.intensity = spec.intensity * .42 * fade * (1 - daylight * .75);
+      light.intensity = spec.intensity * .95 * fade * (1 - daylight * .75);
     }
   });
   return <>{Array.from({ length: POOL_SIZE }, (_, i) =>

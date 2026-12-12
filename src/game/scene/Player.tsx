@@ -1204,6 +1204,9 @@ export function buildHunter(p: Palette): { group: Group; refs: HunterRefs } {
       const agua = G([0, -.02, .03]); agua.add(buildBottle(m));
       weapons.sal = sal; weapons.ferro = ferro; weapons.prata = prata;
       weapons.estaca = estaca; weapons.agua = agua;
+      // Reforma v12: armas legíveis em terceira pessoa no celular —
+      // escala maior e materiais claros (Paulo: "as armas nem aparecem").
+      for (const w of [sal, ferro, prata, estaca, agua]) w.scale.setScalar(1.38);
       hand.add(sal, ferro, prata, estaca, agua);
     }
     shoulder.add(elbow);

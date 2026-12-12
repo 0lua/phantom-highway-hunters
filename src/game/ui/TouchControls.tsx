@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { ArrowBigUp, BookOpen, Camera, Circle, Crosshair, Flashlight, Hand, Lock, LockOpen, Octagon, Pause, RefreshCw, Repeat2 } from 'lucide-react';
+import { ArrowBigUp, BookOpen, Camera, Circle, Crosshair, Flashlight, Hand, Lock, LockOpen, Octagon, Pause, RefreshCw, Repeat2, Volume2, VolumeX } from 'lucide-react';
 import { controls, resetTouchControls } from '../controls';
 import { cameraOffsetDrag, floatingStickOrigin, joystickVector, lookDrag, TouchPointerTracker, POINTER_CANCEL_GRACE_MS, STICK_RADIUS, STICK_ZONE_FRACTION, type PointerOutcome, type TouchRole } from '../sim/input';
 import { WEAPONS } from '../sim/content';
@@ -35,10 +35,12 @@ export function TouchControls() {
   useGame(g => g.revision);
   const aimLocked = useGame(g => g.aimLocked);
   const cameraMode = useGame(g => g.cameraMode);
+  const muted = useGame(g => g.muted);
   const g = useGame.getState(); const s = g.sim;
   const tracker = useRef<TouchPointerTracker | null>(null);
   if (!tracker.current) tracker.current = new TouchPointerTracker();
   const expiryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pinch = useRef<{ pts: Map<number, { x: number; y: number }>; dist: number }>({ pts: new Map(), dist: 0 });
   const stickBase = useRef<HTMLDivElement>(null); const stickKnob = useRef<HTMLDivElement>(null);
   const active = s.mode === 'playing' && s.result === null;
 
@@ -77,7 +79,7 @@ export function TouchControls() {
       }
       controls.touchJump = outcome.jump;
       controls.lookHeld = outcome.look;
-      if (outcome.lookDelta && (outcome.lookDelta.dx !== 0 || outcome.lookDelta.dy !== 0)) {
+      if (outcome.lookDelta && pinch.current.pts.size < 2 && (outcome.lookDelta.dx !== 0 || outcome.lookDelta.dy !== 0)) {
         const { dx, dy } = outcome.lookDelta;
         if (useGame.getState().sim.driving) {
           const offset = cameraOffsetDrag(controls.camYawOffset, controls.camPitchOffset, dx, dy);
@@ -121,14 +123,34 @@ export function TouchControls() {
       // Nas zonas, evita gesto do navegador/eventos de compatibilidade;
       // em botão quem trata é o próprio botão (press()).
       if (role === 'stick' || role === 'look') e.preventDefault();
+      if (role === 'look') {
+        pinch.current.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.current.pts.size === 2) {
+          const [a, b] = [...pinch.current.pts.values()];
+          pinch.current.dist = Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0));
+        }
+      }
       apply(pointers.down(sample(e), role));
     };
     const onMove = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') return;
+      // Pinça (Roblox): dois dedos na metade da câmera aproximam/afastam.
+      if (pinch.current.pts.has(e.pointerId)) {
+        pinch.current.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pinch.current.pts.size === 2) {
+          const [a, b] = [...pinch.current.pts.values()];
+          const dist = Math.hypot((a?.x ?? 0) - (b?.x ?? 0), (a?.y ?? 0) - (b?.y ?? 0));
+          if (pinch.current.dist > 0 && dist > 0) {
+            controls.camZoom = Math.max(.55, Math.min(1.8, controls.camZoom * pinch.current.dist / dist));
+          }
+          pinch.current.dist = dist;
+        }
+      }
       apply(pointers.move(sample(e), adoptRoleOf(e)));
     };
     const onUp = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') return;
+      pinch.current.pts.delete(e.pointerId);
       apply(pointers.up(sample(e)));
     };
     const onCancel = (e: PointerEvent) => {
@@ -198,6 +220,8 @@ export function TouchControls() {
         onPointerDown={press(() => g.toggleCameraMode())}><Camera /><span>Câmera</span><small>{cameraMode === 'first' ? '1ª pessoa' : '3ª pessoa'}</small></Button>
       <Button variant="gameGhost" className="touch-btn touch-btn-journal" aria-label="Diário de caça" onPointerDown={press(() => g.toggleJournal())}><BookOpen /><span>Diário</span></Button>
       <Button variant="gameGhost" className="touch-btn touch-btn-pause" aria-label="Pausar jogo" onPointerDown={press(() => g.pause())}><Pause /><span>Pausa</span></Button>
+      <Button variant="gameGhost" className="touch-btn touch-btn-mute" aria-label={muted ? 'Ativar som' : 'Silenciar som'} aria-pressed={muted}
+        onPointerDown={press(() => { roadAudio.start(); g.mute(); })}>{muted ? <VolumeX /> : <Volume2 />}<span>{muted ? 'Mudo' : 'Som'}</span></Button>
       <Button variant="gameGhost" className="touch-action-interact" aria-label={action ?? 'Ação'} disabled={!action}
         onPointerDown={press(() => { roadAudio.start(); if (interact(s) === 'save') g.save(); g.refresh(); })}>
         <Hand /><span>{action ?? 'Ação'}</span>

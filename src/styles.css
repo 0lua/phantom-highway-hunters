@@ -169,30 +169,30 @@
   --scene-sky: oklch(0.21 0.025 170);
   --scene-day: oklch(0.72 0.035 120);
   --scene-fog: oklch(0.27 0.025 170);
-  --scene-ground: oklch(0.29 0.029 110);
+  --scene-ground: oklch(0.44 0.06 135);
   --scene-dust: oklch(0.57 0.045 75);
-  --scene-asphalt: oklch(0.22 0.006 90);
+  --scene-asphalt: oklch(0.36 0.012 250);
   --scene-stripe: oklch(0.69 0.11 80);
   --scene-blood: oklch(0.38 0.095 25);
   --scene-paper: oklch(0.84 0.032 85);
   --scene-amber: oklch(0.77 0.14 65);
-  --scene-jacket: oklch(0.31 0.041 52);
+  --scene-jacket: oklch(0.42 0.06 52);
   --scene-denim: oklch(0.46 0.048 240);
   --scene-shirt: oklch(0.54 0.005 95);
   --scene-skin: oklch(0.69 0.065 55);
-  --scene-metal: oklch(0.16 0.006 100);
-  --scene-glass: oklch(0.28 0.025 190);
+  --scene-metal: oklch(0.32 0.01 100);
+  --scene-glass: oklch(0.5 0.06 210);
   --scene-chrome: oklch(0.68 0.012 190);
-  --scene-wood: oklch(0.33 0.045 65);
-  --scene-pine: oklch(0.22 0.029 145);
-  --scene-leaves: oklch(0.35 0.055 140);
-  --scene-stone: oklch(0.49 0.012 90);
+  --scene-wood: oklch(0.47 0.07 60);
+  --scene-pine: oklch(0.36 0.07 150);
+  --scene-leaves: oklch(0.5 0.09 140);
+  --scene-stone: oklch(0.62 0.02 90);
   --scene-ghost: oklch(0.72 0.045 170);
   --scene-moon: oklch(0.79 0.029 160);
   --scene-water: oklch(0.57 0.14 240);
-  --scene-hair: oklch(0.24 0.03 55);
+  --scene-hair: oklch(0.36 0.04 55);
   --scene-bone: oklch(0.8 0.03 85);
-  --scene-cloth: oklch(0.34 0.02 250);
+  --scene-cloth: oklch(0.48 0.05 250);
   --scene-rust: oklch(0.42 0.09 45);
 }
 .game-root { position: relative; width: 100%; height: 100dvh; min-height: 0; overflow: hidden; background: var(--background); touch-action: none; }
@@ -596,4 +596,24 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .hud-quest { top: 142px; }.quest-objective { display: none; }.emf-panel { top: 86px; }
   .journal-header { padding-top: 5px; padding-bottom: 5px; }.journal-content { padding-top: 5px; padding-bottom: 5px; }
   .case-body p, .bestiary-entry p { margin: 5px 0; }.case-action { margin-top: 5px; }.journal-footer { padding-top: 2px; padding-bottom: 2px; }
+}
+
+/* Reforma v12 — jogabilidade estilo Roblox mobile: controles grandes e
+   translúcidos, HUD limpo que não briga com os dedos, arma em destaque. */
+@media (any-pointer: coarse) {
+  .touch-stick-base { width: 128px; height: 128px; background: rgb(10 16 28 / .38); border: 2px solid rgb(255 255 255 / .55); backdrop-filter: blur(2px); }
+  .touch-stick-knob { width: 60px; height: 60px; top: calc(50% - 30px); left: calc(50% - 30px); background: rgb(255 255 255 / .82); border: 2px solid rgb(10 16 28 / .35); }
+  .touch-btn, .touch-action-interact { background: rgb(10 16 28 / .46); border: 2px solid rgb(255 255 255 / .42); color: #fff; backdrop-filter: blur(2px); font-weight: 600; }
+  .touch-fire { width: 104px; height: 104px; background: rgb(180 40 40 / .5); border-color: rgb(255 255 255 / .7); color: #fff; }
+  .touch-btn-jump { width: 76px; height: 76px; }
+  .touch-btn-weapon { width: 76px; height: 76px; }
+  .touch-btn-mute { top: max(8px, env(safe-area-inset-top)); left: calc(50% + 174px); width: 50px; height: 50px; font-size: 9px; }
+  .touch-btn-mute svg { width: 19px; height: 19px; }
+  .hud-compass, .radar-panel { display: none; }
+  .hud-quest { transform: scale(.82); transform-origin: top left; }
+  .hud-bottom { bottom: 10px; }
+  .health-panel, .emf-panel { transform: scale(.8); transform-origin: bottom left; }
+  .emf-panel { transform-origin: bottom right; opacity: .9; }
+  .weapon-panel { transform: scale(1.12); transform-origin: bottom center; }
+  .hud .weapon-selection button { min-width: 52px; min-height: 52px; }
 }

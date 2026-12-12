@@ -45,13 +45,13 @@ function FilmPass() {
           + bright(vUv + vec2(px.x * 6., -px.y * 6.)) + bright(vUv + vec2(-px.x * 6., px.y * 6.));
         col += glow * .045;
         float luma = dot(col, vec3(.2126, .7152, .0722));
-        col = mix(vec3(luma), col, 1.18); // saturação: noite viva, sem desbotar
-        col = (col - .18) * 1.07 + .18; // contraste em torno dos meios-tons
+        col = mix(vec3(luma), col, 1.10); // saturação: noite viva, sem desbotar
+        col = (col - .18) * 1.02 + .18; // contraste em torno dos meios-tons
         col = col * 1.02 + vec3(.0012, .0018, .0035); // pretos azulados, não mortos
         float vignette = smoothstep(.92, .22, length(vUv - .5));
-        col *= mix(.6, 1., vignette);
+        col *= mix(.84, 1., vignette);
         float grain = fract(sin(dot(vUv * resolution, vec2(12.9898, 78.233)) + clock) * 43758.5453);
-        col += (grain - .5) * .013;
+        col += (grain - .5) * .004;
         gl_FragColor = vec4(max(col, vec3(0.)), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -299,14 +299,15 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     // de movimento fica desacoplado do olhar e a câmera recentraliza atrás
     // ao soltar. Teclado/mouse e mira segurada: movimento relativo à câmera,
     // como sempre foi no desktop.
-    const usingKeys = keyForward !== 0 || keyStrafe !== 0;
+    const usingKeys = keyForward !== 0 || keyStrafe !== 0; void usingKeys;
     // Mira travada (toggle Travar/T ou segurar botão direito/Atirar): corpo
     // gira junto com a câmera e o movimento é strafe relativo a ela — sem
     // desacoplar o rumo (movementInputYaw) nem recentralizar por baixo.
     const aimLocked = !s.driving && (g.aimLocked || controls.aimHeld);
-    let inputYaw = controls.yaw;
-    if (s.driving || usingKeys || aimLocked) moveYaw.current.baseYaw = null;
-    else inputYaw = movementInputYaw(moveYaw.current, controls.yaw, movement.forward, movement.strafe);
+    // Roblox mobile: movimento relativo à câmera; o personagem vira
+    // sozinho para a direção em que anda (engine). Sem rumo desacoplado.
+    moveYaw.current.baseYaw = null;
+    const inputYaw = controls.yaw;
     const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: inputYaw, aimLocked };
     step(s, input, dt);
     roadAudio.update(s.time, s.emf, s.driving, s.car.speed, g.muted, s.mode === 'playing', s.weather === 'chuva', s.driving ? movement.forward : 0);
@@ -322,18 +323,18 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       // Fog global só fecha o horizonte: denso demais, ele lavava a cena
       // de cinza-esverdeado e matava o contraste (prints do Paulo). A
       // névoa que se vê é a baixa e localizada do GroundMist.
-      scene.fog.density = s.weather === 'chuva' ? .0082 : .0039 - daylight * .0014;
+      scene.fog.density = s.weather === 'chuva' ? .0052 : .0021 - daylight * .0008;
     }
     // exposição e IBL acompanham o ciclo: noite contrastada, dia sem estourar
-    gl.toneMappingExposure = 1.0 - daylight * .12;
-    scene.environmentIntensity = .27 + daylight * .42;
+    gl.toneMappingExposure = 1.32 - daylight * .18;
+    scene.environmentIntensity = .62 + daylight * .45;
     skyTop.copy(p.sky).lerp(p.day, daylight * .85);
     const duskUniform = skyMaterial.uniforms['duskAmount']; if (duskUniform) duskUniform.value = dusk;
     if (sky.current) sky.current.position.set(s.player.x, 0, s.player.z);
     if (sun.current) {
       // luar azul forte e direcional (é ele que desenha as sombras); de dia
       // vira sol quente. Posição alinhada com a lua visível no céu.
-      sun.current.intensity = 1.6 + daylight * 1.25;
+      sun.current.intensity = 2.35 + daylight * 1.3;
       sun.current.color.copy(p.moon).lerp(p.amber, dusk * .8).lerp(p.paper, daylight * .55);
       // alvo quantizado na grade do mapa de sombra: sem tremulação das bordas
       const snap = 88 / (COARSE_POINTER ? 1024 : 2048);
@@ -345,10 +346,10 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     // (piso noturno um pouco mais alto: personagens escuros/sem leitura
     // nos prints; o dia fica igual — só o termo noturno subiu)
     if (ambient.current) {
-      ambient.current.intensity = .20 + daylight * .50;
+      ambient.current.intensity = .52 + daylight * .5;
       ambient.current.color.copy(p.moon).lerp(p.paper, daylight * .8);
     }
-    if (hemi.current) hemi.current.intensity = .48 + daylight * .54;
+    if (hemi.current) hemi.current.intensity = .95 + daylight * .55;
     // Fill quente + rim frio acompanhando a dupla (só à noite, alcance
     // curto, sem sprite/halo): fill atrás/lado da câmera lê o corpo
     // que a câmera vê; rim à frente desenha a silhueta. Intensidades
@@ -361,11 +362,11 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       // ponto médio da dupla: a parceira entra no mesmo fill
       const mx = (s.player.x + s.partner.x) / 2; const mz = (s.player.z + s.partner.z) / 2;
       if (charFill.current) {
-        charFill.current.intensity = 1.7 * night;
+        charFill.current.intensity = 2.8 * night;
         charFill.current.position.set(mx - fx * 2.4 - rx * 1.5, gy + 2.3, mz - fz * 2.4 - rz * 1.5);
       }
       if (charRim.current) {
-        charRim.current.intensity = 1.25 * night;
+        charRim.current.intensity = 2.0 * night;
         charRim.current.position.set(mx + fx * 3.1 + rx * .8, gy + 2.5, mz + fz * 3.1 + rz * .8);
       }
     }
@@ -417,7 +418,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         // um zoom curto. (Primeira pessoa: viewmodel consome cameraMode.)
         aiming: s.mode !== 'playing' ? 0 : (g.aimLocked || controls.aimHeld) ? 1 : s.shot > 0 ? .55 : 0,
         interior: s.driving ? null : interiorAt(s.player.x, s.player.z),
-        aspect: size.width / Math.max(1, size.height),
+        aspect: size.width / Math.max(1, size.height), zoom: controls.camZoom,
       }, dt);
       camera.position.set(cam.position.x, cam.position.y, cam.position.z);
       camera.lookAt(cam.focus.x, cam.focus.y, cam.focus.z);
@@ -478,8 +479,8 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         spot.target.position.set(ox + fx * 32, oy + fy * 32, oz + fz * 32);
         spot.target.updateMatrixWorld();
       };
-      setSpot(lamp.current, 150);      // centro quente: ~3,4 a 10 m, ~1,1 a 20 m, ~0,45 a 35 m
-      setSpot(lampSpill.current, 42);  // spill: ~1,5 a 10 m, bordas suaves
+      setSpot(lamp.current, 210);      // centro quente: ~3,4 a 10 m, ~1,1 a 20 m, ~0,45 a 35 m
+      setSpot(lampSpill.current, 70);  // spill: ~1,5 a 10 m, bordas suaves
       if (lampGlow.current) {
         lampGlow.current.intensity = lampOn ? .55 * flicker : 0;
         lampGlow.current.position.set(
@@ -509,13 +510,13 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     <mesh ref={sky} material={skyMaterial} renderOrder={-10} frustumCulled={false}>
       <sphereGeometry args={[600, 24, 14]} />
     </mesh>
-    <ambientLight ref={ambient} color={p.moon} intensity={.20} />
-    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .48]} />
+    <ambientLight ref={ambient} color={p.moon} intensity={.52} />
+    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .95]} />
     {/* fill/rim da dupla (ver bloco no useFrame): pontuais curtas, sem halo */}
     <pointLight ref={charFill} color={p.amber} intensity={0} distance={9} decay={1.9} />
     <pointLight ref={charRim} color={p.moon} intensity={0} distance={8} decay={1.9} />
     {/* única luz com sombra da cena: frustum justo ao redor do jogador */}
-    <directionalLight ref={sun} position={[-52, 58, -76]} intensity={1.6} castShadow
+    <directionalLight ref={sun} position={[-52, 58, -76]} intensity={2.35} castShadow
       shadow-mapSize={COARSE_POINTER ? [1024, 1024] : [2048, 2048]}
       shadow-camera-left={-44} shadow-camera-right={44} shadow-camera-top={44} shadow-camera-bottom={-44}
       shadow-camera-near={20} shadow-camera-far={240} shadow-bias={-0.00015} shadow-normalBias={.07} />
@@ -568,7 +569,7 @@ export function GameScene({ palette }: { palette: Palette }) {
       // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
       // dois no quad final, sobre a imagem HDR). Sombras suaves PCF.
       gl.toneMapping = ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.0;
+      gl.toneMappingExposure = 1.32;
       gl.outputColorSpace = SRGBColorSpace;
       gl.shadowMap.type = PCFSoftShadowMap;
     }}><SceneContent palette={palette} /></Canvas>;

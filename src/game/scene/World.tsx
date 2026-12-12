@@ -34,7 +34,7 @@ import { Furniture, InteriorLight, Shell, WindowUnit } from './interiors';
 import { NewPlaces } from './places';
 import { identidade } from '@/assets/identidade/config';
 
-const HOUSE_TINTS = ['paper', 'dust', 'stone', 'leaves', 'rust', 'cloth', 'amber', 'ghost'] as const;
+const HOUSE_TINTS = ['paper', 'dust', 'amber', 'ghost', 'stone', 'paper', 'dust', 'amber'] as const;
 function House({ spec, palette: p, tex }: { spec: HouseSpec; palette: Palette; tex: TextureSet }) {
   const wallMap = spec.wall === 'brick' ? tex.brick : spec.wall === 'siding' ? tex.siding : tex.stone;
   const tint = p[HOUSE_TINTS[spec.tint % HOUSE_TINTS.length] ?? 'paper'];
@@ -61,10 +61,10 @@ function House({ spec, palette: p, tex }: { spec: HouseSpec; palette: Palette; t
     </>}
     {floors.map((y, floor) => frontWindows.map((x, i) =>
       <WindowUnit key={`${floor}-${i}`} pos={[x, y + .55, spec.d / 2 + .05]} palette={p} scale={1.18}
-        lit={spec.lit && (floor + i) % 2 === 0} boarded={!spec.lit && floor === 0 && i === 1} />))}
+        lit={spec.lit} boarded={!spec.lit && floor === 0 && i === 1} />))}
     {[-1, 1].map(side => floors.map((y, floor) => [-spec.d / 4.2, spec.d / 4.2].map((z, i) =>
       <WindowUnit key={`${side}-${floor}-${i}`} pos={[side * (spec.w / 2 + .05), y + .55, z]} palette={p} scale={1.18}
-        rotationY={side * Math.PI / 2} lit={spec.lit && floor === 0 && i === 0} />)))}
+        rotationY={side * Math.PI / 2} lit={spec.lit && floor === 0} />)))}
     {/* faixa entre andares + rodapé: leitura de casa de 2 pavimentos */}
     {spec.h > 6.2 && <Box pos={[0, 3.55, 0]} size={[spec.w + .18, .22, spec.d + .18]} color={p.paper} shadow={false} />}
     {spec.porch && <group>

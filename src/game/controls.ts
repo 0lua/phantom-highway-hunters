@@ -23,6 +23,8 @@ export const controls = {
   // carro (offset), sem girar o carro. Ao soltar, volta suavemente a 0.
   camYawOffset: 0,
   camPitchOffset: 0,
+  /** Pinch zoom (Roblox): multiplicador da distância da câmera. */
+  camZoom: 1,
   /** Último instante (performance.now) em que houve arraste de mira. */
   lastLookAt: 0,
   // Câmera GTA: dedo da mira ainda na tela (segurando sem mexer não pode

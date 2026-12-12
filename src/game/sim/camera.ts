@@ -37,11 +37,11 @@ export const CAMERA_PARAMS: Record<'foot' | 'aim' | 'interior' | 'drive', Camera
   // A pé na rua: perto o bastante p/ ver o Mercer, longe o bastante p/
   // enxergar a criatura chegando pelo lado. FOV 62° na horizontal do
   // celular (~2,2:1) abre ~104° — antes eram 55°/97° com o dobro da distância.
-  foot: { back: 3.95, side: .78, height: 2.32, focusY: 1.42, focusAhead: 6.5, fov: 62 },
+  foot: { back: 4.7, side: .22, height: 2.65, focusY: 1.45, focusAhead: 4.2, fov: 60 },
   // Mirando: cola no ombro direito, personagem maior à esquerda, zoom leve.
   aim: { back: 2.2, side: 1.02, height: 1.98, focusY: 1.52, focusAhead: 8, fov: 50 },
   // Interior: braço curto e FOV aberto p/ ver o cômodo sem atravessar o teto.
-  interior: { back: 3.05, side: .62, height: 2.12, focusY: 1.38, focusAhead: 5, fov: 66 },
+  interior: { back: 3.2, side: .3, height: 2.2, focusY: 1.4, focusAhead: 4, fov: 64 },
   // Dirigindo: atrás do carro, estrada à vista; velocidade afasta e abre FOV.
   drive: { back: 8.4, side: 0, height: 3.15, focusY: 1.3, focusAhead: 10, fov: 63 },
 };
@@ -198,6 +198,8 @@ export type CameraInput = {
   aiming?: number;
   interior?: InteriorSpec | null;
   aspect?: number;
+  /** Pinch zoom do toque: <1 aproxima, >1 afasta (Roblox). */
+  zoom?: number;
   obstacles?: Obstacle[];
 };
 
@@ -225,7 +227,7 @@ export function stepCamera(rig: CameraRig, input: CameraInput, dt: number): { po
   // Yaw/pitch com atraso: a pé responde rápido (mirar, mais ainda);
   // dirigindo em velocidade balança nas curvas como no GTA.
   const driveYawRate = 7 - clamp(Math.abs(input.carSpeed ?? 0) / 18, 0, 1) * 2.4;
-  const yawRate = lerp(10 + rig.aimBlend * 5, driveYawRate, rig.driveBlend);
+  const yawRate = lerp(14 + rig.aimBlend * 5, driveYawRate, rig.driveBlend);
   if (!rig.ready) { rig.yaw = input.yaw; rig.pitch = input.pitch; }
   else {
     rig.yaw = dampAngle(rig.yaw, input.yaw, yawRate, stepDt);
@@ -258,6 +260,7 @@ export function stepCamera(rig: CameraRig, input: CameraInput, dt: number): { po
   mix(CAMERA_PARAMS.interior, rig.interiorBlend * (1 - rig.driveBlend));
   mix(CAMERA_PARAMS.aim, rig.aimBlend * (1 - rig.driveBlend));
   mix(CAMERA_PARAMS.drive, rig.driveBlend);
+  p.back *= clamp(input.zoom ?? 1, .55, 1.8);
   // Velocidade: correndo afasta um pouco; dirigindo afasta, sobe e abre FOV.
   p.back += rig.speedBlend * lerp(.55, 3, rig.driveBlend);
   p.height += rig.speedBlend * .55 * rig.driveBlend;

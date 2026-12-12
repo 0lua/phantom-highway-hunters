@@ -33,9 +33,9 @@ describe('Câmera GTA — enquadramento a pé', () => {
     const out = run(rig, base(), 2);
     // Braço curto (antes 7,5 m): personagem grande na tela do celular.
     expect(distXZ(out.position, { x: 0, z: 20 })).toBeGreaterThan(3.6);
-    expect(distXZ(out.position, { x: 0, z: 20 })).toBeLessThan(4.4);
+    expect(distXZ(out.position, { x: 0, z: 20 })).toBeLessThan(5.1);
     expect(out.position.y).toBeGreaterThan(2); // altura de ombro+, não de vigilância
-    expect(out.position.y).toBeLessThan(2.6);
+    expect(out.position.y).toBeLessThan(2.9);
     // Yaw π = olhando p/ -z: câmera atrás (+z) e à direita (+x) do Mercer,
     // que fica à esquerda do centro; foco alinhado com a câmera (mira reta).
     expect(out.position.z).toBeGreaterThan(20);
@@ -122,7 +122,7 @@ describe('Câmera GTA — mira por cima do ombro', () => {
     expect(aiming.fov).toBeLessThan(free.fov);
     const back = run(rig, base({ aiming: 0 }), 1.5);
     expect(distXZ(back.position, { x: 0, z: 20 })).toBeCloseTo(freeDist, 0);
-    expect(back.fov).toBeGreaterThan(60);
+    expect(back.fov).toBeGreaterThan(58);
   });
 });
 
@@ -172,7 +172,7 @@ describe('Câmera GTA — interiores', () => {
     }), 2);
     expect(distXZ(out.position, { x: spec.x, z: -4 })).toBeLessThan(3.5);
     expect(out.position.y).toBeLessThan(groundY + ceilingForInterior('diner') - .15);
-    expect(out.fov).toBeGreaterThan(64);
+    expect(out.fov).toBeGreaterThan(62);
   });
 
   it('trailer (teto baixo de 2,32 m): câmera nunca atravessa o teto', () => {
@@ -240,7 +240,7 @@ describe('Câmera GTA — dirigindo', () => {
     const exiting = stepCamera(rig, base(), 1 / 60);
     expect(distXZ(exiting.position, { x: 0, z: 20 })).toBeGreaterThan(6.5);
     const onFoot = run(rig, base(), 2.5);
-    expect(distXZ(onFoot.position, { x: 0, z: 20 })).toBeLessThan(4.4);
+    expect(distXZ(onFoot.position, { x: 0, z: 20 })).toBeLessThan(5.1);
   });
 });
 

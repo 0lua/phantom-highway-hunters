@@ -250,7 +250,7 @@ export function makeTextures(p: Palette): TextureSet {
       ctx.globalAlpha = 1; speckle(ctx, s, 3000, ['#000', hex(p.dust), hex(p.rust)], 2, 113);
     }),
     shingle: canvasTexture(512, [4, 3], (ctx, s) => {
-      ctx.fillStyle = hex(p.metal); ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#939ca8'; ctx.fillRect(0, 0, s, s);
       const rh = s / 8; const rw = s / 6;
       for (let row = 0; row < 8; row++) {
         const offset = row % 2 ? rw / 2 : 0;
@@ -270,7 +270,7 @@ export function makeTextures(p: Palette): TextureSet {
       speckle(ctx, s, 2600, [hex(p.leaves), hex(p.dust), hex(p.stone)], 2.2, 131);
     }),
     siding: canvasTexture(512, [3, 2], (ctx, s) => {
-      ctx.fillStyle = hex(p.dust); ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#d7dde2'; ctx.fillRect(0, 0, s, s);
       const plank = s / 10;
       for (let i = 0; i < 10; i++) {
         ctx.globalAlpha = .1 + seeded(i) * .16; ctx.fillStyle = i % 2 ? '#fff' : '#000';

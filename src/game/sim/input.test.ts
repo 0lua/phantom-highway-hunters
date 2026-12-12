@@ -6,7 +6,7 @@ describe('Controles de toque', () => {
     expect(joystickVector(0, -56)).toEqual({ forward: 1, strafe: 0, run: true });
     // Analógico reescalado (zona morta .12 → corrida .85): meio empurrão
     // anda devagar, não na velocidade cheia.
-    expect(joystickVector(28, 0).strafe).toBeCloseTo(.52, 2);
+    expect(joystickVector(28, 0).strafe).toBeCloseTo(.49, 2);
     expect(joystickVector(28, 0).run).toBe(false);
     expect(joystickVector(0, -20).forward).toBeGreaterThan(0);
     expect(joystickVector(0, -20).forward).toBeLessThan(.4);
@@ -22,14 +22,14 @@ describe('Controles de toque', () => {
 describe('Olhar ao redor (Fase 1)', () => {
   it('a pé, arrastar para a direita gira o olhar e o pitch tem limite', () => {
     const r = lookDrag(0, .12, 100, 0);
-    expect(r.yaw).toBeCloseTo(-.88);
+    expect(r.yaw).toBeCloseTo(-.6);
     expect(lookDrag(0, .12, 0, 10000).pitch).toBe(.7);
     expect(lookDrag(0, .12, 0, -10000).pitch).toBe(-.25);
   });
   it('dirigindo, o arraste desloca a câmera com limite (não gira o carro)', () => {
     const r = cameraOffsetDrag(0, 0, -100, 40);
-    expect(r.yaw).toBeCloseTo(.88);
-    expect(r.pitch).toBeCloseTo(.208);
+    expect(r.yaw).toBeCloseTo(.6);
+    expect(r.pitch).toBeCloseTo(.16);
     expect(cameraOffsetDrag(0, 0, -100000, 0).yaw).toBe(CAMERA_OFFSET_LIMITS.yaw);
     expect(cameraOffsetDrag(0, 0, 100000, 0).yaw).toBe(-CAMERA_OFFSET_LIMITS.yaw);
   });
