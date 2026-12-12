@@ -116,17 +116,15 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     rebuildLegs: true, legBoneX: .052,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
-  // Lobisomem real (Tripo a partir da referência do Paulo; 87 mil tris,
-  // 655 KB, normais suavizadas/tanga couro marrom). O braço esquerdo
-  // veio cotoco da geração; os dois braços
-  // foram reconstruídos simétricos a partir do braço bom inteiro
-  // (modelos-3d/corrigir_braco_lobisomem.py).
-  // Altura base 2,75 m × escala da variante (cinzento 2,34 m, alfa
-  // 3,03 m) — maior que o caçador (1,86 m), curvado pela pose do jogo.
+  // Lobisomem real (Meshy AI, baixado pelo Paulo em 2026-12-12;
+  // curvado de pelagem cinza, membros completos, 57 mil tris/606 KB,
+  // textura clareada p/ noite). Substitui o do Tripo (braço cotoco).
+  // Altura base 2,5 m × escala da variante (cinzento 2,13 m, alfa
+  // 2,75 m) — curvado, maior que o caçador (1,86 m).
   lobisomem: {
     url: null,
     loadUrl: () => import('./data/lobisomem').then(m => m.default),
-    height: 2.75, yawOffset: 0, armPose: 'down',
+    height: 2.5, yawOffset: 0, armPose: 'down',
   },
   fantasma: { url: null, height: 2.15, yawOffset: 0 },
   demonio: { url: null, height: 2.45, yawOffset: 0 },
