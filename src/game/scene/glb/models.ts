@@ -87,7 +87,9 @@ export type GlbModelConfig = {
 // Alturas batendo com os modelos procedurais atuais (medidas nos builders).
 export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
   // Caçador real (3D Valley/TRELLIS.2 a partir da referência do Paulo,
-  // otimizado: 48 mil tris, 645 KB, jaqueta couro marrom-escuro). Mãos no quadril na pose gerada;
+  // otimizado: 48 mil tris, 623 KB; skin limpa refeita por região em
+  // modelos-3d/skins_limpas.py, guiada pela referência nova oficial).
+  // Mãos no quadril na pose gerada;
   // socket da mão direita calibrado para essa posição. A espingarda já
   // vem modelada nas costas — o backGun procedural não é usado no GLB.
   cacador: {
@@ -101,9 +103,10 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     // fica a ~5 cm do centro da mão em parado/andando/mirando.
     sockets: { maoDireita: { position: [-.13, -.11, .06] } },
   },
-  // Parceira real (MeshShift figurine sem textura/base removida, cores
-  // projetadas da referência frente/costas, cabelo refeito sem riscos;
-  // 59 mil tris, 437 KB).
+  // Parceira real (MeshShift figurine sem textura/base removida;
+  // 59 mil tris, 458 KB; skin limpa refeita por região em
+  // modelos-3d/skins_limpas.py, guiada pela referência nova oficial —
+  // sem as bandas da projeção antiga).
   parceira: {
     url: null,
     loadUrl: () => import('./data/parceira').then(m => m.default),

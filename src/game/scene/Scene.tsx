@@ -45,11 +45,11 @@ function FilmPass() {
           + bright(vUv + vec2(px.x * 6., -px.y * 6.)) + bright(vUv + vec2(-px.x * 6., px.y * 6.));
         col += glow * .045;
         float luma = dot(col, vec3(.2126, .7152, .0722));
-        col = mix(vec3(luma), col, 1.10); // saturação: noite viva, sem desbotar
-        col = (col - .18) * 1.02 + .18; // contraste em torno dos meios-tons
+        col = mix(vec3(luma), col, 1.06); // saturação contida: noite, não desenho
+        col = (col - .14) * 1.04 + .14; // contraste: sombras profundas, meios-tons legíveis
         col = col * 1.02 + vec3(.0012, .0018, .0035); // pretos azulados, não mortos
         float vignette = smoothstep(.92, .22, length(vUv - .5));
-        col *= mix(.84, 1., vignette);
+        col *= mix(.76, 1., vignette); // vinheta fecha as bordas (clima de medo)
         float grain = fract(sin(dot(vUv * resolution, vec2(12.9898, 78.233)) + clock) * 43758.5453);
         col += (grain - .5) * .004;
         gl_FragColor = vec4(max(col, vec3(0.)), 1.);
@@ -137,7 +137,7 @@ function GroundMist({ palette: p }: { palette: Palette }) {
   const material = useMemo(() => new ShaderMaterial({
     transparent: true, depthWrite: false, fog: false,
     uniforms: {
-      tint: { value: p.moon.clone().multiplyScalar(.55) },
+      tint: { value: p.moon.clone().multiplyScalar(.36) },
       clock: { value: 0 }, strength: { value: 1 },
     },
     vertexShader: `varying vec2 vUv; varying vec3 vWorld;
@@ -154,7 +154,7 @@ function GroundMist({ palette: p }: { palette: Palette }) {
           * sin(vWorld.z * .06 - clock * .037);
         float dist = distance(cameraPosition, vWorld);
         float fade = smoothstep(5., 16., dist) * (1. - smoothstep(75., 135., dist));
-        gl_FragColor = vec4(tint, body * drift * fade * .05 * strength);
+        gl_FragColor = vec4(tint, body * drift * fade * .04 * strength);
       }`,
   }), [p]);
   const hauntedMaterial = useMemo(() => {
@@ -284,7 +284,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         gl_FragColor = vec4(tint * 1.1, alpha);
       }`,
   }), [p]);
-  const moonDisc = useMemo(() => p.moon.clone().multiplyScalar(1.75), [p]);
+  const moonDisc = useMemo(() => p.moon.clone().multiplyScalar(1.45), [p]);
   useEffect(() => () => { skyMaterial.dispose(); beamMaterial.dispose(); }, [skyMaterial, beamMaterial]);
   useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); starGeometry2.dispose(); }, [rainGeometry, flyGeometry, starGeometry, starGeometry2]);
   useFrame(({ camera, scene, gl, clock, size }, rawDelta) => {
@@ -323,18 +323,22 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       // Fog global só fecha o horizonte: denso demais, ele lavava a cena
       // de cinza-esverdeado e matava o contraste (prints do Paulo). A
       // névoa que se vê é a baixa e localizada do GroundMist.
-      scene.fog.density = s.weather === 'chuva' ? .0052 : .0021 - daylight * .0008;
+      scene.fog.density = s.weather === 'chuva' ? .0058 : .0026 - daylight * .0011;
     }
-    // exposição e IBL acompanham o ciclo: noite contrastada, dia sem estourar
-    gl.toneMappingExposure = 1.32 - daylight * .18;
-    scene.environmentIntensity = .62 + daylight * .45;
+    // Meio-termo (v13): a v12 clareou demais ("ficou muito claro") somando
+    // exposição+ambiente+hemisfério+IBL+luar todos altos. A noite recua em
+    // todas as frentes de preenchimento; os termos de dia compensam para o
+    // meio-dia ficar exatamente como antes (exposição 1.14, IBL 1.07).
+    // Quem destaca à noite são as fontes quentes (postes/janelas/lanterna).
+    gl.toneMappingExposure = 1.10 + daylight * .04;
+    scene.environmentIntensity = .34 + daylight * .73;
     skyTop.copy(p.sky).lerp(p.day, daylight * .85);
     const duskUniform = skyMaterial.uniforms['duskAmount']; if (duskUniform) duskUniform.value = dusk;
     if (sky.current) sky.current.position.set(s.player.x, 0, s.player.z);
     if (sun.current) {
       // luar azul forte e direcional (é ele que desenha as sombras); de dia
       // vira sol quente. Posição alinhada com a lua visível no céu.
-      sun.current.intensity = 2.35 + daylight * 1.3;
+      sun.current.intensity = 1.30 + daylight * 2.35; // luar legível, sem virar sol azul
       sun.current.color.copy(p.moon).lerp(p.amber, dusk * .8).lerp(p.paper, daylight * .55);
       // alvo quantizado na grade do mapa de sombra: sem tremulação das bordas
       const snap = 88 / (COARSE_POINTER ? 1024 : 2048);
@@ -342,14 +346,14 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       sun.current.position.set(tx - 52, 58, tz - 76);
       sun.current.target.position.set(tx, 0, tz); sun.current.target.updateMatrixWorld();
     }
-    // ambiente frio e contido: quem manda na cena é a lua + luzes quentes
-    // (piso noturno um pouco mais alto: personagens escuros/sem leitura
-    // nos prints; o dia fica igual — só o termo noturno subiu)
+    // Ambiente/hemisfério frios e contidos à noite: o piso só garante
+    // leitura das silhuetas (lado na sombra ~20% de brilho); quem modela
+    // é o luar direcional e quem destaca são as luzes quentes.
     if (ambient.current) {
-      ambient.current.intensity = .52 + daylight * .5;
+      ambient.current.intensity = .26 + daylight * .76;
       ambient.current.color.copy(p.moon).lerp(p.paper, daylight * .8);
     }
-    if (hemi.current) hemi.current.intensity = .95 + daylight * .55;
+    if (hemi.current) hemi.current.intensity = .48 + daylight * 1.02;
     // Fill quente + rim frio acompanhando a dupla (só à noite, alcance
     // curto, sem sprite/halo): fill atrás/lado da câmera lê o corpo
     // que a câmera vê; rim à frente desenha a silhueta. Intensidades
@@ -362,11 +366,11 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       // ponto médio da dupla: a parceira entra no mesmo fill
       const mx = (s.player.x + s.partner.x) / 2; const mz = (s.player.z + s.partner.z) / 2;
       if (charFill.current) {
-        charFill.current.intensity = 2.8 * night;
+        charFill.current.intensity = 3.4 * night;
         charFill.current.position.set(mx - fx * 2.4 - rx * 1.5, gy + 2.3, mz - fz * 2.4 - rz * 1.5);
       }
       if (charRim.current) {
-        charRim.current.intensity = 2.0 * night;
+        charRim.current.intensity = 2.2 * night;
         charRim.current.position.set(mx + fx * 3.1 + rx * .8, gy + 2.5, mz + fz * 3.1 + rz * .8);
       }
     }
@@ -504,19 +508,19 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (!ready.current && car.current) { const wrapper = gl.domElement.parentElement; if (wrapper) wrapper.dataset['sceneReady'] = '1'; ready.current = true; }
   });
   return <>
-    <fogExp2 attach="fog" args={[p.fog, .0039]} />
+    <fogExp2 attach="fog" args={[p.fog, .0026]} />
     <GroundMist palette={p} />
     {/* céu em gradiente (1 draw call): zênite escuro, horizonte = cor do fog */}
     <mesh ref={sky} material={skyMaterial} renderOrder={-10} frustumCulled={false}>
       <sphereGeometry args={[600, 24, 14]} />
     </mesh>
-    <ambientLight ref={ambient} color={p.moon} intensity={.52} />
-    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .95]} />
+    <ambientLight ref={ambient} color={p.moon} intensity={.26} />
+    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .48]} />
     {/* fill/rim da dupla (ver bloco no useFrame): pontuais curtas, sem halo */}
     <pointLight ref={charFill} color={p.amber} intensity={0} distance={9} decay={1.9} />
     <pointLight ref={charRim} color={p.moon} intensity={0} distance={8} decay={1.9} />
     {/* única luz com sombra da cena: frustum justo ao redor do jogador */}
-    <directionalLight ref={sun} position={[-52, 58, -76]} intensity={2.35} castShadow
+    <directionalLight ref={sun} position={[-52, 58, -76]} intensity={1.30} castShadow
       shadow-mapSize={COARSE_POINTER ? [1024, 1024] : [2048, 2048]}
       shadow-camera-left={-44} shadow-camera-right={44} shadow-camera-top={44} shadow-camera-bottom={-44}
       shadow-camera-near={20} shadow-camera-far={240} shadow-bias={-0.00015} shadow-normalBias={.07} />
@@ -524,10 +528,10 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     <PlaceLightPool />
     <group ref={moon} position={[-150, 100, -220]}>
       <sprite scale={[170, 170, 1]}>
-        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.16} blending={AdditiveBlending} depthWrite={false} fog={false} />
+        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.09} blending={AdditiveBlending} depthWrite={false} fog={false} />
       </sprite>
       <sprite scale={[92, 92, 1]}>
-        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.5} blending={AdditiveBlending} depthWrite={false} fog={false} />
+        <spriteMaterial map={glowTexture()} color={p.moon} transparent opacity={.36} blending={AdditiveBlending} depthWrite={false} fog={false} />
       </sprite>
       <mesh><sphereGeometry args={[7, 24, 18]} /><meshBasicMaterial color={moonDisc} fog={false} /></mesh>
       {([[-2.4, 1.8, 1.5], [2.2, -1.4, 1.1], [.6, 3.1, .8], [-1.2, -3, .9]] as [number, number, number][]).map(([x, y, r], i) =>
@@ -569,7 +573,7 @@ export function GameScene({ palette }: { palette: Palette }) {
       // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
       // dois no quad final, sobre a imagem HDR). Sombras suaves PCF.
       gl.toneMapping = ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.32;
+      gl.toneMappingExposure = 1.10;
       gl.outputColorSpace = SRGBColorSpace;
       gl.shadowMap.type = PCFSoftShadowMap;
     }}><SceneContent palette={palette} /></Canvas>;

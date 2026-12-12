@@ -154,7 +154,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       const haunted = s.monsters.some(m => m.health > 0 && (m.kind === 'fantasma' || m.kind === 'espirito') &&
         Math.hypot(m.x - lamp.x, m.z - lamp.z) < 30);
       const flicker = haunted ? (Math.sin(clock.elapsedTime * 31 + i * 7) > .1 ? 1 : .12) : 1;
-      light.intensity = (1 - daylight) * 68 * flicker;
+      light.intensity = (1 - daylight) * 60 * flicker; // poça quente de destaque, sem estourar a parede perto
     });
   });
   return <>
@@ -383,7 +383,7 @@ export function PlaceLightPool() {
       light.decay = spec.decay;
       // fade suave: apaga antes de sair do pool, sem "pop" na troca
       const fade = Math.min(1, Math.max(0, (spec.distance * 2.4 - entry.dist) / (spec.distance * 1.1)));
-      light.intensity = spec.intensity * .95 * fade * (1 - daylight * .75);
+      light.intensity = spec.intensity * .78 * fade * (1 - daylight * .75); // v13: lugar quente destaca sem lavar a fachada
     }
   });
   return <>{Array.from({ length: POOL_SIZE }, (_, i) =>

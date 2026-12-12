@@ -120,7 +120,7 @@ function Diner({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     <Label text="ENTRE" palette={p} position={[0, 3.35, 1.72]} width={1.7} height={.55} neon />
     <Label text="ÚLTIMA PARADA" sub="D I N E R  ·  C A F É  &  A B R I G O" palette={p} position={[0, 7.7, -2]} width={15} height={3.3} neon flicker />
     <Label text="ABERTO" palette={p} position={[3.5, 2.5, 1.78]} width={2} height={.65} neon flicker />
-    <PlaceLight position={[0, 3, 5]} color={p.amber} intensity={85} distance={34} />
+    <PlaceLight position={[0, 3, 5]} color={p.amber} intensity={50} distance={34} /> {/* v13: 85 a 3,5m da fachada lavava o diner */}
     {/* bomba de gasolina, caçamba, engradados, barris */}
     <group position={[10.5, 0, 6]}>
       <Box pos={[0, 1.1, 0]} size={[1.4, 2.1, 1]} color={p.blood} /><Box pos={[0, 2.45, 0]} size={[1.5, .7, 1.05]} color={p.paper} />
