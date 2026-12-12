@@ -59,6 +59,11 @@ export type GlbModelConfig = {
   yawOffset: number;
   /** Pose dos braços do modelo gerado (muda o eixo do balanço). */
   armPose?: ArmPose;
+  /** Descruza pernas cruzadas da pose gerada (ver uncrossLegs em skin.ts). */
+  uncrossLegs?: boolean;
+  /** |x| do pivô coxa/canela em fração da altura (padrão .09; pernas
+   *  estreitas pedem menos, senão o balanço vira órbita e cruza). */
+  legBoneX?: number;
   /** Cor multiplicativa opcional (clona materiais). */
   tint?: number;
   /** false = sem skinning (carro): malha rígida, pose() vira no-op. */
@@ -87,6 +92,10 @@ export const GLB_MODELS: Record<ActorId, GlbModelConfig> = {
     url: null,
     loadUrl: () => import('./data/parceira').then(m => m.default),
     height: 1.68, yawOffset: 0, armPose: 'down',
+    // Referência com pernas cruzadas: descruza na geometria e alinha o
+    // pivô das pernas ao centro real delas (pedido do Paulo: pernas
+    // normais andando, sem cruzar).
+    uncrossLegs: true, legBoneX: .05,
   },
   vampiro: { url: null, height: 2.45, yawOffset: 0 },
   lobisomem: { url: null, height: 2.9, yawOffset: 0 },

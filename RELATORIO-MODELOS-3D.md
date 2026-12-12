@@ -180,3 +180,39 @@ esticada antes; caçador (1,86 m) e parceira (1,68 m) íntegros depois
 nesta máquina para capturar o jogo rodando; a verificação visual foi o
 render offline com a mesma transformação de normalização do jogo —
 confirmação final é no celular do Paulo.
+
+## Névoa e pernas da parceira — 2026-12-11 (feedback do Paulo)
+
+Prints do Paulo: névoa lavando a cena (cinza-esverdeada, sem contraste) e
+parceira andando com as pernas cruzadas (pose da referência).
+
+**Névoa refeita** (`Scene.tsx`, `palette.ts`):
+- Fog global: cor azul-marinho profundo (antes clara/esverdeada) e
+  densidade 0,0072 → 0,0039 à noite (chuva 0,0082) — só fecha o horizonte.
+- Névoa visível agora é localizada e baixa: `GroundMist`, bancos
+  horizontais suaves perto do chão ao redor do jogador (1 InstancedMesh,
+  alpha radial + deriva no shader, some perto da câmera/longe/de dia,
+  engrossa na chuva) e bancos fixos ~2× mais densos no cemitério, casa
+  assombrada e floresta.
+- Noite com contraste: exposição 1,18 → 1,12, ambiente/hemisfério/IBL
+  contidos, saturação e contraste leves no FilmPass; céu escuro com
+  estrelas/lua e luz quente de diner/postes recortando.
+
+**Pernas da parceira** (`skin.ts: uncrossLegs`, `models.ts`, `GlbActor.tsx`):
+- Medido na geometria: pernas em tesoura (coxa L z=+0,017 vira canela
+  z=-0,014; R o contrário) convergindo p/ x≈±0,04-0,06.
+- `uncrossLegs` desloca cada faixa de altura das pernas para linhas
+  retas x=±0,084 m, z≈+0,015 (centroides medidos depois: x ±0,076-0,085,
+  z +0,011..+0,020 em todas as faixas), suavizado e sumindo no quadril;
+  pesos de skinning calculados sobre a geometria já corrigida.
+- Pivô coxa/canela alinhado ao centro real da perna (`legBoneX: .05`;
+  padrão .09 mantido p/ o caçador de postura aberta) — sem órbita que
+  cruza ao balançar. Teste de regressão em `glb.test.ts`.
+- Limite honesto: mãos nos bolsos e textura riscada continuam; a
+  regeneração com rig no Tripo substituirá o modelo.
+
+**Evidências:** testes 147/147, `tsc` limpo, builds normal e Pages OK,
+`docs/` atualizado. Render offline de conferência (software, sem EGL;
+mesma matemática de fog e descruzamento, modelos reais andando):
+`cena-nevoa.png` na biblioteca, script em
+`modelos-3d/render_cena_nevoa.py`. Confirmação final no celular.

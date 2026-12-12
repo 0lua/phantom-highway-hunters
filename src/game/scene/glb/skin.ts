@@ -50,11 +50,20 @@ export const BONE_REST: Record<BoneName, [number, number, number]> = {
   shinR: [.095, .28, 0],
 };
 
-export function boneRestPositions(height: number): Record<BoneName, [number, number, number]> {
+export function boneRestPositions(
+  height: number,
+  legBoneX?: number,
+): Record<BoneName, [number, number, number]> {
   const out = {} as Record<BoneName, [number, number, number]>;
   for (const name of BONE_ORDER) {
     const [x, y, z] = BONE_REST[name];
-    out[name] = [x * height, y * height, z * height];
+    // Pivô da perna alinhado ao centro real da perna do modelo: o padrão
+    // (±.09 da altura) serve para a postura aberta do caçador, mas a
+    // parceira tem pernas estreitas (±.05) — com o pivô longe do centro
+    // da perna, o balanço vira órbita e as pernas se cruzam ao andar.
+    const isLeg = name.startsWith('thigh') || name.startsWith('shin');
+    const bx = isLeg && legBoneX !== undefined ? Math.sign(x) * legBoneX : x;
+    out[name] = [bx * height, y * height, z * height];
   }
   return out;
 }
@@ -170,6 +179,85 @@ export function floatAttributeValues(attr: {
     }
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Descruzar pernas da pose gerada (parceira: referência com pernas
+// cruzadas em tesoura — coxa esquerda à frente vira canela atrás, e as
+// pernas convergem para o centro). Andando com skinning por região, isso
+// vira perna cruzada o tempo todo; o Paulo pediu pernas normais.
+//
+// Correção na geometria já normalizada (pés em y=0, altura = height):
+// mede o centroide de cada perna em faixas de altura e desloca os
+// vértices da faixa para uma linha central reta (x = ±legBoneX·height,
+// z ≈ 0), preservando a forma da perna (deslocamento rígido por faixa,
+// suavizado entre faixas e sumindo no quadril). Só abaixo do quadril e
+// perto do eixo — camisa/cabelo/braços não são tocados.
+// ---------------------------------------------------------------------------
+export function uncrossLegs(
+  positions: Float32Array,
+  height: number,
+  legBoneX = .05,
+): void {
+  const binH = .04 * height;
+  const binCount = Math.ceil(.52 * height / binH);
+  // Centroide por faixa e lado (só vértices plausíveis de perna).
+  const sums = new Float64Array(binCount * 2 * 3); // [bin][side][x,z,n]
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!; const y = positions[i + 1]!; const z = positions[i + 2]!;
+    if (y >= .52 * height || Math.abs(x) > .11 * height) continue;
+    const bin = Math.min(binCount - 1, Math.floor(y / binH));
+    const side = x < 0 ? 0 : 1;
+    const o = (bin * 2 + side) * 3;
+    sums[o] = sums[o]! + x; sums[o + 1] = sums[o + 1]! + z; sums[o + 2] = sums[o + 2]! + 1;
+  }
+  const centers: ([number, number] | null)[][] = [];
+  for (let bin = 0; bin < binCount; bin++) {
+    centers.push([0, 1].map(side => {
+      const o = (bin * 2 + side) * 3;
+      const n = sums[o + 2]!;
+      return n > 8 ? [sums[o]! / n, sums[o + 1]! / n] as [number, number] : null;
+    }));
+  }
+  // Preenche faixas vazias e suaviza entre vizinhas (sem degrau na malha).
+  for (let side = 0; side < 2; side++) {
+    let last: [number, number] = [side === 0 ? -legBoneX * height : legBoneX * height, 0];
+    for (let bin = 0; bin < binCount; bin++) {
+      const c = centers[bin]![side];
+      if (c) last = c; else centers[bin]![side] = last;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const prev = centers.map(row => row[side]!);
+      for (let bin = 0; bin < binCount; bin++) {
+        const a = prev[Math.max(0, bin - 1)]!; const b = prev[bin]!;
+        const c = prev[Math.min(binCount - 1, bin + 1)]!;
+        centers[bin]![side] = [(a[0] + 2 * b[0] + c[0]) / 4, (a[1] + 2 * b[1] + c[1]) / 4];
+      }
+    }
+  }
+  const targetZ = .008 * height;
+  for (let i = 0; i < positions.length; i += 3) {
+    const x = positions[i]!; const y = positions[i + 1]!; const z = positions[i + 2]!;
+    const t = y / height;
+    if (t >= .52 || Math.abs(x) > .13 * height) continue;
+    // Peso: cheio da canela até o meio da coxa, some no quadril.
+    const w = sstep(.52, .40, t);
+    if (w <= 0) continue;
+    const bin = Math.min(binCount - 1, Math.floor(y / binH));
+    // Mistura os lados perto do eixo para não rasgar a virilha.
+    const blendR = sstep(-.018 * height, .018 * height, x);
+    let dx = 0; let dz = 0;
+    for (const side of [0, 1] as const) {
+      const share = side === 1 ? blendR : 1 - blendR;
+      if (share <= 0) continue;
+      const [cx, cz] = centers[bin]![side]!;
+      const targetX = (side === 1 ? legBoneX : -legBoneX) * height;
+      dx += share * (targetX - cx);
+      dz += share * (targetZ - cz);
+    }
+    positions[i] = x + dx * w;
+    positions[i + 2] = z + dz * w;
+  }
 }
 
 // ---------------------------------------------------------------------------

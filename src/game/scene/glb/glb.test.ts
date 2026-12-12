@@ -4,7 +4,8 @@ import { createElement } from 'react';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  applyPose, dominantBone, floatAttributeValues, normalizeTransform, skinWeights,
+  applyPose, boneRestPositions, dominantBone, floatAttributeValues,
+  normalizeTransform, skinWeights, uncrossLegs,
   BONE_ORDER, BONE_PARENT, type BoneLike, type BoneName,
 } from './skin';
 import {
@@ -217,6 +218,55 @@ describe('desquantização (regressão dos prints de 2026-12-11)', () => {
     // Depois de desquantizar, escalar p/ metros não perde nada.
     const scaled = new Float32Array(values.map(v => v * 1.68));
     expect(scaled[0]).toBeCloseTo(1.68, 5);
+  });
+});
+
+describe('uncrossLegs (pernas da parceira)', () => {
+  it('tesoura vira duas linhas retas paralelas; tronco não mexe', () => {
+    // Pernas sintéticas cruzadas em z e convergindo p/ o centro, como a
+    // referência da parceira: coxa L à frente/canela L atrás, e vice-versa.
+    const h = 1.68; const pts: number[] = [];
+    for (let yi = 0; yi <= 20; yi++) {
+      const y = yi / 20 * .5 * h;
+      const cross = Math.cos(yi / 20 * Math.PI); // +1 coxa, -1 canela
+      for (const side of [-1, 1]) {
+        for (let k = 0; k < 12; k++) {
+          const a = k / 12 * Math.PI * 2;
+          pts.push(
+            side * .035 * h + Math.cos(a) * .035,
+            y,
+            side * cross * .045 + Math.sin(a) * .035,
+          );
+        }
+      }
+    }
+    pts.push(0, .8 * h, 0, .2, .8 * h, .1); // tronco/braço: intocados
+    const pos = new Float32Array(pts);
+    uncrossLegs(pos, h, .05);
+    const centroid = (y0: number, y1: number, side: number) => {
+      let sx = 0; let sz = 0; let n = 0;
+      for (let i = 0; i < pos.length; i += 3) {
+        if (pos[i + 1]! >= y0 && pos[i + 1]! < y1 && Math.sign(pos[i]!) === side) {
+          sx += pos[i]!; sz += pos[i + 2]!; n++;
+        }
+      }
+      return [sx / n, sz / n];
+    };
+    for (const [y0, y1] of [[0, .15 * h], [.15 * h, .3 * h], [.3 * h, .42 * h]] as const) {
+      const [lx, lz] = centroid(y0, y1, -1);
+      const [rx, rz] = centroid(y0, y1, 1);
+      expect(lx).toBeCloseTo(-.05 * h, 1); // perna esquerda na sua linha
+      expect(rx).toBeCloseTo(.05 * h, 1);
+      expect(Math.abs(lz!)).toBeLessThan(.02); // sem tesoura em z
+      expect(Math.abs(rz!)).toBeLessThan(.02);
+    }
+    expect(pos[pos.length - 6]).toBe(0);
+    expect(pos[pos.length - 3]).toBeCloseTo(.2);
+    // Pivô alinhado ao centro da perna estreita.
+    const rest = boneRestPositions(h, .05);
+    expect(rest.thighL[0]).toBeCloseTo(-.05 * h);
+    expect(rest.shinR[0]).toBeCloseTo(.05 * h);
+    expect(boneRestPositions(h).thighR[0]).toBeCloseTo(.09 * h); // padrão intacto
   });
 });
 

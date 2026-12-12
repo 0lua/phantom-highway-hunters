@@ -10,8 +10,12 @@ export type Palette = Record<typeof roles[number], Color>;
 const srgb = (r: number, g: number, b: number) => new Color().setRGB(r, g, b, SRGBColorSpace);
 function gradeNight(palette: Palette): Palette {
   palette.moon.lerp(srgb(.58, .7, 1), .68); // luar azul, não esverdeado
-  palette.fog.lerp(srgb(.045, .075, .14), .62).multiplyScalar(.92); // fog azul profundo
-  palette.sky.lerp(srgb(.03, .055, .11), .62);
+  // Fog/ céu bem escuros: a névoa antiga (clara, esverdeada) lavava a
+  // cena e matava o contraste da noite nos prints do Paulo. A névoa
+  // visível agora é localizada e baixa (GroundMist na Scene); o fog
+  // global só fecha o horizonte em azul-marinho profundo.
+  palette.fog.lerp(srgb(.028, .045, .09), .86);
+  palette.sky.lerp(srgb(.014, .028, .068), .82);
   palette.day.lerp(srgb(.55, .64, .72), .55); // dia pálido azul-acinzentado
   palette.ghost.lerp(srgb(.55, .78, .82), .35); // fantasma ciano frio
   return palette;

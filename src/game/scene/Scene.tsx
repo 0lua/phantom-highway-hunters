@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, Mesh, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, Vector3, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, InstancedMesh, Mesh, Object3D, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, Vector3, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
 import { World } from './World';
 import { Player, type PlayerHandle } from './Player';
 import { Vehicle, type VehicleHandle } from './Vehicle';
@@ -43,8 +43,9 @@ function FilmPass() {
           + bright(vUv + vec2(px.x * 6., -px.y * 6.)) + bright(vUv + vec2(-px.x * 6., px.y * 6.));
         col += glow * .085;
         float luma = dot(col, vec3(.2126, .7152, .0722));
-        col = mix(vec3(luma), col, 1.1); // saturação leve, noite sem desbotar
-        col = col * 1.04 + vec3(.0035, .004, .006); // pretos azulados, não mortos
+        col = mix(vec3(luma), col, 1.18); // saturação: noite viva, sem desbotar
+        col = (col - .18) * 1.07 + .18; // contraste em torno dos meios-tons
+        col = col * 1.02 + vec3(.0012, .0018, .0035); // pretos azulados, não mortos
         float vignette = smoothstep(.92, .22, length(vUv - .5));
         col *= mix(.6, 1., vignette);
         float grain = fract(sin(dot(vUv * resolution, vec2(12.9898, 78.233)) + clock) * 43758.5453);
@@ -108,6 +109,118 @@ function Inputs() {
     return () => { window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('mousemove', move); window.removeEventListener('mousedown', down); window.removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', lockChange); controls.keys.clear(); };
   }, []);
   return null;
+}
+/**
+ * Névoa baixa localizada: bancos horizontais suaves perto do chão, em vez
+ * do fog global claro que lavava a cena inteira (feedback do Paulo). Um
+ * InstancedMesh segue o jogador (grade de 6 m p/ não nadar) e outro fica
+ * fixo, mais denso, nos lugares assombrados (cemitério, casa, floresta).
+ * Alpha radial + deriva lenta no shader; some perto da câmera e longe.
+ */
+function GroundMist({ palette: p }: { palette: Palette }) {
+  const near = useRef<InstancedMesh>(null);
+  const haunted = useRef<InstancedMesh>(null);
+  const material = useMemo(() => new ShaderMaterial({
+    transparent: true, depthWrite: false, fog: false,
+    uniforms: {
+      tint: { value: p.moon.clone().lerp(new Color(1, 1, 1), .25) },
+      clock: { value: 0 }, strength: { value: 1 },
+    },
+    vertexShader: `varying vec2 vUv; varying vec3 vWorld;
+      void main(){ vUv = uv;
+        vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.);
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp; }`,
+    fragmentShader: `uniform vec3 tint; uniform float clock; uniform float strength;
+      varying vec2 vUv; varying vec3 vWorld;
+      void main(){
+        float r = length(vUv - .5) * 2.;
+        float body = pow(max(0., 1. - r), 2.2);
+        float drift = .55 + .45 * sin(vWorld.x * .07 + clock * .05)
+          * sin(vWorld.z * .06 - clock * .037);
+        float dist = distance(cameraPosition, vWorld);
+        float fade = smoothstep(5., 16., dist) * (1. - smoothstep(75., 135., dist));
+        gl_FragColor = vec4(tint, body * drift * fade * .16 * strength);
+      }`,
+  }), [p]);
+  const hauntedMaterial = useMemo(() => {
+    const m = material.clone();
+    m.uniforms['strength'] = { value: 1.9 };
+    return m;
+  }, [material]);
+  useEffect(() => () => { material.dispose(); hauntedMaterial.dispose(); }, [material, hauntedMaterial]);
+
+  const layout = (mesh: InstancedMesh, patches: [number, number, number, number][]) => {
+    const dummy = new Object3D();
+    patches.forEach(([x, y, z, scale], i) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(-Math.PI / 2, 0, (i * 2.399) % Math.PI);
+      dummy.scale.set(scale, scale * .62, 1);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.count = patches.length;
+  };
+  // Bancos ao redor do jogador (offsets locais determinísticos).
+  const nearPatches = useMemo<[number, number, number, number][]>(() => {
+    const out: [number, number, number, number][] = [];
+    for (let i = 0; i < 52; i++) {
+      const a = i * 2.39996; const r = 9 + (i % 13) * 5.4 + Math.sin(i * 7.3) * 3;
+      out.push([Math.cos(a) * r, .32 + (i % 4) * .22, Math.sin(a) * r, 13 + (i % 5) * 4.5]);
+    }
+    return out;
+  }, []);
+  // Bancos fixos e mais densos nos lugares assombrados.
+  const hauntedPatches = useMemo<[number, number, number, number][]>(() => {
+    const spots: [number, number][] = [[36, -88], [-65, -195], [110, -240]];
+    const out: [number, number, number, number][] = [];
+    for (const [cx, cz] of spots) {
+      for (let i = 0; i < 16; i++) {
+        const a = i * 2.39996 + cx; const r = 4 + (i % 7) * 4.6;
+        const x = cx + Math.cos(a) * r; const z = cz + Math.sin(a) * r;
+        out.push([x, terrainHeight(x, z) + .4 + (i % 3) * .25, z, 11 + (i % 4) * 4]);
+      }
+    }
+    return out;
+  }, []);
+  useEffect(() => {
+    if (near.current) layout(near.current, nearPatches);
+    if (haunted.current) layout(haunted.current, hauntedPatches);
+    // layout é estável o bastante; roda uma vez na montagem.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nearPatches, hauntedPatches]);
+
+  useFrame(({ clock }) => {
+    const s = useGame.getState().sim;
+    const daylight = Math.max(0, Math.sin((s.hour - 6) / 12 * Math.PI));
+    // Névoa é da noite: some de dia, engrossa na chuva.
+    const strength = (1 - daylight * .92) * (s.weather === 'chuva' ? 1.5 : 1);
+    for (const m of [material, hauntedMaterial]) {
+      const c = m.uniforms['clock']; if (c) c.value = clock.elapsedTime;
+    }
+    const sn = material.uniforms['strength']; if (sn) sn.value = strength;
+    const sh = hauntedMaterial.uniforms['strength']; if (sh) sh.value = strength * 1.9;
+    if (near.current) {
+      const snap = 6;
+      near.current.position.set(
+        Math.round(s.player.x / snap) * snap,
+        terrainHeight(s.player.x, s.player.z),
+        Math.round(s.player.z / snap) * snap);
+      near.current.visible = strength > .03;
+    }
+    if (haunted.current) haunted.current.visible = strength > .03;
+  });
+  return <>
+    <instancedMesh ref={near} args={[undefined, undefined, nearPatches.length]}
+      material={material} renderOrder={6} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </instancedMesh>
+    <instancedMesh ref={haunted} args={[undefined, undefined, hauntedPatches.length]}
+      material={hauntedMaterial} renderOrder={6} frustumCulled={false}>
+      <planeGeometry args={[1, 1]} />
+    </instancedMesh>
+  </>;
 }
 function SceneContent({ palette: p }: { palette: Palette }) {
   const player = useRef<PlayerHandle>(null); const car = useRef<VehicleHandle>(null); const monsters = useRef<MonstersHandle>(null);
@@ -179,11 +292,14 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     fogColor.copy(p.fog).lerp(p.day, daylight * .72); scene.background = fogColor;
     if (scene.fog instanceof FogExp2) {
       scene.fog.color.copy(fogColor);
-      scene.fog.density = s.weather === 'chuva' ? .0105 : .0072 - daylight * .004;
+      // Fog global só fecha o horizonte: denso demais, ele lavava a cena
+      // de cinza-esverdeado e matava o contraste (prints do Paulo). A
+      // névoa que se vê é a baixa e localizada do GroundMist.
+      scene.fog.density = s.weather === 'chuva' ? .0082 : .0039 - daylight * .0014;
     }
     // exposição e IBL acompanham o ciclo: noite contrastada, dia sem estourar
-    gl.toneMappingExposure = 1.18 - daylight * .2;
-    scene.environmentIntensity = .34 + daylight * .38;
+    gl.toneMappingExposure = 1.12 - daylight * .16;
+    scene.environmentIntensity = .27 + daylight * .42;
     skyTop.copy(p.sky).lerp(p.day, daylight * .85);
     const duskUniform = skyMaterial.uniforms['duskAmount']; if (duskUniform) duskUniform.value = dusk;
     if (sky.current) sky.current.position.set(s.player.x, 0, s.player.z);
@@ -200,10 +316,10 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     }
     // ambiente frio e contido: quem manda na cena é a lua + luzes quentes
     if (ambient.current) {
-      ambient.current.intensity = .2 + daylight * .5;
+      ambient.current.intensity = .15 + daylight * .55;
       ambient.current.color.copy(p.moon).lerp(p.paper, daylight * .8);
     }
-    if (hemi.current) hemi.current.intensity = .5 + daylight * .55;
+    if (hemi.current) hemi.current.intensity = .4 + daylight * .62;
     if (moon.current) { moon.current.visible = daylight < .3; moon.current.position.set(s.player.x - 150, 100, s.player.z - 220); }
     const starFade = Math.max(0, 1 - daylight * 2.6);
     if (stars.current) { stars.current.visible = starFade > .02; stars.current.position.set(s.player.x, 0, s.player.z); }
@@ -260,13 +376,14 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (!ready.current && car.current) { const wrapper = gl.domElement.parentElement; if (wrapper) wrapper.dataset['sceneReady'] = '1'; ready.current = true; }
   });
   return <>
-    <fogExp2 attach="fog" args={[p.fog, .0072]} />
+    <fogExp2 attach="fog" args={[p.fog, .0039]} />
+    <GroundMist palette={p} />
     {/* céu em gradiente (1 draw call): zênite escuro, horizonte = cor do fog */}
     <mesh ref={sky} material={skyMaterial} renderOrder={-10} frustumCulled={false}>
       <sphereGeometry args={[600, 24, 14]} />
     </mesh>
-    <ambientLight ref={ambient} color={p.moon} intensity={.2} />
-    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .5]} />
+    <ambientLight ref={ambient} color={p.moon} intensity={.15} />
+    <hemisphereLight ref={hemi} args={[p.moon, p.ground, .4]} />
     {/* única luz com sombra da cena: frustum justo ao redor do jogador */}
     <directionalLight ref={sun} position={[-52, 58, -76]} intensity={1.6} castShadow
       shadow-mapSize={COARSE_POINTER ? [1024, 1024] : [2048, 2048]}
@@ -319,7 +436,7 @@ export function GameScene({ palette }: { palette: Palette }) {
       // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
       // dois no quad final, sobre a imagem HDR). Sombras suaves PCF.
       gl.toneMapping = ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.18;
+      gl.toneMappingExposure = 1.12;
       gl.outputColorSpace = SRGBColorSpace;
       gl.shadowMap.type = PCFSoftShadowMap;
     }}><SceneContent palette={palette} /></Canvas>;

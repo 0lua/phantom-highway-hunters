@@ -24,7 +24,7 @@ import {
 } from './models';
 import {
   applyPose, boneRestPositions, floatAttributeValues, normalizeTransform, skinWeights,
-  BONE_ORDER, BONE_PARENT, type BoneName, type GlbPose,
+  uncrossLegs, BONE_ORDER, BONE_PARENT, type BoneName, type GlbPose,
 } from './skin';
 
 export type GlbActorHandle = {
@@ -99,6 +99,13 @@ function prepareModel(scene: Object3D, cfg: GlbModelConfig, cacheKey: string): P
       }
     }
     geometry.applyMatrix4(normalize.clone().multiply(mesh.matrixWorld));
+    if (cfg.uncrossLegs) {
+      // Pernas cruzadas da pose gerada viram linhas retas antes do
+      // skinning (pesos calculados já sobre a geometria corrigida).
+      const pos = geometry.attributes['position']!;
+      uncrossLegs(pos.array as Float32Array, cfg.height, cfg.legBoneX);
+      pos.needsUpdate = true;
+    }
     if (skinned) {
       const pos = geometry.attributes['position']!;
       const skinIndex = new Uint16Array(pos.count * 4);
@@ -177,8 +184,8 @@ export const GlbActor = forwardRef<GlbActorHandle, GlbActorProps>(function GlbAc
   const needsClone = mutableMaterial || tint !== undefined;
 
   const built = useMemo(() => {
-    const cacheKey = [url, cfg.height, cfg.yawOffset, cfg.fitLength ?? '', cfg.skinned !== false]
-      .join('|');
+    const cacheKey = [url, cfg.height, cfg.yawOffset, cfg.fitLength ?? '', cfg.skinned !== false,
+      cfg.uncrossLegs ?? false, cfg.legBoneX ?? ''].join('|');
     const prepared = prepareModel(scene, cfg, cacheKey);
     const group = new Group();
     group.visible = false; // aparece no primeiro pose()/draw do ator
@@ -188,7 +195,7 @@ export const GlbActor = forwardRef<GlbActorHandle, GlbActorProps>(function GlbAc
     let bones: Record<BoneName, Bone> | null = null;
     let skeleton: Skeleton | null = null;
     if (cfg.skinned !== false) {
-      const rest = boneRestPositions(cfg.height);
+      const rest = boneRestPositions(cfg.height, cfg.legBoneX);
       bones = {} as Record<BoneName, Bone>;
       for (const name of BONE_ORDER) {
         const bone = new Bone();
