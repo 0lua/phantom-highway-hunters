@@ -22,18 +22,23 @@ function ctx(player: { x: number; z: number; yaw?: number }, extra: Partial<Part
 const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 describe('Parceira caçadora', () => {
-  it('nasce no diner, perto do save, sem bloquear porta nem save', () => {
+  it('nasce lado a lado com o Mercer no ponto inicial, sem bloquear nada', () => {
     const npc = createPartner();
     expect(npc.x).toBe(PARTNER_SPAWN.x);
     expect(npc.z).toBe(PARTNER_SPAWN.z);
     expect(pointInObstacle(npc.x, npc.z, PARTNER_RADIUS)).toBeNull();
-    expect(dist(npc, { x: -15, z: 12 })).toBeGreaterThan(2); // não tampa o save
-    expect(dist(npc, { x: -15, z: 12 })).toBeLessThan(6); // mas está no diner
+    // Pose de dupla: ~1,7 m do spawn dele (5, 20), mesma direção (diner).
+    expect(dist(npc, { x: 5, z: 20 })).toBeGreaterThan(1.3);
+    expect(dist(npc, { x: 5, z: 20 })).toBeLessThan(2.2);
+    expect(npc.yaw).toBeCloseTo(Math.PI);
+    expect(dist(npc, { x: -15, z: 12 })).toBeGreaterThan(6); // longe do save
     expect(npc.riding).toBe(false);
+    expect(nearPartner(npc, { x: 5, z: 20 })).toBe(true); // conversa já no início
   });
 
-  it('vem ao encontro, para a ~3 m e encara o jogador parado', () => {
+  it('vem ao encontro, para perto e encara o jogador parado', () => {
     const npc = createPartner();
+    npc.x = -16.6; npc.z = 10.4; // longe: porta do diner
     const player = { x: 5, z: 20, yaw: Math.PI }; // spawn do Mercer
     for (let i = 0; i < 60 * 12; i++) stepPartner(npc, ctx(player), DT);
     expect(dist(npc, player)).toBeGreaterThan(2.1);
@@ -139,10 +144,13 @@ describe('Parceira caçadora', () => {
     expect(nearbyInteraction(s)).toBe('Falar com a parceira');
     expect(interact(s)).toBeUndefined(); // não é save nem entrada no carro
     expect(s.driving).toBe(false);
-    expect(s.notice).toBe(PARTNER_LINES[0]);
-    expect(s.notice).toContain('dessa vez eu dirijo na volta');
+    // Legenda própria da dupla: não disputa o aviso do jogo.
+    expect(s.partnerSpeech).toBe(PARTNER_LINES[0]);
+    expect(s.partnerSpeech).toContain('dessa vez eu dirijo na volta');
+    expect(s.partnerSpeechUntil).toBeGreaterThan(s.time);
+    expect(s.notice).not.toContain('Parceira');
     interact(s);
-    expect(s.notice).toBe(PARTNER_LINES[1]);
+    expect(s.partnerSpeech).toBe(PARTNER_LINES[1]);
     expect(partnerLine(PARTNER_LINES.length)).toBe(PARTNER_LINES[0]); // gira
   });
 
@@ -155,6 +163,7 @@ describe('Parceira caçadora', () => {
     // No diner: E salva (ela nasce ali e não pode roubar o save).
     const byDiner = createGame(); byDiner.mode = 'playing';
     byDiner.player.x = -15; byDiner.player.z = 12;
+    byDiner.partner.x = -13; byDiner.partner.z = 12; // colada nele no save
     expect(nearPartner(byDiner.partner, byDiner.player)).toBe(true);
     expect(interactionTarget(byDiner)).toBe('diner');
     expect(interact(byDiner)).toBe('save');

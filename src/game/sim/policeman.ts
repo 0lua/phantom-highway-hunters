@@ -1,7 +1,7 @@
 // Policial NPC da Delegacia de Ashwood (lógica pura, sem React/Three).
 //
-// Ele patrulha o quintal da frente da delegacia — entre a cerca (x=19) e a
-// fachada (x=22, porta em z=-150) — de um lado a outro da porta, com pausa
+// Ele patrulha o quintal da frente da delegacia — entre a cerca (x=17,5) e
+// a fachada (x=21, porta em z=-150) — de um lado a outro da porta, com pausa
 // nas pontas olhando para a estrada. Quando o jogador chega perto ele para
 // e encara o jogador (a conversa é pelo E/botão Ação, via engine.interact).
 // Não bloqueia nada: a colisão é só um empurrão suave para o jogador não
@@ -56,7 +56,7 @@ export function stepPoliceman(npc: Policeman, player: { x: number; z: number }, 
     npc.moving = true;
     const awayX = dist > .01 ? -dx / dist : 1;
     const awayZ = dist > .01 ? -dz / dist : npc.dir;
-    npc.x = Math.max(19.75, Math.min(21, npc.x + awayX * 1.6 * dt));
+    npc.x = Math.max(POLICEMAN_X - .65, Math.min(POLICEMAN_X + .6, npc.x + awayX * 1.6 * dt));
     npc.z = Math.max(POLICEMAN_Z_MIN - .6, Math.min(POLICEMAN_Z_MAX + .6, npc.z + awayZ * 1.6 * dt));
     npc.yaw = dampAngle(npc.yaw, Math.atan2(dx, dz), 5, dt);
     return;

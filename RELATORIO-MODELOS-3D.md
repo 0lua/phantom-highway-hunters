@@ -283,3 +283,28 @@ mesma matemática de fog e descruzamento, modelos reais andando):
   alternando sem torção. Caçador conferido, sem alteração. Prova:
   `parceira-pernas.png` na biblioteca (frente/lado parada e andando).
 - Testes 164/164, tsc limpo, builds normal e Pages OK.
+
+## Grama/chão/casas + câmera GTA + dupla (pedidos do Paulo, 2026-12-11 22:24)
+
+- **Grama e chão**: 9.786 tufos instanciados balançando ao vento
+  (acostamento, quintais, cemitério, cercas; nunca em pista/interior),
+  LOD por chunks até ~105 m; chão com textura de terra/capim/cascalho,
+  manchas instanciadas, asfalto gasto com remendos e acostamento de
+  cascalho dos dois lados; trilhas de terra até a porta de cada casa.
+  Prova: `cena-grama-casas.png` na biblioteca.
+- **Casas maiores**: 15 casas ×1,35 (12,2–16,2 m, beiral 6,6–8,4 m,
+  2 andares, porta 1,2×2,9 m, pé-direito 3,45 m); mercado, delegacia,
+  casa assombrada e prédios abandonados maiores; colisores/interiores
+  derivados da mesma fonte. Interior segue um cômodo (2º andar é
+  fachada).
+- **Câmera estilo GTA** (`sim/camera.ts`): atrás do ombro (braço
+  3,95 m, offset 0,78 m, FOV 62°), atraso elástico, mira por cima do
+  ombro segurando Atirar (2,2 m, FOV 50°), colisão/teto respeitados,
+  free-look no arraste sem virar o personagem + recentralização suave,
+  carro com câmera que abre com a velocidade. Atenção: no toque,
+  arrastar não vira mais o Mercer — virar é pelo joystick.
+- **Dupla**: spawn lado a lado olhando na mesma direção, slot próximo
+  ao lado/atrás, falas contextuais pt-BR com cooldown em legenda
+  própria (carro, monstro, pista, caso, lugar assombrado,
+  amanhecer/anoitecer), gestos de cabeça/corpo para o foco.
+- Testes 208/208, tsc limpo, builds normal e Pages OK.

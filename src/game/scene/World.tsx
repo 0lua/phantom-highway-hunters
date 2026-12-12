@@ -19,10 +19,11 @@ import { assetUrl } from '@/lib/asset-url';
 import { terrainHeight } from '../sim/content';
 import {
   ABANDONED_BUILDINGS, BARN, CHAPEL, DINER, GRAVESTONES, GRAVEYARD, HAUNTED,
-  HOUSES, MAUSOLEUM, MOTEL, TREES, WATER_TOWER, seeded, specOf, type HouseSpec,
+  DIRT_PATHS, HOUSES, MAUSOLEUM, MOTEL, TREES, WATER_TOWER, seeded, specOf, type HouseSpec,
 } from '../sim/world';
 import type { Palette } from './palette';
-import { makeTextures, roughnessOf, type TextureSet } from './textures';
+import { makeTextures, retile, roughnessOf, type TextureSet } from './textures';
+import { Grass, GroundPatches } from './grass';
 import { useGame } from '../store';
 import {
   AbandonedCars, Box, DeadTrees, DirtPath, Fences, GroundDetail, Instances,
@@ -37,49 +38,53 @@ const HOUSE_TINTS = ['paper', 'dust', 'stone', 'leaves', 'rust', 'cloth', 'amber
 function House({ spec, palette: p, tex }: { spec: HouseSpec; palette: Palette; tex: TextureSet }) {
   const wallMap = spec.wall === 'brick' ? tex.brick : spec.wall === 'siding' ? tex.siding : tex.stone;
   const tint = p[HOUSE_TINTS[spec.tint % HOUSE_TINTS.length] ?? 'paper'];
-  const floors = spec.h > 6 ? [1.9, 4.4] : [2];
-  const frontWindows = [-spec.w / 4 - .6, spec.w / 4 + .6];
+  const floors = spec.h > 6.2 ? [2, spec.h - 2.1] : [2];
+  const frontWindows = [-spec.w / 3.1, spec.w / 3.1];
+  const roofH = 2.9;
   return <group position={[spec.x, terrainHeight(spec.x, spec.z), spec.z]} rotation={[0, spec.yaw, 0]}>
     <Box pos={[0, -.5, 0]} size={[spec.w + .5, 1.4, spec.d + .5]} color={p.stone} map={tex.stone} />
     {spec.enterable
       ? <Shell spec={specOf(`casa-${spec.x}-${spec.z}`)} palette={p} height={spec.h}
-          wall={tint} wallMap={wallMap} ceilY={3.15} floor={p.wood} floorMap={tex.wood} door={p.wood} />
+          wall={tint} wallMap={wallMap} ceilY={3.45} floor={p.wood} floorMap={tex.wood} door={p.wood} />
       : <Box pos={[0, spec.h / 2, 0]} size={[spec.w, spec.h, spec.d]} color={tint} map={wallMap} />}
-    {spec.roof === 'gable' && <RoofPrism pos={[0, spec.h, 0]} w={spec.w + 1} h={2.3} d={spec.d + 1} color={p.paper} map={tex.shingle} />}
-    {spec.roof === 'hip' && <mesh position={[0, spec.h + 1.15, 0]} rotation={[0, Math.PI / 4, 0]} scale={[spec.w / 8.4, 1, spec.d / 8.4]} castShadow>
-      <coneGeometry args={[6.2, 2.3, 4]} /><meshStandardMaterial color={p.cloth} map={tex.shingle} bumpMap={tex.shingle} bumpScale={.3} roughnessMap={roughnessOf(tex.shingle) ?? null} roughness={.98} envMapIntensity={.35} />
+    {spec.roof === 'gable' && <RoofPrism pos={[0, spec.h, 0]} w={spec.w + 1.2} h={roofH} d={spec.d + 1.2} color={p.paper} map={tex.shingle} />}
+    {spec.roof === 'hip' && <mesh position={[0, spec.h + roofH / 2, 0]} rotation={[0, Math.PI / 4, 0]} scale={[spec.w / 8.4, 1, spec.d / 8.4]} castShadow>
+      <coneGeometry args={[6.2, roofH, 4]} /><meshStandardMaterial color={p.cloth} map={tex.shingle} bumpMap={tex.shingle} bumpScale={.3} roughnessMap={roughnessOf(tex.shingle) ?? null} roughness={.98} envMapIntensity={.35} />
     </mesh>}
     {spec.roof === 'flat' && <Box pos={[0, spec.h + .22, 0]} size={[spec.w + .7, .45, spec.d + .7]} color={p.metal} map={tex.shingle} />}
-    <Box pos={[spec.w / 4, spec.h + 1.7, -spec.d / 5]} size={[.8, 2.2, .8]} color={p.paper} map={tex.brick} />
+    <Box pos={[spec.w / 4, spec.h + 2, -spec.d / 5]} size={[.9, 2.6, .9]} color={p.paper} map={tex.brick} />
     {/* porta (aberta nas casas exploráveis) + janelas da frente */}
     {!spec.enterable && <>
-      <Box pos={[0, 1.35, spec.d / 2 + .06]} size={[1.15, 2.7, .14]} color={p.wood} map={tex.wood} />
-      <mesh position={[.38, 1.35, spec.d / 2 + .16]}><sphereGeometry args={[.055, 8, 6]} /><meshStandardMaterial color={p.amber} metalness={.8} roughness={.3} /></mesh>
+      <Box pos={[0, 1.45, spec.d / 2 + .06]} size={[1.2, 2.9, .14]} color={p.wood} map={tex.wood} />
+      <Box pos={[0, 3.05, spec.d / 2 + .08]} size={[1.7, .3, .16]} color={p.paper} shadow={false} />
+      <mesh position={[.4, 1.1, spec.d / 2 + .16]}><sphereGeometry args={[.055, 8, 6]} /><meshStandardMaterial color={p.amber} metalness={.8} roughness={.3} /></mesh>
     </>}
     {floors.map((y, floor) => frontWindows.map((x, i) =>
-      <WindowUnit key={`${floor}-${i}`} pos={[x, y + .6, spec.d / 2 + .05]} palette={p}
+      <WindowUnit key={`${floor}-${i}`} pos={[x, y + .55, spec.d / 2 + .05]} palette={p} scale={1.18}
         lit={spec.lit && (floor + i) % 2 === 0} boarded={!spec.lit && floor === 0 && i === 1} />))}
-    {[-1, 1].map(side => floors.map((y, floor) =>
-      <WindowUnit key={`${side}-${floor}`} pos={[side * (spec.w / 2 + .05), y + .6, 0]} palette={p}
-        rotationY={side * Math.PI / 2} lit={spec.lit && floor === 0} />))}
+    {[-1, 1].map(side => floors.map((y, floor) => [-spec.d / 4.2, spec.d / 4.2].map((z, i) =>
+      <WindowUnit key={`${side}-${floor}-${i}`} pos={[side * (spec.w / 2 + .05), y + .55, z]} palette={p} scale={1.18}
+        rotationY={side * Math.PI / 2} lit={spec.lit && floor === 0 && i === 0} />)))}
+    {/* faixa entre andares + rodapé: leitura de casa de 2 pavimentos */}
+    {spec.h > 6.2 && <Box pos={[0, 3.55, 0]} size={[spec.w + .18, .22, spec.d + .18]} color={p.paper} shadow={false} />}
     {spec.porch && <group>
-      <Box pos={[0, .28, spec.d / 2 + 1.5]} size={[spec.w * .82, .3, 3]} color={p.wood} map={tex.wood} />
-      <Box pos={[0, 3.15, spec.d / 2 + 1.5]} size={[spec.w * .88, .18, 3.4]} color={p.metal} map={tex.shingle} />
-      {[-1, 1].map(side => <mesh key={side} position={[side * spec.w * .38, 1.7, spec.d / 2 + 2.8]} castShadow>
-        <cylinderGeometry args={[.09, .11, 2.9, 8]} /><meshStandardMaterial color={p.paper} roughness={.8} />
+      <Box pos={[0, .28, spec.d / 2 + 1.7]} size={[spec.w * .82, .3, 3.4]} color={p.wood} map={tex.wood} />
+      <Box pos={[0, 3.55, spec.d / 2 + 1.7]} size={[spec.w * .88, .18, 3.8]} color={p.metal} map={tex.shingle} />
+      {[-1, 1].map(side => <mesh key={side} position={[side * spec.w * .38, 1.85, spec.d / 2 + 3.1]} castShadow>
+        <cylinderGeometry args={[.1, .12, 3.3, 8]} /><meshStandardMaterial color={p.paper} roughness={.8} />
       </mesh>)}
-      <Box pos={[0, .12, spec.d / 2 + 3.3]} size={[2.2, .24, .8]} color={p.stone} map={tex.stone} />
-      {spec.lit && <mesh position={[1.1, 2.6, spec.d / 2 + .25]}>
+      <Box pos={[0, .12, spec.d / 2 + 3.7]} size={[2.4, .24, .8]} color={p.stone} map={tex.stone} />
+      {spec.lit && <mesh position={[1.1, 3, spec.d / 2 + .25]}>
         <sphereGeometry args={[.11, 8, 6]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
       </mesh>}
     </group>}
     {/* caixa de correio + arbustos do quintal */}
-    <group position={[spec.w / 3, 0, spec.d / 2 + 4.4]}>
+    <group position={[spec.w / 3, 0, spec.d / 2 + 5]}>
       <mesh position={[0, .55, 0]}><cylinderGeometry args={[.05, .05, 1.1, 6]} /><meshStandardMaterial color={p.wood} /></mesh>
       <Ball pos={[0, 1.22, 0]} scale={[.24, .17, .42]} color={p.metal} rough={.5} metal={.5} />
     </group>
-    {[-1, 1].map(side => <Ball key={side} pos={[side * spec.w * .42, .55, spec.d / 2 + .7]}
-      scale={[.85, .6, .7]} color={p.pine} rough={1} flat shadow />)}
+    {[-1, 1].map(side => <Ball key={side} pos={[side * spec.w * .42, .65, spec.d / 2 + .8]}
+      scale={[1.05, .72, .85]} color={p.pine} rough={1} flat shadow />)}
   </group>;
 }
 
@@ -87,20 +92,20 @@ function Diner({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <group position={[DINER.x, terrainHeight(DINER.x, DINER.z), DINER.z]}>
     {/* estacionamento */}
     <mesh position={[2, .04, 10]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[30, 13]} /><meshStandardMaterial color={p.paper} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.25} roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
+      <planeGeometry args={[30, 13]} /><meshStandardMaterial color={p.paper} map={retile(tex.asphalt, [3, 1.4])} bumpMap={tex.asphalt} bumpScale={.25} roughness={1} envMapIntensity={.5} />
     </mesh>
     {[-9, -5, -1, 3, 7, 11].map(x => <Box key={x} pos={[x, .07, 12.5]} size={[.14, .02, 5]} color={p.paper} shadow={false} />)}
     <Box pos={[0, .12, 0]} size={[23, .25, 18]} color={p.stone} map={tex.stone} />
     <group position={[0, 0, -3]}>
-      <Shell spec={specOf('diner')} palette={p} height={5} wall={p.dust} wallMap={tex.siding}
+      <Shell spec={specOf('diner')} palette={p} height={5.8} wall={p.dust} wallMap={tex.siding}
         ceilY={3.7} floor={p.paper} floorMap={tex.stone} door={p.glass} />
     </group>
-    <Box pos={[0, 5.15, -3]} size={[18, .35, 10]} color={p.blood} />
-    <Box pos={[0, 5.6, -3]} size={[17.4, .6, 9.4]} color={p.metal} map={tex.shingle} />
-    <Box pos={[-5, 6.3, -4]} size={[2.6, .9, 2]} color={p.chrome} />
-    <mesh position={[4.5, 6.4, -4]}><cylinderGeometry args={[.45, .45, 1.1, 10]} /><meshStandardMaterial color={p.chrome} metalness={.7} roughness={.4} /></mesh>
+    <Box pos={[0, 5.95, -3]} size={[18, .35, 10]} color={p.blood} />
+    <Box pos={[0, 6.4, -3]} size={[17.4, .6, 9.4]} color={p.metal} map={tex.shingle} />
+    <Box pos={[-5, 7.1, -4]} size={[2.6, .9, 2]} color={p.chrome} />
+    <mesh position={[4.5, 7.2, -4]}><cylinderGeometry args={[.45, .45, 1.1, 10]} /><meshStandardMaterial color={p.chrome} metalness={.7} roughness={.4} /></mesh>
     {/* toldo listrado */}
-    {Array.from({ length: 9 }, (_, i) => <Box key={i} pos={[-8 + i * 2, 4.15, 2.1]}
+    {Array.from({ length: 9 }, (_, i) => <Box key={i} pos={[-8 + i * 2, 4.55, 2.1]}
       size={[2, .14, 2.6]} color={i % 2 ? p.paper : p.blood} shadow={false} />)}
     {[-4.85, 4.85].map(x => <Box key={x} pos={[x, 1, 1.6]} size={[7.3, 1.8, .2]} color={p.chrome} />)}
     {[-6.5, -3.5, 3.5, 6.5].map(x => <group key={x}>
@@ -113,7 +118,7 @@ function Diner({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     </group>)}
     <Box pos={[0, 3.95, 1.66]} size={[2.9, .3, .16]} color={p.chrome} shadow={false} />
     <Label text="ENTRE" palette={p} position={[0, 3.35, 1.72]} width={1.7} height={.55} neon />
-    <Label text="ÚLTIMA PARADA" sub="D I N E R  ·  C A F É  &  A B R I G O" palette={p} position={[0, 6.9, -2]} width={15} height={3.3} neon flicker />
+    <Label text="ÚLTIMA PARADA" sub="D I N E R  ·  C A F É  &  A B R I G O" palette={p} position={[0, 7.7, -2]} width={15} height={3.3} neon flicker />
     <Label text="ABERTO" palette={p} position={[3.5, 2.5, 1.78]} width={2} height={.65} neon flicker />
     <PlaceLight position={[0, 3, 5]} color={p.amber} intensity={85} distance={34} />
     {/* bomba de gasolina, caçamba, engradados, barris */}
@@ -148,14 +153,14 @@ function Motel({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <>
     <group position={[MOTEL.x, terrainHeight(MOTEL.x, MOTEL.z), MOTEL.z]}>
       <mesh position={[-11, .04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[13, 34]} /><meshStandardMaterial color={p.paper} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.25} roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
+        <planeGeometry args={[13, 34]} /><meshStandardMaterial color={p.paper} map={retile(tex.asphalt, [1.4, 3.6])} bumpMap={tex.asphalt} bumpScale={.25} roughness={1} envMapIntensity={.5} />
       </mesh>
       {doors.map(z => <Box key={z} pos={[-11, .07, z]} size={[5.5, .02, .14]} color={p.paper} shadow={false} />)}
       <Box pos={[0, -.5, 0]} size={[11, 1.4, 27]} color={p.stone} map={tex.stone} />
-      <Shell spec={specOf('motel')} palette={p} height={4.6} wall={p.paper} wallMap={tex.siding}
+      <Shell spec={specOf('motel')} palette={p} height={5.3} wall={p.paper} wallMap={tex.siding}
         ceilY={3.15} floor={p.dust} floorMap={tex.wood} door={p.cloth} />
-      <Box pos={[0, 4.85, 0]} size={[MOTEL.hw * 2 + 1, .5, MOTEL.hd * 2 + 1]} color={p.cloth} map={tex.shingle} />
-      <Box pos={[-MOTEL.hw - 1.4, 3.6, 0]} size={[2.8, .16, MOTEL.hd * 2]} color={p.blood} />
+      <Box pos={[0, 5.55, 0]} size={[MOTEL.hw * 2 + 1, .5, MOTEL.hd * 2 + 1]} color={p.cloth} map={tex.shingle} />
+      <Box pos={[-MOTEL.hw - 1.4, 4.05, 0]} size={[2.8, .16, MOTEL.hd * 2]} color={p.blood} />
       {doors.map((z, i) => <group key={z}>
         <Box pos={[-MOTEL.hw - .07, 2, z + 1.3]} size={[.12, 1.25, .85]} color={i % 3 === 0 ? p.amber : p.glass} emissive={i % 3 === 0} glow={1.55} rough={i % 3 === 0 ? .35 : .16} env={i % 3 === 0 ? .3 : 1} shadow={false} />
         <mesh position={[-MOTEL.hw - .35, 2.95, z]}><sphereGeometry args={[.1, 8, 6]} />
@@ -177,9 +182,9 @@ function Motel({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     {/* escritório do motel, com entrada e interior */}
     <group position={[MOTEL.officeX, terrainHeight(MOTEL.officeX, MOTEL.officeZ), MOTEL.officeZ]}>
       <Box pos={[0, -.5, 0]} size={[11, 1.4, 9]} color={p.stone} map={tex.stone} />
-      <Shell spec={specOf('motel-escritorio')} palette={p} height={4} wall={p.dust} wallMap={tex.siding}
+      <Shell spec={specOf('motel-escritorio')} palette={p} height={4.7} wall={p.dust} wallMap={tex.siding}
         ceilY={3.1} floor={p.wood} floorMap={tex.wood} door={p.blood} />
-      <RoofPrism pos={[0, 4, 0]} w={11} h={1.9} d={9} color={p.paper} map={tex.shingle} />
+      <RoofPrism pos={[0, 4.7, 0]} w={11} h={2.3} d={9} color={p.paper} map={tex.shingle} />
       <Box pos={[-5.07, 2.1, 2.4]} size={[.12, 1.5, 2]} color={p.amber} emissive glow={1.55} shadow={false} />
       <Box pos={[-5.07, 2.1, -2.4]} size={[.12, 1.5, 2]} color={p.glass} shadow={false} />
       <Label text="ESCRITÓRIO" sub="CHAVES · CAFÉ" palette={p} position={[-5.25, 3.45, 0]} width={5.2} height={1.25} neon rotationY={-Math.PI / 2} />
@@ -249,33 +254,33 @@ function HauntedHouse({ palette: p, tex }: { palette: Palette; tex: TextureSet }
     flickerWindow.current.emissiveIntensity = Math.sin(t * 17.3) * Math.sin(t * 3.7) > .86 ? .15 : 1.7;
   });
   return <group position={[HAUNTED.x, terrainHeight(HAUNTED.x, HAUNTED.z), HAUNTED.z]}>
-    <Box pos={[0, -.5, 0]} size={[14, 1.4, 11]} color={p.stone} map={tex.stone} />
-    <Shell spec={specOf('casa-assombrada')} palette={p} height={7.4} wall={p.cloth} wallMap={tex.siding}
-      ceilY={3.45} ceil={p.dust} floor={p.wood} floorMap={tex.wood} door={p.metal} />
-    <RoofPrism pos={[0, 7.4, 0]} w={14} h={3.4} d={11} color={p.metal} map={tex.shingle} />
+    <Box pos={[0, -.5, 0]} size={[17.2, 1.4, 13.6]} color={p.stone} map={tex.stone} />
+    <Shell spec={specOf('casa-assombrada')} palette={p} height={8.8} wall={p.cloth} wallMap={tex.siding}
+      ceilY={3.7} ceil={p.dust} floor={p.wood} floorMap={tex.wood} door={p.metal} />
+    <RoofPrism pos={[0, 8.8, 0]} w={17.4} h={4.1} d={13.8} color={p.metal} map={tex.shingle} />
     {/* torre lateral com telhado cônico */}
-    <mesh position={[-6.2, 4.6, 3.4]} castShadow>
-      <cylinderGeometry args={[2.1, 2.3, 9.2, 10]} /><meshStandardMaterial color={p.cloth} map={tex.siding} bumpMap={tex.siding} bumpScale={.3} roughnessMap={roughnessOf(tex.siding) ?? null} roughness={.98} envMapIntensity={.4} />
+    <mesh position={[-7.8, 5.4, 4.3]} castShadow>
+      <cylinderGeometry args={[2.5, 2.7, 10.8, 10]} /><meshStandardMaterial color={p.cloth} map={tex.siding} bumpMap={tex.siding} bumpScale={.3} roughnessMap={roughnessOf(tex.siding) ?? null} roughness={.98} envMapIntensity={.4} />
     </mesh>
-    <mesh position={[-6.2, 10.6, 3.4]} castShadow>
-      <coneGeometry args={[2.7, 3, 10]} /><meshStandardMaterial color={p.metal} map={tex.shingle} bumpMap={tex.shingle} bumpScale={.3} roughnessMap={roughnessOf(tex.shingle) ?? null} roughness={.98} envMapIntensity={.35} />
+    <mesh position={[-7.8, 12.6, 4.3]} castShadow>
+      <coneGeometry args={[3.2, 3.6, 10]} /><meshStandardMaterial color={p.metal} map={tex.shingle} bumpMap={tex.shingle} bumpScale={.3} roughnessMap={roughnessOf(tex.shingle) ?? null} roughness={.98} envMapIntensity={.35} />
     </mesh>
-    <WindowUnit pos={[-6.2, 7.6, 5.55]} lit={false} palette={p} boarded />
-    <Box pos={[4.6, 9.6, -2]} size={[1, 3, 1]} color={p.paper} map={tex.brick} />
+    <WindowUnit pos={[-7.8, 9, 6.85]} lit={false} palette={p} boarded scale={1.25} />
+    <Box pos={[5.8, 11.4, -2.5]} size={[1.1, 3.6, 1.1]} color={p.paper} map={tex.brick} />
     {/* varanda torta */}
-    <Box pos={[0, .5, 6.4]} size={[15, .35, 3.6]} color={p.wood} map={tex.wood} />
-    <Box pos={[0, 4.6, 6.4]} size={[15, .22, 3.8]} color={p.metal} map={tex.shingle} />
-    {[-6.8, -2.3, 2.3, 6.8].map((x, i) => <mesh key={x} position={[x, 2.5, 7.9]} rotation={[0, 0, i === 1 ? .09 : 0]} castShadow>
-      <cylinderGeometry args={[.11, .13, 4, 8]} /><meshStandardMaterial color={p.paper} roughness={.9} />
+    <Box pos={[0, .5, 7.9]} size={[18.6, .35, 4.2]} color={p.wood} map={tex.wood} />
+    <Box pos={[0, 5.3, 7.9]} size={[18.6, .22, 4.4]} color={p.metal} map={tex.shingle} />
+    {[-8.5, -2.9, 2.9, 8.5].map((x, i) => <mesh key={x} position={[x, 2.9, 9.2]} rotation={[0, 0, i === 1 ? .09 : 0]} castShadow>
+      <cylinderGeometry args={[.12, .14, 4.7, 8]} /><meshStandardMaterial color={p.paper} roughness={.9} />
     </mesh>)}
-    {[-4, 4].map(x => [2.6, 5.9].map(y =>
-      <WindowUnit key={`${x}${y}`} pos={[x, y, 5.05]} palette={p} lit={x === 4 && y === 5.9} boarded={x === -4} />))}
+    {[-5, 5].map(x => [3, 6.9].map(y =>
+      <WindowUnit key={`${x}${y}`} pos={[x, y, 6.35]} palette={p} scale={1.25} lit={x === 5 && y === 6.9} boarded={x === -5} />))}
     {/* janela que pisca sozinha */}
-    <mesh position={[0, 6.2, 5.08]}>
+    <mesh position={[0, 7.4, 6.38]}>
       <boxGeometry args={[1.15, 1.5, .1]} />
       <meshStandardMaterial ref={flickerWindow} color={p.blood} emissive={p.blood} emissiveIntensity={1.7} roughness={.4} />
     </mesh>
-    <PlaceLight position={[0, 3.2, 7.5]} color={p.blood} intensity={26} distance={26} />
+    <PlaceLight position={[0, 3.6, 9]} color={p.blood} intensity={26} distance={28} />
     <Label text="CASA DOS SUSSURROS" sub="NÃO BATA NA JANELA" palette={p} position={[9.8, 2.2, 12.6]} width={4.6} height={1.5} rotationY={.4} />
   </group>;
 }
@@ -283,14 +288,14 @@ function HauntedHouse({ palette: p, tex }: { palette: Palette; tex: TextureSet }
 function Barn({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <group position={[BARN.x, terrainHeight(BARN.x, BARN.z), BARN.z]}>
     <Box pos={[0, -.5, 0]} size={[16, 1.4, 15]} color={p.stone} map={tex.stone} />
-    <Shell spec={specOf('celeiro')} palette={p} height={6.6} wall={p.blood} wallMap={tex.wood}
+    <Shell spec={specOf('celeiro')} palette={p} height={7.6} wall={p.blood} wallMap={tex.wood}
       floor={p.dust} floorMap={tex.dirt} door={p.wood} flatDoors />
-    {[-4.5, -1.5, 1.5, 4.5].map(z => <Box key={z} pos={[0, 6.45, z]} size={[15, .28, .34]} color={p.wood} map={tex.wood} shadow={false} />)}
-    <RoofPrism pos={[0, 6.6, 0]} w={16.2} h={3.6} d={15.2} color={p.paper} map={tex.shingle} />
+    {[-4.5, -1.5, 1.5, 4.5].map(z => <Box key={z} pos={[0, 7.45, z]} size={[15, .28, .34]} color={p.wood} map={tex.wood} shadow={false} />)}
+    <RoofPrism pos={[0, 7.6, 0]} w={16.2} h={4.2} d={15.2} color={p.paper} map={tex.shingle} />
     {/* portões abertos encostados na parede (folhas do Shell) + trilho */}
     <Box pos={[0, 4.75, -7.18]} size={[11.5, .18, .12]} color={p.metal} shadow={false} />
     <Box pos={[0, 5.6, -7.1]} size={[1.8, 1.6, .14]} color={p.metal} shadow={false} />
-    <Label text="RED HOLLOW" palette={p} position={[0, 7.6, -7.4]} width={8} height={1.3} />
+    <Label text="RED HOLLOW" palette={p} position={[0, 8.7, -7.4]} width={8} height={1.3} />
     {/* silo */}
     <group position={[15, 0, -11]}>
       <mesh position={[0, 5.5, 0]} castShadow>
@@ -318,22 +323,22 @@ function Barn({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
 function Chapel({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <group position={[CHAPEL.x, terrainHeight(CHAPEL.x, CHAPEL.z), CHAPEL.z]} rotation={[0, -Math.PI / 2, 0]}>
     <Box pos={[0, -.5, 0]} size={[11, 1.4, 15]} color={p.stone} map={tex.stone} />
-    <Shell spec={specOf('capela')} palette={p} height={6} wall={p.paper} wallMap={tex.siding}
+    <Shell spec={specOf('capela')} palette={p} height={7} wall={p.paper} wallMap={tex.siding}
       ceilY={4.7} floor={p.wood} floorMap={tex.wood} door={p.wood} />
-    <RoofPrism pos={[0, 6, 0]} w={11} h={3} d={15} color={p.metal} map={tex.shingle} />
+    <RoofPrism pos={[0, 7, 0]} w={11} h={3.6} d={15} color={p.metal} map={tex.shingle} />
     {/* torre sineira */}
     <group position={[0, 0, 7.6]}>
-      <Shell spec={specOf('capela-torre')} palette={p} height={10} wall={p.paper} wallMap={tex.siding}
+      <Shell spec={specOf('capela-torre')} palette={p} height={11.6} wall={p.paper} wallMap={tex.siding}
         floor={p.stone} floorMap={tex.stone} door={p.wood} />
     </group>
-    <mesh position={[0, 11.6, 7.6]} rotation={[0, Math.PI / 4, 0]} castShadow>
+    <mesh position={[0, 13.3, 7.6]} rotation={[0, Math.PI / 4, 0]} castShadow>
       <coneGeometry args={[3, 3.4, 4]} /><meshStandardMaterial color={p.metal} map={tex.shingle} bumpMap={tex.shingle} bumpScale={.3} roughnessMap={roughnessOf(tex.shingle) ?? null} roughness={.98} envMapIntensity={.35} />
     </mesh>
-    <Box pos={[0, 8.6, 9.35]} size={[1.5, 2.2, .12]} color={p.metal} shadow={false} />
-    <Box pos={[0, 13.9, 7.6]} size={[.14, 1.5, .14]} color={p.paper} shadow={false} />
-    <Box pos={[0, 14.1, 7.6]} size={[.85, .14, .14]} color={p.paper} shadow={false} />
+    <Box pos={[0, 10, 9.35]} size={[1.5, 2.2, .12]} color={p.metal} shadow={false} />
+    <Box pos={[0, 15.7, 7.6]} size={[.14, 1.5, .14]} color={p.paper} shadow={false} />
+    <Box pos={[0, 15.9, 7.6]} size={[.85, .14, .14]} color={p.paper} shadow={false} />
     {[-1, 1].map(side => [-4, 0, 4].map(z =>
-      <WindowUnit key={`${side}${z}`} pos={[side * 5.05, 3.4, z]} palette={p} rotationY={side * Math.PI / 2} lit={z === 0} />))}
+      <WindowUnit key={`${side}${z}`} pos={[side * 5.05, 3.9, z]} palette={p} scale={1.3} rotationY={side * Math.PI / 2} lit={z === 0} />))}
   </group>;
 }
 
@@ -426,11 +431,12 @@ export function World({ palette: p }: { palette: Palette }) {
         const h = terrainHeight(x, z);
         points.setY(i, h - .08);
         const patch = noise(x, z); // -1..1
+        const dry = noise(x * 2.7 + 40, z * 2.7 - 25); // manchas menores de capim seco
         const dusty = Math.max(0, 1 - Math.abs(x) / 26) * .5 + Math.max(0, 1 - Math.abs(z - 270) / 22) * .35;
-        const shade = .78 + patch * .16 + Math.min(.18, Math.max(-.14, h * .02));
-        colors[i * 3] = shade * (1 + dusty * .22);
-        colors[i * 3 + 1] = shade * (1 + dusty * .08 - Math.max(0, patch) * .05);
-        colors[i * 3 + 2] = shade * (1 - dusty * .18);
+        const shade = .72 + patch * .22 + Math.min(.18, Math.max(-.14, h * .02));
+        colors[i * 3] = shade * (1 + dusty * .3 + Math.max(0, dry) * .16);
+        colors[i * 3 + 1] = shade * (1 + dusty * .1 - Math.max(0, patch) * .04 + Math.max(0, dry) * .05);
+        colors[i * 3 + 2] = shade * (1 - dusty * .22 - Math.max(0, dry) * .12);
       }
       geo.setAttribute('color', new Float32BufferAttribute(colors, 3));
     }
@@ -456,6 +462,11 @@ export function World({ palette: p }: { palette: Palette }) {
     rot: [0, (seeded(i + 5) - .5) * .04, 0] as [number, number, number],
     scale: [1, 1, .75 + seeded(i + 8) * .45] as [number, number, number],
   })).filter((_, i) => i % 17 !== 8), []);
+  const roadWear = useMemo(() => Array.from({ length: 240 }, (_, i) => ({
+    pos: [(seeded(i + 2100) - .5) * 8.6, .032, (seeded(i + 2110) - .5) * 780] as [number, number, number],
+    rot: [-Math.PI / 2, 0, seeded(i + 2120) * Math.PI] as [number, number, number],
+    scale: [.5 + seeded(i + 2130) * 1.5, .35 + seeded(i + 2140) * .8, 1] as [number, number, number],
+  })), []);
   const reflectors = useMemo(() => Array.from({ length: 66 }, (_, i) => ({
     pos: [(i % 2 ? -4.85 : 4.85), .32, -380 + i * 11.6] as [number, number, number],
     scale: [1, 1, 1] as [number, number, number],
@@ -475,40 +486,42 @@ export function World({ palette: p }: { palette: Palette }) {
     </mesh>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, .025, 270]} receiveShadow>
       <planeGeometry args={[380, 9.5]} />
-      <meshStandardMaterial ref={m => { roadMats.current[1] = m; }} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.22}
-        roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
+      <meshStandardMaterial ref={m => { roadMats.current[1] = m; }} map={retile(tex.asphalt, [1, 52], true)} bumpMap={tex.asphalt} bumpScale={.22}
+        roughness={1} envMapIntensity={.5} />
     </mesh>
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-4, terrainHeight(-4, -112) + .03, -112]} receiveShadow>
       <planeGeometry args={[86, 8]} />
-      <meshStandardMaterial ref={m => { roadMats.current[2] = m; }} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.22}
-        roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
+      <meshStandardMaterial ref={m => { roadMats.current[2] = m; }} map={retile(tex.asphalt, [1, 12], true)} bumpMap={tex.asphalt} bumpScale={.22}
+        roughness={1} envMapIntensity={.5} />
     </mesh>
-    {[-6.1, 6.1].map(x => <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, .01, 0]} receiveShadow>
-      <planeGeometry args={[1.7, 800]} />
-      <meshStandardMaterial map={tex.dirt} bumpMap={tex.dirt} bumpScale={.3}
-        roughnessMap={roughnessOf(tex.dirt) ?? null} roughness={1} envMapIntensity={.3} />
+    {/* acostamento de cascalho/terra dos dois lados da Rota 13 */}
+    {[-6.55, 6.55].map(x => <mesh key={x} rotation={[-Math.PI / 2, 0, 0]} position={[x, .008, 0]} receiveShadow>
+      <planeGeometry args={[2.7, 800]} />
+      <meshStandardMaterial map={tex.gravel} bumpMap={tex.gravel} bumpScale={.35}
+        roughnessMap={roughnessOf(tex.gravel) ?? null} roughness={1} envMapIntensity={.3} />
     </mesh>)}
+    {[-6.2, 6.2].map(x => <mesh key={`c${x}`} rotation={[-Math.PI / 2, 0, 0]} position={[x, .012, 270]} receiveShadow>
+      <planeGeometry args={[380, 2.7]} />
+      <meshStandardMaterial map={retile(tex.gravel, [1.4, 52], true)} bumpMap={tex.gravel} bumpScale={.35}
+        roughness={1} envMapIntensity={.3} />
+    </mesh>)}
+    {/* remendos escuros e buracos com terra aparecendo no asfalto */}
+    <Instances items={roadWear}>
+      <circleGeometry args={[1, 9]} />
+      <meshStandardMaterial color={p.wood} roughness={1} envMapIntensity={.3}
+        polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-2} />
+    </Instances>
     <Instances items={dashes}>
       <boxGeometry args={[.16, .025, 3.1]} /><meshStandardMaterial color={p.stripe} roughness={.8} />
     </Instances>
-    {[-4.6, 4.6].map(x => <Box key={x} pos={[x, .035, 0]} size={[.1, .02, 800]} color={p.paper} shadow={false} />)}
+    {[-4.6, 4.6].map(x => <Box key={x} pos={[x, .035, 0]} size={[.1, .02, 800]} color={p.stripe} shadow={false} />)}
     <Instances items={reflectors}>
       <boxGeometry args={[.12, .5, .12]} />
       <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.9} roughness={.4} />
     </Instances>
-    {/* trilhas de terra ligando os locais */}
-    <DirtPath from={[5, 8]} to={[-9, 8]} width={5} tex={tex} />
-    <DirtPath from={[5, 44]} to={[13, 46]} width={6} tex={tex} />
-    <DirtPath from={[5, -80]} to={[32, -79]} width={4.5} tex={tex} />
-    <DirtPath from={[36, -79]} to={[36, -100]} width={3.4} tex={tex} />
-    <DirtPath from={[-5, -112]} to={[-58, -184]} width={4.5} tex={tex} />
-    <DirtPath from={[5, 132]} to={[58, 134]} width={5} tex={tex} />
-    <DirtPath from={[5, -226]} to={[96, -238]} width={4} tex={tex} />
-    <DirtPath from={[20, -112]} to={[30, -154]} width={4} tex={tex} />
-    <DirtPath from={[5, 204]} to={[14, 204]} width={6} tex={tex} />
-    <DirtPath from={[-5, -78]} to={[-21, -78]} width={4.5} tex={tex} />
-    <DirtPath from={[5, -150]} to={[20, -150]} width={4.5} tex={tex} />
-    <DirtPath from={[-5, 232]} to={[-17, 232]} width={4} tex={tex} />
+    {/* trilhas de terra ligando os locais e a porta de cada casa */}
+    {DIRT_PATHS.map((path, i) =>
+      <DirtPath key={i} from={path.from} to={path.to} width={path.width} tex={tex} />)}
 
     <StreetLamps palette={p} />
     <UtilityPoles palette={p} />
@@ -517,6 +530,8 @@ export function World({ palette: p }: { palette: Palette }) {
     <AbandonedCars palette={p} />
     <DeadTrees palette={p} />
     <GroundDetail palette={p} />
+    <GroundPatches palette={p} />
+    <Grass palette={p} />
     <Mist palette={p} />
 
     <Diner palette={p} tex={tex} />

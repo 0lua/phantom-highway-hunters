@@ -10,7 +10,7 @@ import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three';
 import type { Palette } from './palette';
 import { seeded } from '../sim/world';
 
-export type TextureSet = Record<'ground' | 'asphalt' | 'wood' | 'brick' | 'shingle' | 'siding' | 'stone' | 'dirt', CanvasTexture>;
+export type TextureSet = Record<'ground' | 'asphalt' | 'wood' | 'brick' | 'shingle' | 'siding' | 'stone' | 'dirt' | 'gravel', CanvasTexture>;
 
 /** Rugosidade a partir da luminância: áreas claras (poeira, argamassa,
  *  pedra exposta) mais ásperas; áreas escuras (alcatrão, veio, sombra de
@@ -53,6 +53,33 @@ function canvasTexture(size: number, repeat: [number, number], draw: (ctx: Canva
 /** Mapa de rugosidade derivado de uma textura do conjunto (se houver). */
 export function roughnessOf(map?: CanvasTexture): CanvasTexture | undefined {
   return map?.userData['roughnessMap'] as CanvasTexture | undefined;
+}
+
+/** Mesma imagem, outra repetição/rotação (estrada cruzada, estacionamento):
+ *  sem isso o asfalto estica/borra conforme o formato do plano. */
+const retileCache = new WeakMap<CanvasTexture, Map<string, CanvasTexture>>();
+export function retile(map: CanvasTexture, repeat: [number, number], rotate = false): CanvasTexture {
+  const key = `${repeat[0]},${repeat[1]},${rotate ? 1 : 0}`;
+  let byKey = retileCache.get(map);
+  if (!byKey) { byKey = new Map(); retileCache.set(map, byKey); }
+  const cached = byKey.get(key);
+  if (cached) return cached;
+  const clone = map.clone();
+  clone.wrapS = clone.wrapT = RepeatWrapping;
+  clone.repeat.set(...repeat);
+  if (rotate) { clone.center.set(.5, .5); clone.rotation = Math.PI / 2; }
+  clone.needsUpdate = true;
+  const rough = roughnessOf(map);
+  if (rough) {
+    const roughClone = rough.clone();
+    roughClone.wrapS = roughClone.wrapT = RepeatWrapping;
+    roughClone.repeat.set(...repeat);
+    if (rotate) { roughClone.center.set(.5, .5); roughClone.rotation = Math.PI / 2; }
+    roughClone.needsUpdate = true;
+    clone.userData['roughnessMap'] = roughClone;
+  }
+  byKey.set(key, clone);
+  return clone;
 }
 
 let glowCache: CanvasTexture | null = null;
@@ -108,23 +135,34 @@ function blotches(ctx: CanvasRenderingContext2D, size: number, count: number, co
 
 export function makeTextures(p: Palette): TextureSet {
   return {
-    ground: canvasTexture(512, [90, 90], (ctx, s) => {
+    ground: canvasTexture(512, [110, 110], (ctx, s) => {
+      // base de terra escura esverdeada; a grama vem das manchas/tufos
       ctx.fillStyle = hex(p.ground); ctx.fillRect(0, 0, s, s);
-      blotches(ctx, s, 90, [hex(p.leaves), hex(p.wood), hex(p.pine)], 0, .2);
-      blotches(ctx, s, 26, ['#0c0f0a', hex(p.dust)], 300, .1); // terra úmida / seca
-      // tufos de grama: traços curtos inclinados
-      ctx.lineWidth = 1.6;
-      for (let i = 0; i < 2600; i++) {
+      blotches(ctx, s, 70, [hex(p.leaves), hex(p.pine)], 0, .26); // capim vivo (noturno)
+      blotches(ctx, s, 34, [hex(p.wood), '#141210'], 300, .2); // terra exposta/úmida
+      blotches(ctx, s, 22, [hex(p.dust)], 340, .13); // capim seco
+      // lâminas de grama: milhares de traços curtos em 3 tons
+      ctx.lineWidth = 1.5;
+      for (let i = 0; i < 5200; i++) {
         const x = seeded(i + 500) * s; const y = seeded(i + 900) * s;
-        ctx.globalAlpha = .12 + seeded(i) * .3;
-        ctx.strokeStyle = i % 3 ? hex(p.leaves) : hex(p.dust);
+        ctx.globalAlpha = .14 + seeded(i) * .34;
+        ctx.strokeStyle = i % 5 === 0 ? hex(p.dust) : i % 3 ? hex(p.leaves) : hex(p.pine);
         ctx.beginPath(); ctx.moveTo(x, y);
-        ctx.lineTo(x + (seeded(i + 7) - .5) * 7, y - 4 - seeded(i + 11) * 7); ctx.stroke();
+        ctx.lineTo(x + (seeded(i + 7) - .5) * 8, y - 5 - seeded(i + 11) * 9); ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      speckle(ctx, s, 9000, [hex(p.leaves), hex(p.dust), hex(p.pine), hex(p.stone)], 2.4, 17);
+      // pedrinhas e torrões de terra
+      for (let i = 0; i < 420; i++) {
+        ctx.globalAlpha = .25 + seeded(i + 1300) * .45;
+        ctx.fillStyle = i % 3 ? hex(p.stone) : hex(p.wood);
+        ctx.beginPath();
+        ctx.ellipse(seeded(i + 1310) * s, seeded(i + 1320) * s, 1.5 + seeded(i) * 3.5, 1 + seeded(i + 3) * 2.4, seeded(i) * 3, 0, 7);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      speckle(ctx, s, 11000, [hex(p.leaves), hex(p.dust), hex(p.pine), hex(p.stone), '#0d0f0a'], 2.4, 17);
     }),
-    asphalt: canvasTexture(512, [1.6, 90], (ctx, s) => {
+    asphalt: canvasTexture(512, [1, 110], (ctx, s) => {
       ctx.fillStyle = hex(p.asphalt); ctx.fillRect(0, 0, s, s);
       blotches(ctx, s, 22, ['#0a0b0d', hex(p.stone)], 600, .14); // desgaste/óleo
       for (let i = 0; i < 7; i++) { // remendos de alcatrão com borda selada
@@ -140,8 +178,21 @@ export function makeTextures(p: Palette): TextureSet {
       // juntas de dilatação transversais
       ctx.globalAlpha = .55; ctx.fillStyle = '#08090a';
       ctx.fillRect(0, s * .33, s, 4); ctx.fillRect(0, s * .78, s, 4);
-      ctx.globalAlpha = .16; ctx.fillStyle = hex(p.dust); // poeira nas bordas
-      ctx.fillRect(0, 0, 26, s); ctx.fillRect(s - 26, 0, 26, s); ctx.globalAlpha = 1;
+      // sulcos onde os pneus passam (duas faixas escuras polidas por mão)
+      for (const fx of [.2, .36, .64, .8]) {
+        const grad = ctx.createLinearGradient(s * (fx - .07), 0, s * (fx + .07), 0);
+        grad.addColorStop(0, 'rgba(0,0,0,0)'); grad.addColorStop(.5, 'rgba(0,0,0,.34)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = grad; ctx.fillRect(s * (fx - .07), 0, s * .14, s);
+      }
+      ctx.globalAlpha = .2; ctx.fillStyle = hex(p.dust); // poeira/cascalho nas bordas
+      ctx.fillRect(0, 0, 34, s); ctx.fillRect(s - 34, 0, 34, s);
+      ctx.globalAlpha = .3; ctx.fillStyle = hex(p.stone);
+      for (let i = 0; i < 260; i++) { // pedrinhas jogadas no acostamento
+        const edge = seeded(i + 1500) > .5 ? seeded(i + 1510) * 40 : s - seeded(i + 1510) * 40;
+        ctx.fillRect(edge, seeded(i + 1520) * s, 2 + seeded(i) * 3, 2 + seeded(i + 2) * 3);
+      }
+      ctx.globalAlpha = 1;
       speckle(ctx, s, 13000, [hex(p.stone), hex(p.dust), '#000', hex(p.paper)], 1.8, 41);
       cracks(ctx, s, 11, 71);
     }),
@@ -275,7 +326,43 @@ export function makeTextures(p: Palette): TextureSet {
         ctx.globalAlpha = .3 + seeded(i) * .5; ctx.fillStyle = i % 2 ? hex(p.stone) : hex(p.dust);
         ctx.beginPath(); ctx.ellipse(seeded(i + 1200) * s, seeded(i + 1400) * s, 2 + seeded(i) * 4, 1.5 + seeded(i + 3) * 3, seeded(i) * 3, 0, 7); ctx.fill();
       }
-      ctx.globalAlpha = 1; speckle(ctx, s, 8000, [hex(p.dust), '#000', hex(p.stone), hex(p.leaves)], 2.6, 197);
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.6; // capim invadindo as bordas e o meio da trilha
+      for (let i = 0; i < 1500; i++) {
+        const zone = seeded(i + 1600);
+        const x = (zone < .4 ? seeded(i + 1610) * .16 : zone < .8 ? .84 + seeded(i + 1610) * .16 : .44 + seeded(i + 1610) * .12) * s;
+        const y = seeded(i + 1620) * s;
+        ctx.globalAlpha = .2 + seeded(i) * .35;
+        ctx.strokeStyle = i % 4 ? hex(p.leaves) : hex(p.dust);
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.lineTo(x + (seeded(i + 7) - .5) * 7, y - 4 - seeded(i + 11) * 8); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; speckle(ctx, s, 9000, [hex(p.dust), '#000', hex(p.stone), hex(p.leaves)], 2.6, 197);
+    }),
+    gravel: canvasTexture(512, [1.4, 160], (ctx, s) => {
+      // acostamento de cascalho: pedra miúda sobre terra batida
+      ctx.fillStyle = hex(p.wood); ctx.fillRect(0, 0, s, s);
+      blotches(ctx, s, 26, ['#000', hex(p.dust), hex(p.leaves)], 1700, .16);
+      for (let i = 0; i < 2600; i++) {
+        ctx.globalAlpha = .35 + seeded(i + 1800) * .55;
+        ctx.fillStyle = [hex(p.stone), hex(p.dust), hex(p.paper), '#1c1a17'][i % 4] ?? hex(p.stone);
+        ctx.beginPath();
+        ctx.ellipse(seeded(i + 1810) * s, seeded(i + 1820) * s,
+          2 + seeded(i) * 5, 1.6 + seeded(i + 3) * 3.6, seeded(i + 5) * 3, 0, 7);
+        ctx.fill();
+        ctx.globalAlpha = .25; ctx.fillStyle = '#fff'; // topo da pedra pegando luz
+        ctx.fillRect(seeded(i + 1810) * s - 1, seeded(i + 1820) * s - 2, 2.5, 1.4);
+      }
+      ctx.globalAlpha = 1;
+      ctx.lineWidth = 1.5; // matinho ralo entre as pedras
+      for (let i = 0; i < 700; i++) {
+        const x = seeded(i + 1900) * s; const y = seeded(i + 1910) * s;
+        ctx.globalAlpha = .15 + seeded(i) * .3;
+        ctx.strokeStyle = i % 3 ? hex(p.leaves) : hex(p.dust);
+        ctx.beginPath(); ctx.moveTo(x, y);
+        ctx.lineTo(x + (seeded(i + 7) - .5) * 6, y - 4 - seeded(i + 11) * 7); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; speckle(ctx, s, 6000, [hex(p.stone), '#000', hex(p.dust)], 2.2, 211);
     }),
   };
 }

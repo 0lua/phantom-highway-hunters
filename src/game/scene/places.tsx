@@ -6,7 +6,7 @@ import { GAS_STATION, MARKET, POLICE, TRAILER, specOf } from '../sim/world';
 import type { Palette } from './palette';
 import type { TextureSet } from './textures';
 import { Box, Label, PlaceLight, RoofPrism } from './props';
-import { roughnessOf } from './textures';
+import { retile } from './textures';
 import { EntryBush, Shell, WindowUnit } from './interiors';
 import { Ball } from './rig';
 
@@ -14,16 +14,16 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
   return <group position={[GAS_STATION.x, terrainHeight(GAS_STATION.x, GAS_STATION.z), GAS_STATION.z]}>
     {/* pátio de asfalto ligando a loja à estrada */}
     <mesh position={[-8, .03, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[26, 21]} /><meshStandardMaterial color={p.paper} map={tex.asphalt} bumpMap={tex.asphalt} bumpScale={.25} roughnessMap={roughnessOf(tex.asphalt) ?? null} roughness={1} envMapIntensity={.5} />
+      <planeGeometry args={[26, 21]} /><meshStandardMaterial color={p.paper} map={retile(tex.asphalt, [2.6, 2.1])} bumpMap={tex.asphalt} bumpScale={.25} roughness={1} envMapIntensity={.5} />
     </mesh>
     {/* loja do posto (frente para a estrada) */}
     <group rotation={[0, GAS_STATION.yaw, 0]}>
       <Box pos={[0, -.5, 0]} size={[13, 1.4, 9]} color={p.stone} map={tex.stone} />
-      <Shell spec={specOf('posto')} palette={p} height={4.1} wall={p.paper} wallMap={tex.siding}
+      <Shell spec={specOf('posto')} palette={p} height={4.8} wall={p.paper} wallMap={tex.siding}
         ceilY={3.2} floor={p.dust} floorMap={tex.stone} door={p.blood} />
-      <Box pos={[0, 4.32, 0]} size={[13.2, .45, 9.2]} color={p.blood} />
-      <Box pos={[0, 4.75, 0]} size={[12.6, .45, 8.6]} color={p.metal} map={tex.shingle} />
-      <Label text="ESTRELA CADENTE" sub="POSTO · LOJA · CAFÉ" palette={p} position={[0, 3.55, 4.12]} width={9.5} height={1.7} neon flicker />
+      <Box pos={[0, 5.02, 0]} size={[13.2, .45, 9.2]} color={p.blood} />
+      <Box pos={[0, 5.45, 0]} size={[12.6, .45, 8.6]} color={p.metal} map={tex.shingle} />
+      <Label text="ESTRELA CADENTE" sub="POSTO · LOJA · CAFÉ" palette={p} position={[0, 4.15, 4.12]} width={9.5} height={1.7} neon flicker />
       {[-4.1, 4.1].map(x => <WindowUnit key={x} pos={[x, 2.1, 4.05]} palette={p} lit />)}
       {[-1, 1].map(side => <WindowUnit key={side} pos={[side * 6.05, 2.1, 0]} palette={p}
         rotationY={side * Math.PI / 2} lit={side > 0} />)}
@@ -75,28 +75,28 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
 function Market({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <>
     <group position={[MARKET.x, terrainHeight(MARKET.x, MARKET.z), MARKET.z]} rotation={[0, MARKET.yaw, 0]}>
-      <Box pos={[0, -.5, 0]} size={[13, 1.4, 10]} color={p.stone} map={tex.stone} />
-      <Shell spec={specOf('mercado')} palette={p} height={4.4} wall={p.dust} wallMap={tex.brick}
-        ceilY={3.4} ceil={p.dust} floor={p.stone} floorMap={tex.stone} door={p.wood} />
-      <Box pos={[0, 4.62, 0]} size={[13.2, .45, 10.2]} color={p.metal} map={tex.shingle} />
-      <Box pos={[0, 5.05, 0]} size={[4.5, .5, 3.4]} color={p.chrome} />
-      <Label text="MERCADO HOLLOW" sub="FECHADO · NÃO ENTRE" palette={p} position={[0, 3.75, 4.62]} width={10} height={1.8} neon flicker />
-      {[-4.2, 4.2].map(x => <WindowUnit key={x} pos={[x, 2.1, 4.55]} palette={p} lit={false} boarded />)}
-      {[-1, 1].map(side => <WindowUnit key={side} pos={[side * 6.05, 2.2, -1]} palette={p}
-        rotationY={side * Math.PI / 2} lit={false} boarded={side < 0} />)}
+      <Box pos={[0, -.5, 0]} size={[MARKET.hw * 2 + 1, 1.4, MARKET.hd * 2 + 1]} color={p.stone} map={tex.stone} />
+      <Shell spec={specOf('mercado')} palette={p} height={5.5} wall={p.dust} wallMap={tex.brick}
+        ceilY={3.7} ceil={p.dust} floor={p.stone} floorMap={tex.stone} door={p.wood} />
+      <Box pos={[0, 5.72, 0]} size={[MARKET.hw * 2 + 1.2, .45, MARKET.hd * 2 + 1.2]} color={p.metal} map={tex.shingle} />
+      <Box pos={[0, 6.15, 0]} size={[5.4, .5, 4]} color={p.chrome} />
+      <Label text="MERCADO HOLLOW" sub="FECHADO · NÃO ENTRE" palette={p} position={[0, 4.6, MARKET.hd + .12]} width={12} height={2} neon flicker />
+      {[-5.2, 5.2].map(x => <WindowUnit key={x} pos={[x, 2.4, MARKET.hd + .05]} palette={p} scale={1.3} lit={false} boarded />)}
+      {[-1, 1].map(side => [-2.6, 1.6].map(z => <WindowUnit key={`${side}${z}`} pos={[side * (MARKET.hw + .05), 2.5, z]} palette={p} scale={1.3}
+        rotationY={side * Math.PI / 2} lit={false} boarded={side < 0} />))}
       {/* toldo rasgado sobre a porta */}
-      {[-2.6, 0, 2.6].map((x, i) => <mesh key={x} position={[x, 3.15 - (i === 1 ? .35 : 0), 5.5]}
+      {[-2.6, 0, 2.6].map((x, i) => <mesh key={x} position={[x, 3.5 - (i === 1 ? .35 : 0), MARKET.hd + 1]}
         rotation={[-.5 - (i === 1 ? .45 : 0), 0, i === 1 ? .16 : 0]} castShadow>
         <boxGeometry args={[2.7, .08, 2.1]} />
         <meshStandardMaterial color={i % 2 ? p.paper : p.leaves} roughness={1} />
       </mesh>)}
-      <Label text="FECHADO" palette={p} position={[1.9, 1.9, 4.62]} width={1.9} height={.62} rotationY={.14} />
-      {([[-5.2, 5.3], [-4.2, 5.5], [5.3, 5.2]] as [number, number][]).map(([x, z], i) =>
+      <Label text="FECHADO" palette={p} position={[1.9, 2.1, MARKET.hd + .12]} width={1.9} height={.62} rotationY={.14} />
+      {([[-6.4, 6.6], [-5.2, 6.9], [6.5, 6.5]] as [number, number][]).map(([x, z], i) =>
         <Box key={i} pos={[x, .45, z]} size={[.9, .9, .9]} color={p.wood} map={tex.wood} rotation={i * .5} />)}
-      <EntryBush pos={[-2.4, .5, 5.1]} palette={p} /><EntryBush pos={[2.6, .5, 5.1]} palette={p} />
+      <EntryBush pos={[-2.6, .55, MARKET.hd + .9]} palette={p} /><EntryBush pos={[2.8, .55, MARKET.hd + .9]} palette={p} />
     </group>
     {/* caçamba nos fundos */}
-    <group position={[-20.8, terrainHeight(-20.8, -86.5), -86.5]}>
+    <group position={[-27, terrainHeight(-27, -88.5), -88.5]}>
       <Box pos={[0, 1, 0]} size={[3, 2, 2]} color={p.leaves} />
       <Box pos={[0, 2.08, 0]} size={[3.1, .16, 2.1]} color={p.metal} rotation={.08} />
     </group>
@@ -105,27 +105,27 @@ function Market({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
 
 function PoliceStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
   return <group position={[POLICE.x, terrainHeight(POLICE.x, POLICE.z), POLICE.z]} rotation={[0, POLICE.yaw, 0]}>
-    <Box pos={[0, -.5, 0]} size={[12, 1.4, 9]} color={p.stone} map={tex.stone} />
-    <Shell spec={specOf('delegacia')} palette={p} height={4.2} wall={p.paper} wallMap={tex.siding}
-      ceilY={3.2} floor={p.dust} floorMap={tex.wood} door={p.cloth} />
-    <RoofPrism pos={[0, 4.2, 0]} w={12.2} h={2.1} d={9.2} color={p.cloth} map={tex.shingle} />
-    <Box pos={[0, 3.62, 4.06]} size={[8.6, .95, .14]} color={p.cloth} shadow={false} />
-    <Label text="DELEGACIA" sub="CONDADO DE ASHWOOD" palette={p} position={[0, 3.62, 4.16]} width={8.2} height={1.15} neon />
-    {[-3.9, 3.9].map(x => <group key={x}>
-      <WindowUnit pos={[x, 2.05, 4.05]} palette={p} lit />
-      {[-.32, 0, .32].map(off =>
-        <Box key={off} pos={[x + off, 2.05, 4.22]} size={[.05, 1.5, .05]} color={p.metal} shadow={false} />)}
+    <Box pos={[0, -.5, 0]} size={[POLICE.hw * 2 + 1, 1.4, POLICE.hd * 2 + 1]} color={p.stone} map={tex.stone} />
+    <Shell spec={specOf('delegacia')} palette={p} height={5.2} wall={p.paper} wallMap={tex.siding}
+      ceilY={3.5} floor={p.dust} floorMap={tex.wood} door={p.cloth} />
+    <RoofPrism pos={[0, 5.2, 0]} w={POLICE.hw * 2 + 1.2} h={2.6} d={POLICE.hd * 2 + 1.2} color={p.cloth} map={tex.shingle} />
+    <Box pos={[0, 4.45, POLICE.hd + .06]} size={[10.4, 1.05, .14]} color={p.cloth} shadow={false} />
+    <Label text="DELEGACIA" sub="CONDADO DE ASHWOOD" palette={p} position={[0, 4.45, POLICE.hd + .16]} width={9.8} height={1.3} neon />
+    {[-4.8, 4.8].map(x => <group key={x}>
+      <WindowUnit pos={[x, 2.35, POLICE.hd + .05]} palette={p} scale={1.25} lit />
+      {[-.4, 0, .4].map(off =>
+        <Box key={off} pos={[x + off, 2.35, POLICE.hd + .24]} size={[.05, 1.8, .05]} color={p.metal} shadow={false} />)}
     </group>)}
-    {[-1, 1].map(side => <WindowUnit key={side} pos={[side * 5.55, 2.05, 0]} palette={p}
-      rotationY={side * Math.PI / 2} lit={side > 0} />)}
-    <mesh position={[1.35, 2.75, 4.25]}>
+    {[-1, 1].map(side => [-2.4, 2.4].map(z => <WindowUnit key={`${side}${z}`} pos={[side * (POLICE.hw + .05), 2.35, z]} palette={p} scale={1.25}
+      rotationY={side * Math.PI / 2} lit={side > 0} />))}
+    <mesh position={[1.35, 3.1, POLICE.hd + .25]}>
       <sphereGeometry args={[.12, 8, 6]} />
       <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
     </mesh>
     {/* quadro de avisos + mastro com bandeira */}
-    <Box pos={[-1.9, 1.7, 4.12]} size={[1.5, 1.15, .09]} color={p.wood} map={tex.wood} shadow={false} />
-    <Box pos={[-1.9, 1.75, 4.18]} size={[1.25, .9, .04]} color={p.paper} shadow={false} />
-    <group position={[5.5, 0, 5.5]}>
+    <Box pos={[-2.2, 1.85, POLICE.hd + .12]} size={[1.5, 1.15, .09]} color={p.wood} map={tex.wood} shadow={false} />
+    <Box pos={[-2.2, 1.9, POLICE.hd + .18]} size={[1.25, .9, .04]} color={p.paper} shadow={false} />
+    <group position={[6.6, 0, 6.4]}>
       <mesh position={[0, 3.5, 0]} castShadow>
         <cylinderGeometry args={[.06, .09, 7, 8]} /><meshStandardMaterial color={p.chrome} metalness={.7} roughness={.4} />
       </mesh>
@@ -133,8 +133,8 @@ function PoliceStation({ palette: p, tex }: { palette: Palette; tex: TextureSet 
       <Box pos={[.45, 6.62, .04]} size={[.8, .42, .03]} color={p.cloth} shadow={false} />
       <Ball pos={[0, 7.08, 0]} scale={[.11, .11, .11]} color={p.amber} rough={.35} metal={.7} />
     </group>
-    <EntryBush pos={[-2.6, .5, 4.8]} palette={p} /><EntryBush pos={[2.6, .5, 4.8]} palette={p} />
-    <PlaceLight position={[0, 3, 6.5]} color={p.amber} intensity={38} distance={26} />
+    <EntryBush pos={[-2.8, .55, POLICE.hd + .9]} palette={p} /><EntryBush pos={[2.8, .55, POLICE.hd + .9]} palette={p} />
+    <PlaceLight position={[0, 3.4, 7.5]} color={p.amber} intensity={38} distance={28} />
   </group>;
 }
 

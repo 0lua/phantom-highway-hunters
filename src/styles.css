@@ -267,6 +267,9 @@
 .crosshair i:last-child { height: 12px; width: 1px; left: 6px; top: 0; }
 .game-notice { position: absolute; top: 92px; left: 50%; transform: translateX(-50%); max-width: 440px; width: max-content; background: var(--panel); padding: 12px 16px; border-bottom: 1px solid var(--primary); display: flex; gap: 10px; align-items: center; font-family: var(--font-typewriter); font-size: 11px; line-height: 1.6; }
 .game-notice svg { color: var(--primary); flex-shrink: 0; }
+/* Legenda da parceira: discreta, embaixo no centro, sem disputar o aviso. */
+.partner-subtitle { position: absolute; bottom: 148px; left: 50%; transform: translateX(-50%); max-width: min(560px, 72vw); width: max-content; background: color-mix(in srgb, var(--panel) 88%, transparent); padding: 9px 14px; border-left: 2px solid var(--primary); display: flex; gap: 9px; align-items: center; font-family: var(--font-typewriter); font-size: 12px; line-height: 1.55; pointer-events: none; }
+.partner-subtitle svg { color: var(--primary); flex-shrink: 0; }
 .interaction-prompt { position: absolute; bottom: 190px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; background: var(--panel); padding: 12px 20px; border: 1px solid var(--border); font-size: 16px; }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; padding: 4px 7px; font-size: 11px; border: 1px solid var(--border); border-radius: 3px; color: var(--primary); font-family: var(--font-sans); }
 .hud-bottom { position: absolute; bottom: 32px; left: 30px; right: 30px; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
@@ -527,6 +530,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   .emf-panel { position: absolute; right: 0; top: 98px; bottom: auto; width: 142px; padding: 6px 8px; }
   .emf-meter { height: 13px; margin: 5px 0; }.emf-heading { font-size: 8px; }.emf-caption { font-size: 7px; }.radar-panel { display: none; }
   .game-notice { top: 48px; left: 50%; max-width: calc(100% - 520px); width: auto; padding: 7px; font-size: 9px; }
+  .partner-subtitle { bottom: 84px; max-width: calc(100% - 440px); padding: 7px 10px; font-size: 10px; }
   .game-notice svg { display: none; }.speedometer { right: 260px; bottom: 20px; }.speedometer strong { font-size: 24px; }
   .modal-backdrop { padding: 10px; }
   .dark-dialog { padding: 16px 24px; max-height: calc(100dvh - 20px); }
@@ -555,6 +559,7 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (orientation: landscape) and (max-height: 500px) and (max-width: 760px) {
   .menu-content { column-gap: 22px; top: 58px; }.menu-content h1 span:first-child { font-size: 58px; }.menu-content h1 span:last-child { font-size: 34px; }
   .game-notice { top: auto; bottom: 14px; max-width: calc(100% - 400px); left: 42%; }
+  .partner-subtitle { bottom: 62px; max-width: calc(100% - 360px); }
   .inventory-entry > div { gap: 8px; }.inventory-entry h3 { min-width: 130px; }.inventory-entry span { font-size: 9px; }
 }
 @media (orientation: landscape) and (max-height: 360px) {

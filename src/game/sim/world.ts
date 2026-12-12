@@ -32,24 +32,24 @@ export const DINER = { x: -20, z: -1, buildingZ: -4, hw: 8.5, hd: 4.5 };
 // Motel com a fachada longa para a estrada (oeste): 7 quartos em fila no
 // eixo z, cada um com sua porta. Escritório separado, perto da placa.
 export const MOTEL = { x: 30, z: 52, hw: 5, hd: 13, officeX: 19, officeZ: 33 };
-export const HAUNTED = { x: -65, z: -195, hw: 6.5, hd: 5 };
+export const HAUNTED = { x: -65, z: -195, hw: 8.1, hd: 6.3 };
 export const BARN = { x: 64, z: 142, hw: 7.5, hd: 7 };
 export const GRAVEYARD = { x: 36, z: -88 };
 export const CHAPEL = { x: 36, z: -162, hw: 5, hd: 7 };
 /** Posto de gasolina ao sul, loja + cobertura com bombas. */
 export const GAS_STATION = { x: 26, z: 204, hw: 6, hd: 4, yaw: -Math.PI / 2 };
 /** Mercado abandonado de Hollow Creek. */
-export const MARKET = { x: -27, z: -78, hw: 6, hd: 4.5, yaw: Math.PI / 2 };
+export const MARKET = { x: -27, z: -78, hw: 7.5, hd: 5.6, yaw: Math.PI / 2 };
 /** Delegacia pequena do condado, a leste da cidade. */
-export const POLICE = { x: 26, z: -150, hw: 5.5, hd: 4, yaw: -Math.PI / 2 };
+export const POLICE = { x: 26, z: -150, hw: 6.9, hd: 5, yaw: -Math.PI / 2 };
 /** Trailer de viajante parado ao sul, perto do cruzamento. */
 export const TRAILER = { x: -22, z: 232, hw: 4.2, hd: 1.7, yaw: Math.PI / 2 - .14 };
 
 /** Prédios abandonados (modelo .glb) de Hollow Creek, variados. */
 export const ABANDONED_BUILDINGS = [
-  { x: -38, z: -92, scale: 1, yaw: Math.PI / 2 },
-  { x: -41, z: -117, scale: 1.25, yaw: Math.PI / 2 + .12 },
-  { x: -38, z: -143, scale: .85, yaw: Math.PI / 2 - .08 },
+  { x: -43, z: -92, scale: 1.3, yaw: Math.PI / 2 },
+  { x: -46, z: -117, scale: 1.6, yaw: Math.PI / 2 + .12 },
+  { x: -43, z: -143, scale: 1.1, yaw: Math.PI / 2 - .08 },
 ];
 
 /** Casas procedurais: cada uma com tamanho/cor/telhado próprios. As
@@ -60,22 +60,22 @@ export type HouseSpec = {
   lit: boolean; porch: boolean; tint: number; enterable?: boolean;
 };
 export const HOUSES: HouseSpec[] = [
-  { x: 27, z: -52, w: 10, d: 9, h: 5.6, yaw: -Math.PI / 2, wall: 'siding', roof: 'gable', lit: true, porch: true, tint: 0, enterable: true },
-  { x: 31, z: -114, w: 12, d: 10, h: 7.2, yaw: -Math.PI / 2, wall: 'brick', roof: 'hip', lit: false, porch: false, tint: 1 },
-  { x: 27, z: -137, w: 9, d: 8, h: 5, yaw: -Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: true, tint: 2, enterable: true },
-  { x: -25, z: -104, w: 9, d: 8, h: 5.2, yaw: Math.PI / 2, wall: 'siding', roof: 'hip', lit: false, porch: true, tint: 3 },
-  { x: -26, z: -128, w: 11, d: 9, h: 6.4, yaw: Math.PI / 2, wall: 'brick', roof: 'gable', lit: true, porch: false, tint: 4 },
-  { x: 24, z: 86, w: 10, d: 9, h: 5.4, yaw: -Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: true, tint: 5, enterable: true },
-  { x: -27, z: 118, w: 10, d: 8, h: 5, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: false, porch: true, tint: 6 },
-  { x: -30, z: -238, w: 11, d: 9, h: 6, yaw: Math.PI / 2, wall: 'siding', roof: 'hip', lit: true, porch: true, tint: 7, enterable: true },
+  { x: 27, z: -52, w: 13.5, d: 12.2, h: 7.2, yaw: -Math.PI / 2, wall: 'siding', roof: 'gable', lit: true, porch: true, tint: 0, enterable: true },
+  { x: 31, z: -114, w: 16.2, d: 13.5, h: 8.4, yaw: -Math.PI / 2, wall: 'brick', roof: 'hip', lit: false, porch: false, tint: 1 },
+  { x: 27, z: -137, w: 12.2, d: 10.8, h: 6.6, yaw: -Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: true, tint: 2, enterable: true },
+  { x: -25, z: -104, w: 12.2, d: 10.8, h: 6.8, yaw: Math.PI / 2, wall: 'siding', roof: 'hip', lit: false, porch: true, tint: 3 },
+  { x: -26, z: -128, w: 14.9, d: 12.2, h: 8.0, yaw: Math.PI / 2, wall: 'brick', roof: 'gable', lit: true, porch: false, tint: 4 },
+  { x: 24, z: 86, w: 13.5, d: 12.2, h: 7.0, yaw: -Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: true, tint: 5, enterable: true },
+  { x: -27, z: 118, w: 13.5, d: 10.8, h: 6.6, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: false, porch: true, tint: 6 },
+  { x: -30, z: -238, w: 14.9, d: 12.2, h: 7.6, yaw: Math.PI / 2, wall: 'siding', roof: 'hip', lit: true, porch: true, tint: 7, enterable: true },
   // casas novas: cidade crescendo e casas de beira de estrada
-  { x: 27, z: -68, w: 10, d: 9, h: 5.4, yaw: -Math.PI / 2, wall: 'brick', roof: 'gable', lit: true, porch: true, tint: 3, enterable: true },
-  { x: -26, z: -152, w: 10, d: 9, h: 5.8, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: false, porch: true, tint: 1, enterable: true },
-  { x: 26, z: 124, w: 9, d: 8, h: 5.1, yaw: -Math.PI / 2, wall: 'siding', roof: 'hip', lit: true, porch: true, tint: 6, enterable: true },
-  { x: -28, z: 66, w: 10, d: 8, h: 5.3, yaw: Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: false, tint: 0, enterable: true },
-  { x: 28, z: -196, w: 10, d: 9, h: 6.1, yaw: -Math.PI / 2, wall: 'brick', roof: 'hip', lit: false, porch: true, tint: 4, enterable: true },
-  { x: -29, z: -262, w: 10, d: 9, h: 5.5, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: true, porch: true, tint: 2, enterable: true },
-  { x: 27, z: 238, w: 11, d: 9, h: 4.6, yaw: -Math.PI / 2, wall: 'plaster', roof: 'flat', lit: false, porch: false, tint: 5 },
+  { x: 27, z: -68, w: 13.5, d: 12.2, h: 7.0, yaw: -Math.PI / 2, wall: 'brick', roof: 'gable', lit: true, porch: true, tint: 3, enterable: true },
+  { x: -26, z: -152, w: 13.5, d: 12.2, h: 7.4, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: false, porch: true, tint: 1, enterable: true },
+  { x: 26, z: 124, w: 12.2, d: 10.8, h: 6.7, yaw: -Math.PI / 2, wall: 'siding', roof: 'hip', lit: true, porch: true, tint: 6, enterable: true },
+  { x: -28, z: 66, w: 13.5, d: 10.8, h: 6.9, yaw: Math.PI / 2, wall: 'plaster', roof: 'gable', lit: true, porch: false, tint: 0, enterable: true },
+  { x: 28, z: -196, w: 13.5, d: 12.2, h: 7.8, yaw: -Math.PI / 2, wall: 'brick', roof: 'hip', lit: false, porch: true, tint: 4, enterable: true },
+  { x: -29, z: -262, w: 13.5, d: 12.2, h: 7.1, yaw: Math.PI / 2, wall: 'siding', roof: 'gable', lit: true, porch: true, tint: 2, enterable: true },
+  { x: 27, z: 238, w: 14.9, d: 12.2, h: 5.9, yaw: -Math.PI / 2, wall: 'plaster', roof: 'flat', lit: false, porch: false, tint: 5 },
 ];
 
 // ------------------------------------------------- interiores exploráveis
@@ -230,13 +230,14 @@ export const INTERIORS: InteriorSpec[] = [
     doors: [{ side: 'front', offset: 0, width: 2, height: 3.1 }],
     light: 'vermelho',
     furniture: [
-      furn('piano', 5.55, 2.6, -Math.PI / 2),
-      furn('sofa', -1.9, -1.3, .28), furn('mesa', 2.3, -1.7, -.15),
-      furn('velas', 2.3, -1.7), furn('cadeira', 3.7, -.7, 2.4),
-      furn('cama', -4.9, -3.5), furn('armario', -1.6, -4.25),
-      furn('estante', 1.4, -4.25, 0, 2.8), furn('altar', 5.35, -3.4, -Math.PI / 2),
-      furn('tapete', 0, 1.9), furn('velas', -1.3, 1.9), furn('velas', 1.3, 1.9),
-      furn('quadro', -3.4, -4.8), furn('luminaria', 0, -.4),
+      furn('piano', 6.9, 3.2, -Math.PI / 2),
+      furn('sofa', -2.4, -1.6, .28), furn('mesa', 2.9, -2.1, -.15),
+      furn('velas', 2.9, -2.1), furn('cadeira', 4.6, -.9, 2.4),
+      furn('cama', -6.1, -4.4), furn('armario', -2, -5.3),
+      furn('estante', 1.8, -5.3, 0, 3.4), furn('altar', 6.7, -4.2, -Math.PI / 2),
+      furn('tapete', 0, 2.4, 0, 4.2, 3), furn('velas', -1.6, 2.4), furn('velas', 1.6, 2.4),
+      furn('quadro', -4.2, -6), furn('luminaria', 0, -.5),
+      furn('estante', -7.4, .8, Math.PI / 2, 3), furn('caixa', 7.1, 5.2), furn('caixa', 7.1, 4.1),
     ],
   },
   {
@@ -295,12 +296,13 @@ export const INTERIORS: InteriorSpec[] = [
     doors: [{ side: 'front', offset: 0, width: 2, height: 2.8, double: true }],
     light: 'frio',
     furniture: [
-      furn('prateleira', -3.7, -.6, Math.PI / 2), furn('prateleira', 3.7, -.6, Math.PI / 2),
-      furn('prateleira', 0, -3.95, 0, 5.2),
-      furn('balcao', 4.3, 3.35, 0, 3),
-      furn('caixa', -4.9, 3.5), furn('caixa', -3.7, 3.7), furn('caixa', 1.9, 2.9),
-      furn('barril', 5.3, -3.6), furn('barril', -5.3, -3.7),
-      furn('tapete', 0, 1.6), furn('luminaria', 0, .2),
+      furn('prateleira', -4.6, -.7, Math.PI / 2), furn('prateleira', 4.6, -.7, Math.PI / 2),
+      furn('prateleira', 0, -4.9, 0, 6.4),
+      furn('balcao', 5.3, 4.15, 0, 3.6),
+      furn('caixa', -6.1, 4.3), furn('caixa', -4.6, 4.5), furn('caixa', 2.3, 3.6),
+      furn('barril', 6.6, -4.5), furn('barril', -6.6, -4.6),
+      furn('prateleira', 0, -.7, 0, 4.6),
+      furn('tapete', 0, 2, 0, 4.2, 3), furn('luminaria', 0, .2),
     ],
   },
   {
@@ -309,11 +311,12 @@ export const INTERIORS: InteriorSpec[] = [
     doors: [{ side: 'front', offset: 0, width: 2, height: 2.8 }],
     light: 'frio',
     furniture: [
-      furn('escrivaninha', -3.6, -1.6, Math.PI / 2), furn('cadeira', -2.65, -1.6, -Math.PI / 2),
-      furn('escrivaninha', 3.6, -1.6, -Math.PI / 2), furn('cadeira', 2.65, -1.6, Math.PI / 2),
-      furn('estante', 0, -3.6, 0, 4.4),
-      furn('sofa', -3.7, 3.1, Math.PI), furn('armario', 4.85, 2.7, -Math.PI / 2),
-      furn('tapete', 0, .6), furn('quadro', 0, -3.8), furn('luminaria', 0, 0),
+      furn('escrivaninha', -4.5, -2, Math.PI / 2), furn('cadeira', -3.3, -2, -Math.PI / 2),
+      furn('escrivaninha', 4.5, -2, -Math.PI / 2), furn('cadeira', 3.3, -2, Math.PI / 2),
+      furn('estante', 0, -4.5, 0, 5.4),
+      furn('sofa', -4.6, 3.9, Math.PI), furn('armario', 6.1, 3.4, -Math.PI / 2),
+      furn('escrivaninha', 0, -2), furn('cadeira', 0, -1),
+      furn('tapete', 0, .8, 0, 4.2, 3), furn('quadro', 0, -4.8), furn('luminaria', 0, 0),
     ],
   },
   {
@@ -462,7 +465,7 @@ export const ROCKS = Array.from({ length: 46 }, (_, i) => {
 }).filter(r => Math.abs(r.x) > 13 && Math.abs(r.z - 270) > 11 &&
   Math.hypot(r.x - DINER.x, r.z - DINER.z) > 22 && Math.hypot(r.x - MOTEL.x, r.z - MOTEL.z) > 24 &&
   !interiorAt(r.x, r.z) &&
-  HOUSES.every(h => Math.hypot(r.x - h.x, r.z - h.z) > 13));
+  HOUSES.every(h => Math.hypot(r.x - h.x, r.z - h.z) > 16));
 
 /** Cercas: segmentos retos (x1,z1)-(x2,z2) com altura de cerca de fazenda. */
 export const FENCES: { x1: number; z1: number; x2: number; z2: number; broken?: boolean }[] = [
@@ -476,11 +479,11 @@ export const FENCES: { x1: number; z1: number; x2: number; z2: number; broken?: 
   { x1: -78, z1: -184, x2: -78, z2: -206 }, { x1: -52, z1: -184, x2: -52, z2: -206, broken: true },
   // quintais da cidade
   { x1: 18, z1: -131, x2: 18, z2: -143 },
-  { x1: 18, z1: -62, x2: 18, z2: -74 },
+  { x1: 15, z1: -60, x2: 15, z2: -76 },
   // beira da estrada, trecho sul
   { x1: -14, z1: 170, x2: -14, z2: 214 }, { x1: 14, z1: -196, x2: 14, z2: -236, broken: true },
   // quintal da casa da delegacia e do trailer
-  { x1: 19, z1: -144, x2: 19, z2: -156, broken: true },
+  { x1: 17.5, z1: -142, x2: 17.5, z2: -158, broken: true },
   { x1: -15, z1: 222, x2: -15, z2: 242 },
 ];
 
@@ -493,7 +496,7 @@ const TREE_CLEARINGS: { x: number; z: number; r: number }[] = [
   { x: GAS_STATION.x, z: GAS_STATION.z, r: 24 }, { x: MARKET.x, z: MARKET.z, r: 20 },
   { x: POLICE.x, z: POLICE.z, r: 22 }, { x: TRAILER.x, z: TRAILER.z, r: 18 },
   { x: CHAPEL.x, z: CHAPEL.z, r: 20 },
-  ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 15 })),
+  ...HOUSES.map(h => ({ x: h.x, z: h.z, r: 18 })),
 ];
 export const TREES = Array.from({ length: 260 }, (_, i) => {
   const x = (seeded(i + 15) - .5) * 760;
@@ -510,6 +513,28 @@ export const DEAD_TREES = [
   { x: 14, z: -44, scale: 1 }, { x: -13, z: 226, scale: 1.2 },
 ];
 
+/** Trilhas de terra ligando a estrada aos lugares (desenho + grama). */
+export const DIRT_PATHS: { from: [number, number]; to: [number, number]; width: number }[] = [
+  { from: [5, 8], to: [-9, 8], width: 5 },
+  { from: [5, 44], to: [13, 46], width: 6 },
+  { from: [5, -80], to: [32, -79], width: 4.5 },
+  { from: [36, -79], to: [36, -100], width: 3.4 },
+  { from: [-5, -112], to: [-58, -184], width: 4.5 },
+  { from: [5, 132], to: [58, 134], width: 5 },
+  { from: [5, -226], to: [96, -238], width: 4 },
+  { from: [20, -112], to: [30, -154], width: 4 },
+  { from: [5, 204], to: [14, 204], width: 6 },
+  { from: [-5, -78], to: [-21, -78], width: 4.5 },
+  { from: [5, -150], to: [20, -150], width: 4.5 },
+  { from: [-5, 232], to: [-17, 232], width: 4 },
+  // caminhos da porta de cada casa até a estrada
+  ...HOUSES.map(h => {
+    const fx = Math.sin(h.yaw); const fz = Math.cos(h.yaw);
+    const door: [number, number] = [h.x + fx * (h.d / 2 + 3.6), h.z + fz * (h.d / 2 + 3.6)];
+    return { from: door, to: [Math.sign(h.x) * 7, h.z] as [number, number], width: 1.9 };
+  }),
+];
+
 // -------------------------------------------------------------- colisores
 /** Pilares de varanda: a varanda em si é piso baixo e dá para subir nela
  *  até a porta; só os pilares bloqueiam. */
@@ -517,7 +542,7 @@ function porchPosts(h: HouseSpec): Obstacle[] {
   if (!h.porch) return [];
   const spec = { x: h.x, z: h.z, yaw: h.yaw } as InteriorSpec;
   return [-1, 1].map(side => {
-    const p = interiorToWorld(spec, side * h.w * .38, h.d / 2 + 2.8);
+    const p = interiorToWorld(spec, side * h.w * .38, h.d / 2 + 3.1);
     return circle(p.x, p.z, .17, 'pilar da varanda');
   });
 }
@@ -529,8 +554,8 @@ export const OBSTACLES: Obstacle[] = [
   circle(-31, 6, .45, 'letreiro do diner'),
   box(-30.5, -7, 1.6, 1.1, 'caçamba do diner'),
   circle(11, 44, .45, 'letreiro do motel'),
-  circle(HAUNTED.x - 6.2, HAUNTED.z + 3.4, 2.35, 'torre da casa assombrada'),
-  ...[-6.8, -2.3, 2.3, 6.8].map(x => circle(HAUNTED.x + x, HAUNTED.z + 7.9, .17, 'pilar da varanda')),
+  circle(HAUNTED.x - 7.8, HAUNTED.z + 4.3, 2.65, 'torre da casa assombrada'),
+  ...[-8.5, -2.9, 2.9, 8.5].map(x => circle(HAUNTED.x + x, HAUNTED.z + 9.2, .17, 'pilar da varanda')),
   circle(79, 131, 3, 'silo'),
   circle(55, 138, 1.5, 'fardo de feno'),
   circle(73, 152, 1.5, 'fardo de feno'),
@@ -539,8 +564,8 @@ export const OBSTACLES: Obstacle[] = [
   circle(21, 197.5, .28, 'pilar do posto'), circle(21, 210.5, .28, 'pilar do posto'),
   box(17.5, 200.5, .45, .75, 'bomba do posto'), box(17.5, 207.5, .45, .75, 'bomba do posto'),
   circle(11.5, 191, .35, 'letreiro do posto'),
-  box(-20.8, -86.5, 1.5, 1, 'caçamba do mercado'),
-  circle(20.5, -144.5, .16, 'mastro da delegacia'),
+  box(-27, -88.5, 1.5, 1, 'caçamba do mercado'),
+  circle(19.6, -143.4, .16, 'mastro da delegacia'),
   // muros do cemitério (frente aberta no portão, entre x=32 e x=40)
   box(GRAVEYARD.x - 13, GRAVEYARD.z - 5, .35, 14, 'muro do cemitério'),
   box(GRAVEYARD.x + 13, GRAVEYARD.z - 5, .35, 14, 'muro do cemitério'),

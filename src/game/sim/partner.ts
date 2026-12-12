@@ -1,8 +1,13 @@
 // Segunda caçadora / parceira do Mercer (lógica pura, sem React/Three).
 //
-// Ela nasce no diner, perto do ponto de save, e acompanha o jogador a pé:
-// segue a ~3 m (atrás e ao lado), corre para alcançar quando ele corre,
-// para e encara o jogador — ou o monstro próximo — quando ele para.
+// Vibe de dupla protagonista: ela nasce lado a lado com o Mercer no ponto
+// inicial (estacionamento do diner, os dois olhando na mesma direção) e
+// acompanha de perto a pé — slot ao lado e um pouco atrás, corre para
+// alcançar quando ele corre, para junto quando ele para, encara o monstro
+// próximo (cabeça/corpo + inclinação de alerta) e conversa. As falas
+// contextuais curtas passam pelo diretor de voz no fim deste arquivo:
+// cooldown global + por evento, sem spam e sem roubar os avisos do jogo
+// (legenda própria no HUD, ver engine.ts).
 // Nunca bloqueia nada: quem sai da frente é ela (o jogador nunca é
 // empurrado), a conversa pelo E/botão Ação tem a prioridade mais baixa de
 // todas e ela não entra no save (nasce fresca a cada jogo/carregamento).
@@ -20,8 +25,12 @@
 import { pointInObstacle, resolveCollisions } from './world';
 import { unstickPosition } from './recovery';
 
-/** Nascimento: estacionamento do diner, perto do save (-15, 12) e fora da porta. */
-export const PARTNER_SPAWN = { x: -16.6, z: 10.4 };
+/**
+ * Nascimento: lado a lado com o Mercer no spawn dele (5, 20), a ~1,7 m,
+ * os dois olhando para o diner/carro (yaw PI) — pose de dupla desde o
+ * primeiro frame, sem bloquear porta, save nem o carro.
+ */
+export const PARTNER_SPAWN = { x: 3.3, z: 20.4 };
 export const PARTNER_RADIUS = .42;
 /** Distância em que ela para de seguir e fica encarando o jogador. */
 export const PARTNER_FOLLOW_DISTANCE = 3.1;
@@ -40,10 +49,19 @@ export type Partner = {
   moving: boolean; running: boolean; speed: number; phase: number; talks: number;
   /** true enquanto o jogador dirige: posição = banco do carona (cena esconde). */
   riding: boolean;
-  // Estado interno do acompanhamento (não vai para o save nem para a cena).
+  /**
+   * Gesto elegante, sem deformar o modelo: giro da cabeça relativo ao corpo
+   * (radianos, ±0,65) para o foco — Mercer, monstro ou ponto da fala — e
+   * `alert` 0..1 (inclinação leve do tronco; 1 = monstro perto, apontando).
+   * A cena só lê; quem calcula é o passo da simulação.
+   */
+  headYaw: number; alert: number;
+  // Estado interno (não vai para o save): acompanhamento + diretor de voz.
   velX: number; velZ: number; heading: number;
   prevPlayerX: number; prevPlayerZ: number; playerVelX: number; playerVelZ: number;
-  stuckTime: number;
+  stuckTime: number; backingOff: boolean;
+  gestureTime: number; focusX: number | null; focusZ: number | null;
+  voice: PartnerVoice;
 };
 
 export type PartnerContext = {
@@ -56,12 +74,16 @@ export type PartnerContext = {
 export function createPartner(): Partner {
   return {
     x: PARTNER_SPAWN.x, z: PARTNER_SPAWN.z,
-    // Olhando para o estacionamento/estrada, de onde o Mercer chega.
-    yaw: Math.atan2(5 - PARTNER_SPAWN.x, 20 - PARTNER_SPAWN.z),
+    // Mesma direção do Mercer no spawn (diner/carro): dupla lado a lado.
+    yaw: Math.PI,
     moving: false, running: false, speed: 0, phase: 0, talks: 0, riding: false,
+    headYaw: 0, alert: 0,
     velX: 0, velZ: 0, heading: Math.PI,
-    prevPlayerX: PARTNER_SPAWN.x, prevPlayerZ: PARTNER_SPAWN.z,
-    playerVelX: 0, playerVelZ: 0, stuckTime: 0,
+    // Jogador nasce em (5, 20): sem velocidade fantasma no primeiro passo.
+    prevPlayerX: 5, prevPlayerZ: 20,
+    playerVelX: 0, playerVelZ: 0, stuckTime: 0, backingOff: false,
+    gestureTime: 0, focusX: null, focusZ: null,
+    voice: createPartnerVoice(),
   };
 }
 
@@ -105,7 +127,7 @@ function reappearNear(npc: Partner, player: PartnerContext['player']) {
   const fx = Math.sin(player.yaw); const fz = Math.cos(player.yaw);
   const rx = fz; const rz = -fx;
   const candidates: [number, number][] = [
-    [-2.9, 1.05], [-2.9, -1.05], [0, 3.1], [0, -3.1], [2.9, 1.05], [2.9, -1.05],
+    [-2.2, 1.15], [-2.2, -1.15], [0, 2.5], [0, -2.5], [2.2, 1.15], [2.2, -1.15],
   ];
   for (const [along, side] of candidates) {
     const x = player.x + fx * along + rx * side;
@@ -150,7 +172,7 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
     const seat = partnerSeatPosition(car);
     npc.x = seat.x; npc.z = seat.z; npc.yaw = car.yaw;
     npc.velX = 0; npc.velZ = 0; npc.speed = 0; npc.moving = false; npc.running = false;
-    npc.stuckTime = 0;
+    npc.stuckTime = 0; npc.headYaw = 0; npc.alert = 0; npc.gestureTime = 0;
     npc.prevPlayerX = player.x; npc.prevPlayerZ = player.z;
     npc.playerVelX = 0; npc.playerVelZ = 0;
     return;
@@ -191,14 +213,24 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
     return;
   }
 
-  // Ponto de acompanhamento: atrás e ao lado enquanto ele anda; parado,
-  // ela fica onde está (se já estiver na distância certa) encarando ele.
+  // Ponto de acompanhamento de dupla: ao lado e um pouco atrás enquanto
+  // ele anda (recua um tanto na corrida, p/ não trombar); parado, ela
+  // fica onde está se já estiver perto — inclusive lado a lado a ~1,7 m,
+  // sem se afastar sozinha da pose inicial.
   let slotX: number; let slotZ: number;
   if (playerSpeed > 1.4) {
     const fx = Math.sin(npc.heading); const fz = Math.cos(npc.heading);
-    slotX = player.x - fx * 2.9 + fz * 1.05;
-    slotZ = player.z - fz * 2.9 - fx * 1.05;
-  } else if (distPlayer >= 2.1 && distPlayer <= 3.3) {
+    const back = 1.85 + Math.min(1.05, playerSpeed * .07);
+    slotX = player.x - fx * back + fz * 1.3;
+    slotZ = player.z - fz * back - fx * 1.3;
+  } else if (npc.backingOff || distPlayer < 1.5) {
+    // Freou colada demais (chegou correndo): recua até a distância
+    // confortável da dupla. A pose inicial a ~1,7 m não dispara isto.
+    npc.backingOff = distPlayer < 2.15;
+    const d = Math.max(.001, distPlayer);
+    slotX = player.x - toPlayerX / d * 2.2;
+    slotZ = player.z - toPlayerZ / d * 2.2;
+  } else if (distPlayer <= 3.3) {
     slotX = npc.x; slotZ = npc.z;
   } else {
     const d = Math.max(.001, distPlayer);
@@ -277,14 +309,40 @@ export function stepPartner(npc: Partner, ctx: PartnerContext, dt: number) {
     npc.stuckTime = Math.max(0, npc.stuckTime - dt * 2);
   }
 
-  // Olhar: direção do passo andando; parada, monstro próximo ou o jogador.
+  // Olhar e gesto (rigidez elegante: corpo vira p/ o foco, cabeça acompanha
+  // com giro limitado e o tronco inclina de leve — nada de membro deformado
+  // no GLB de mãos nos bolsos). Foco: monstro próximo > ponto da fala
+  // recente > Mercer. Parada bem ao lado dele, ela mantém a pose de dupla
+  // (mesma direção, virada só um tanto p/ ele) e espia com a cabeça.
+  npc.gestureTime = Math.max(0, npc.gestureTime - dt);
+  const monsterFocus = nearestMonster && nearestMonsterDist < MONSTER_FACE_RANGE
+    ? nearestMonster : null;
+  const focus = monsterFocus
+    ?? (npc.gestureTime > 0 && npc.focusX !== null && npc.focusZ !== null
+      ? { x: npc.focusX, z: npc.focusZ } : null);
+  const alertTarget = monsterFocus ? 1 : npc.gestureTime > 0 ? .45 : 0;
+  npc.alert += (alertTarget - npc.alert) * (1 - Math.exp(-6 * dt));
   if (npc.speed > .7) {
     npc.yaw = dampAngle(npc.yaw, Math.atan2(npc.velX, npc.velZ), 7, dt);
-  } else if (nearestMonster && nearestMonsterDist < MONSTER_FACE_RANGE) {
-    npc.yaw = dampAngle(npc.yaw, Math.atan2(nearestMonster.x - npc.x, nearestMonster.z - npc.z), 5, dt);
+  } else if (focus) {
+    npc.yaw = dampAngle(npc.yaw, Math.atan2(focus.x - npc.x, focus.z - npc.z), 5, dt);
+  } else if (distPlayer < 2.2) {
+    // Lado a lado: direção dele, com um quarto do giro p/ ele.
+    const toPlayerYaw = Math.atan2(toPlayerX, toPlayerZ);
+    const duoYaw = player.yaw + Math.atan2(
+      Math.sin(toPlayerYaw - player.yaw), Math.cos(toPlayerYaw - player.yaw)) * .25;
+    npc.yaw = dampAngle(npc.yaw, duoYaw, 3.5, dt);
   } else {
     npc.yaw = dampAngle(npc.yaw, Math.atan2(toPlayerX, toPlayerZ), 4.5, dt);
   }
+  const headTargetPoint = focus ?? player;
+  const headDelta = Math.atan2(
+    Math.sin(Math.atan2(headTargetPoint.x - npc.x, headTargetPoint.z - npc.z) - npc.yaw),
+    Math.cos(Math.atan2(headTargetPoint.x - npc.x, headTargetPoint.z - npc.z) - npc.yaw));
+  // Andando, a cabeça só espia (corpo manda); parada, encara o foco.
+  const headLimit = npc.speed > .7 ? .38 : .65;
+  const headTarget = Math.max(-headLimit, Math.min(headLimit, headDelta * .8));
+  npc.headYaw += (headTarget - npc.headYaw) * (1 - Math.exp(-7 * dt));
 }
 
 export function nearPartner(npc: Partner, player: { x: number; z: number }) {
@@ -302,4 +360,133 @@ export const PARTNER_LINES = [
 
 export function partnerLine(talks: number) {
   return PARTNER_LINES[((talks % PARTNER_LINES.length) + PARTNER_LINES.length) % PARTNER_LINES.length] as string;
+}
+
+// ---------------------------------------------------------------------------
+// Diretor de voz da dupla: falas contextuais curtas, originais, em legenda
+// própria (não disputam o aviso do jogo). Sem spam por três travas:
+// cooldown por evento, respiro global entre falas ambientes e nunca cortar
+// uma fala recém-dita por outra de prioridade igual/menor. Eventos fortes
+// (monstro, pista, caso) furam o respiro global, não o próprio cooldown.
+// A conversa pelo E/Ação é explícita do jogador: sempre fala.
+// ---------------------------------------------------------------------------
+export type PartnerEvent =
+  | 'entrar-carro' | 'sair-carro' | 'monstro' | 'pista' | 'caso'
+  | 'assombrado' | 'amanhecer' | 'anoitecer';
+
+export const PARTNER_EVENT_LINES: Record<PartnerEvent, readonly string[]> = {
+  'entrar-carro': [
+    'Parceira: "Banco do carona, rádio baixo e você no volante. Do nosso jeito."',
+    'Parceira: "Entra, Mercer. Eu cuido do mapa e das suas costas."',
+    'Parceira: "Se a gente voltar antes do amanhecer, o café é por minha conta."',
+  ],
+  'sair-carro': [
+    'Parceira: "Pé no chão, olhos abertos. Fica do meu lado."',
+    'Parceira: "Desci. Se algo se mexer, eu vejo antes de você."',
+    'Parceira: "A pé a partir daqui, parceiro. Sem se separar."',
+  ],
+  monstro: [
+    'Parceira: "Ali. Não pisca, Mercer — eu tô de olho nele."',
+    'Parceira: "Tem algo perto. Respira e fica atrás de mim um segundo."',
+    'Parceira: "Ele tá olhando pra gente. Eu cubro o seu lado."',
+  ],
+  pista: [
+    'Parceira: "Boa. Isso encaixa — anota aí que eu guardo o lugar."',
+    'Parceira: "A gente tá chegando perto. Sinto no ar, e não é só o frio."',
+    'Parceira: "Mais uma peça. Juntos a gente monta esse quebra-cabeça."',
+  ],
+  caso: [
+    'Parceira: "Acabou. A gente conseguiu — juntos, como sempre."',
+    'Parceira: "Respira, Mercer. Essa alma descansa e a gente segue."',
+    'Parceira: "Caso encerrado, parceiro. Não solta minha mão ainda."',
+  ],
+  assombrado: [
+    'Parceira: "Esse lugar pesa no peito. Passo curto e perto de mim."',
+    'Parceira: "Não gosto daqui... mas com você eu entro em qualquer porta."',
+    'Parceira: "Silêncio demais. Se eu apertar seu braço, a gente recua."',
+  ],
+  amanhecer: [
+    'Parceira: "Olha o céu, Mercer. A gente atravessou mais uma noite."',
+    'Parceira: "Amanheceu. Café, estrada e você do meu lado. Tá bom assim."',
+  ],
+  anoitecer: [
+    'Parceira: "O sol tá indo. Lanterna pronta? Eu fico colada em você."',
+    'Parceira: "Noite chegando, parceiro. A gente enfrenta ela junto."',
+  ],
+};
+
+/** Prioridade: fala forte fura o respiro global e pode cortar a ambiente. */
+const PARTNER_EVENT_PRIORITY: Record<PartnerEvent, number> = {
+  'entrar-carro': 0, 'sair-carro': 0, amanhecer: 0, anoitecer: 0,
+  assombrado: 1, monstro: 2, pista: 2, caso: 3,
+};
+/** Cooldown próprio de cada evento (segundos de jogo). */
+const PARTNER_EVENT_COOLDOWN: Record<PartnerEvent, number> = {
+  'entrar-carro': 50, 'sair-carro': 50, monstro: 40, pista: 20, caso: 10,
+  assombrado: 90, amanhecer: 300, anoitecer: 300,
+};
+/** Respiro mínimo entre falas ambientes (prioridade < 2). */
+export const PARTNER_VOICE_GAP = 16;
+/** Nunca cortar uma fala com menos que isso por outra igual/menor. */
+const PARTNER_VOICE_MIN_HOLD = 4;
+
+export type PartnerVoice = {
+  lastAt: number; lastPriority: number;
+  counts: Record<PartnerEvent, number>;
+  cooldownUntil: Record<PartnerEvent, number>;
+  // Vigia de contexto (engine.ts): bordas de monstro/lugar/hora.
+  monsterArmed: boolean; hauntedId: string | null; wasNight: boolean | null;
+};
+
+export function createPartnerVoice(): PartnerVoice {
+  const zero = () => ({
+    'entrar-carro': 0, 'sair-carro': 0, monstro: 0, pista: 0, caso: 0,
+    assombrado: 0, amanhecer: 0, anoitecer: 0,
+  } as Record<PartnerEvent, number>);
+  return {
+    lastAt: -Infinity, lastPriority: -1, counts: zero(), cooldownUntil: zero(),
+    monsterArmed: true, hauntedId: null, wasNight: null,
+  };
+}
+
+/** Quanto tempo a legenda fica na tela (fala curta, leitura tranquila). */
+export function partnerSpeechDuration(line: string) {
+  return Math.min(5.5, 3 + line.length / 30);
+}
+
+function speak(npc: Partner, line: string, now: number, priority: number,
+  focus?: { x: number; z: number }) {
+  npc.voice.lastAt = now;
+  npc.voice.lastPriority = priority;
+  // Gesto junto da fala: vira cabeça/corpo p/ o foco e inclina de leve.
+  npc.gestureTime = 2.4;
+  npc.focusX = focus?.x ?? null;
+  npc.focusZ = focus?.z ?? null;
+  return line;
+}
+
+/**
+ * Tenta uma fala contextual em `now` (tempo da simulação). Devolve a fala
+ * ou null se alguma trava segurar — quem chama só exibe quando há fala.
+ */
+export function tryPartnerEventLine(npc: Partner, event: PartnerEvent, now: number,
+  focus?: { x: number; z: number }): string | null {
+  if (!Number.isFinite(now)) return null;
+  const voice = npc.voice;
+  const priority = PARTNER_EVENT_PRIORITY[event];
+  if (now < voice.cooldownUntil[event]) return null;
+  if (priority < 2 && now - voice.lastAt < PARTNER_VOICE_GAP) return null;
+  if (now - voice.lastAt < PARTNER_VOICE_MIN_HOLD && priority <= voice.lastPriority) return null;
+  const lines = PARTNER_EVENT_LINES[event];
+  const line = lines[voice.counts[event] % lines.length] as string;
+  voice.counts[event]++;
+  voice.cooldownUntil[event] = now + PARTNER_EVENT_COOLDOWN[event];
+  return speak(npc, line, now, priority, focus);
+}
+
+/** Conversa pelo E/Ação: pedido explícito, sempre fala (e conta o respiro). */
+export function partnerTalkLine(npc: Partner, now: number) {
+  const line = partnerLine(npc.talks);
+  npc.talks++;
+  return speak(npc, line, Number.isFinite(now) ? now : 0, 1);
 }

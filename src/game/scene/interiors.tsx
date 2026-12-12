@@ -19,9 +19,9 @@ import type { Palette } from './palette';
 import { Box, Instances } from './props';
 import { Ball } from './rig';
 
-export function WindowUnit({ pos, lit, palette: p, rotationY = 0, boarded = false }:
-  { pos: [number, number, number]; lit: boolean; palette: Palette; rotationY?: number; boarded?: boolean }) {
-  return <group position={pos} rotation={[0, rotationY, 0]}>
+export function WindowUnit({ pos, lit, palette: p, rotationY = 0, boarded = false, scale = 1 }:
+  { pos: [number, number, number]; lit: boolean; palette: Palette; rotationY?: number; boarded?: boolean; scale?: number }) {
+  return <group position={pos} rotation={[0, rotationY, 0]} scale={scale}>
     <Box pos={[0, 0, 0]} size={[1.06, 1.36, .1]} color={p.paper} shadow={false} />
     {/* acesa: emissivo forte o bastante p/ o glow do FilmPass pegar;
         apagada: vidro liso que devolve o luar/poste */}

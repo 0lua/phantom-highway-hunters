@@ -68,6 +68,7 @@ export function TouchControls() {
         stickBase.current?.classList.remove('touch-stick-running', 'touch-stick-active');
       }
       controls.touchJump = outcome.jump;
+      controls.lookHeld = outcome.look;
       if (outcome.lookDelta && (outcome.lookDelta.dx !== 0 || outcome.lookDelta.dy !== 0)) {
         const { dx, dy } = outcome.lookDelta;
         if (useGame.getState().sim.driving) {
@@ -168,10 +169,14 @@ export function TouchControls() {
   const press = (fn: () => void) => (e: ReactPointerEvent<HTMLButtonElement>) => {
     e.preventDefault(); e.stopPropagation(); fn();
   };
+  // Atirar: toque dispara; segurar mantém a mira por cima do ombro
+  // (câmera GTA aproxima enquanto o dedo fica no botão).
   const shoot = () => {
+    controls.aimHeld = true;
     roadAudio.start(); s.player.yaw = controls.yaw;
     if (fire(s, controls.yaw)) roadAudio.shot(s.weapon); g.refresh();
   };
+  const releaseAim = () => { controls.aimHeld = false; };
   // Fase 3: cicla as 5 armas mesmo durante a recarga (cancela a recarga);
   // antes o botão ficava desabilitado e parecia não responder no celular.
   const swapWeapon = () => { cycleWeapon(s); roadAudio.tone(520, .06); g.refresh(); };
@@ -202,7 +207,8 @@ export function TouchControls() {
         <Button variant="gameGhost" aria-label="Trocar arma" disabled={s.driving}
           onPointerDown={press(swapWeapon)}><Repeat2 /><span>Arma</span><small>{WEAPONS[s.weapon].short}</small></Button>
         <Button variant="gameGhost" className="touch-fire" aria-label="Atirar" disabled={s.driving}
-          onPointerDown={press(shoot)}><Crosshair /><span>Atirar</span></Button>
+          onPointerDown={press(shoot)} onPointerUp={releaseAim} onPointerCancel={releaseAim}
+          onPointerLeave={releaseAim} onContextMenu={(e: ReactPointerEvent<HTMLButtonElement>) => e.preventDefault()}><Crosshair /><span>Atirar</span></Button>
       </div>
     </div>
   </div>;

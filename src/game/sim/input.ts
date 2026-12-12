@@ -91,6 +91,8 @@ export type PointerOutcome = {
   /** Delta de mira deste evento (null se o evento não moveu a mira). */
   lookDelta: { dx: number; dy: number } | null;
   jump: boolean;
+  /** Dedo da mira na tela (inclusive na graça): câmera não recentraliza. */
+  look: boolean;
   /** Há ponteiro órfão segurando input; quem chama agenda poll() p/ expirar. */
   orphaned: boolean;
 };
@@ -159,7 +161,7 @@ export class TouchPointerTracker {
       if (p.role === 'jump' && p.orphanSince === null) jump = true;
       if (p.primary && p.orphanSince !== null) orphaned = true;
     }
-    return { stick: stick ? { x: stick.x, y: stick.y } : null, lookDelta, jump, orphaned };
+    return { stick: stick ? { x: stick.x, y: stick.y } : null, lookDelta, jump, look: !!this.primaryOf('look'), orphaned };
   }
 
   down(sample: PointerSample, role: TouchRole): PointerOutcome {

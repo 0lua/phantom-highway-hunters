@@ -14,12 +14,19 @@ export const controls = {
   camPitchOffset: 0,
   /** Último instante (performance.now) em que houve arraste de mira. */
   lastLookAt: 0,
+  // Câmera GTA: dedo da mira ainda na tela (segurando sem mexer não pode
+  // recentralizar/decaiar o offset por baixo do dedo).
+  lookHeld: false,
+  // Segurando Atirar (toque) ou botão do mouse: mira por cima do ombro.
+  aimHeld: false,
 };
 export function resetTouchControls() {
   controls.touchForward = 0;
   controls.touchStrafe = 0;
   controls.touchRun = false;
   controls.touchJump = false;
+  controls.lookHeld = false;
+  controls.aimHeld = false;
 }
 export function resetCameraOffset() {
   controls.camYawOffset = 0;

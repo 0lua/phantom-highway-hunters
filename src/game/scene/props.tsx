@@ -291,13 +291,8 @@ export function DeadTrees({ palette: p }: { palette: Palette }) {
 }
 
 export function GroundDetail({ palette: p }: { palette: Palette }) {
-  const grass = useMemo<Instance[]>(() => Array.from({ length: 620 }, (_, i) => {
-    const side = seeded(i + 21) > .5 ? 1 : -1;
-    const x = side * (6.5 + seeded(i + 33) * 46);
-    const z = (seeded(i + 47) - .5) * 720;
-    const s = .5 + seeded(i + 59) * .9;
-    return { pos: [x, terrainHeight(x, z) + .32 * s, z] as [number, number, number], rot: [(seeded(i) - .5) * .5, seeded(i + 3) * 3, (seeded(i + 6) - .5) * .5] as [number, number, number], scale: [s, s, s] as [number, number, number] };
-  }).filter(g => !interiorAt(g.pos[0], g.pos[2])), []);
+  // A grama de verdade vive em scene/grass.tsx (tufos instanciados com
+  // vento); aqui ficam pedras e arbustos.
   const bushes = useMemo<Instance[]>(() => Array.from({ length: 130 }, (_, i) => {
     const x = (seeded(i + 211) - .5) * 560;
     const z = (seeded(i + 223) - .5) * 680;
@@ -310,9 +305,6 @@ export function GroundDetail({ palette: p }: { palette: Palette }) {
       rot: [seeded(r.x) * .6, r.rot, seeded(r.z) * .6], scale: [r.r, r.r * .72, r.r * .9],
     }))} shadow>
       <dodecahedronGeometry args={[1, 0]} /><meshStandardMaterial color={p.stone} roughness={1} flatShading />
-    </Instances>
-    <Instances items={grass}>
-      <coneGeometry args={[.34, .75, 6]} /><meshStandardMaterial color={p.leaves} roughness={1} flatShading />
     </Instances>
     <Instances items={bushes} shadow>
       <icosahedronGeometry args={[1, 1]} /><meshStandardMaterial color={p.pine} roughness={1} flatShading />

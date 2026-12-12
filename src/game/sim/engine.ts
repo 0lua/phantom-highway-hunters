@@ -1,8 +1,11 @@
 import { BESTIARY, CASES, WEAPONS, WEAPON_ORDER, WOLF_VARIANTS, distance, terrainHeight, type MonsterKind, type WeaponId, type WolfVariantId } from './content';
-import { OBSTACLES, pointInObstacle, resolveCollisions, segmentBlocked } from './world';
+import { OBSTACLES, interiorAt, pointInObstacle, resolveCollisions, segmentBlocked } from './world';
 import { unstickPosition } from './recovery';
 import { createPoliceman, nearPoliceman, policemanLine, resolvePolicemanCollision, stepPoliceman, type Policeman } from './policeman';
-import { createPartner, nearPartner, partnerLine, stepPartner, PARTNER_RADIUS, type Partner } from './partner';
+import {
+  createPartner, nearPartner, partnerSpeechDuration, partnerTalkLine, stepPartner,
+  tryPartnerEventLine, PARTNER_RADIUS, type Partner, type PartnerEvent,
+} from './partner';
 export const SAVE_KEY = 'estrada-sobrenatural-save-v1';
 export const PLAYER_RADIUS = .55;
 // Carro: aceleração/drag calibrados p/ velocidade final realista (~30 m/s =
@@ -28,6 +31,8 @@ export type Sim = {
   notice: string; noticeUntil: number; mode: 'menu' | 'playing' | 'paused' | 'dead'; result: number | null;
   policeman: Policeman;
   partner: Partner;
+  /** Legenda da parceira (canal próprio: nunca rouba nem é roubada pelo aviso). */
+  partnerSpeech: string; partnerSpeechUntil: number;
 };
 export type Input = { forward: number; strafe: number; run: boolean; jump: boolean; yaw: number };
 export function spawnMonster(id: number, kind: MonsterKind, x: number, z: number, caseId: number, random: () => number = () => 0): Monster {
@@ -56,11 +61,22 @@ export function createGame(random: () => number = () => 0): Sim {
     ]),
     salt: null, saltCount: 3, emf: 0, notice: '', noticeUntil: 0, mode: 'menu', result: null,
     policeman: createPoliceman(),
-    // Parceira nasce fresca no diner; fora do save de propósito.
-    partner: createPartner(),
+    // Parceira nasce fresca, lado a lado no ponto inicial; fora do save.
+    partner: createPartner(), partnerSpeech: '', partnerSpeechUntil: 0,
   };
 }
 export function tell(s: Sim, text: string) { s.notice = text; s.noticeUntil = s.time + 5; }
+
+/**
+ * Fala contextual da parceira na legenda própria. O diretor de voz
+ * (sim/partner.ts) decide se ela fala agora — cooldowns evitam spam e o
+ * aviso do jogo (pista, dano, save) continua dono do canal dele.
+ */
+export function partnerSay(s: Sim, event: PartnerEvent, focus?: { x: number; z: number }) {
+  const line = tryPartnerEventLine(s.partner, event, s.time, focus);
+  if (line) { s.partnerSpeech = line; s.partnerSpeechUntil = s.time + partnerSpeechDuration(line); }
+  return line;
+}
 
 /** Move o monstro em direção ao alvo deslizando/contornando obstáculos:
  * tenta a direção direta e tangentes cada vez mais abertas, ficando com a
@@ -350,7 +366,8 @@ export function interact(s: Sim): 'save' | undefined {
     s.player.x = exit.x; s.player.z = exit.z; s.player.y = 0; s.player.vy = 0;
     s.player.yaw = s.car.yaw; s.player.moving = false; s.player.running = false;
     s.car.speed = 0; s.car.steer = 0;
-    tell(s, 'De volta à estrada.'); return;
+    tell(s, 'De volta à estrada.');
+    partnerSay(s, 'sair-carro', s.car); return;
   }
   const target = interactionTarget(s);
   if (target === 'diner') {
@@ -361,12 +378,14 @@ export function interact(s: Sim): 'save' | undefined {
   if (target === 'car') {
     s.driving = true; s.car.speed = 0; s.car.steer = 0;
     s.player.x = s.car.x; s.player.z = s.car.z; s.player.y = 0; s.player.vy = 0;
-    tell(s, 'Motor ligado. A estrada é sua.'); return;
+    tell(s, 'Motor ligado. A estrada é sua.');
+    partnerSay(s, 'entrar-carro', s.car); return;
   }
   const clue = nearestClue(s);
   if (clue && s.flashlight) {
     s.clues.push(clue.id); const c = CASES.find(c => c.clues.some(p => p.id === clue.id));
     tell(s, `Pista encontrada: ${clue.name}. Diário atualizado.`);
+    partnerSay(s, 'pista', clue);
     if (c && caseClues(s, c.id) === 3 && !s.discovered.includes(c.kind)) { s.discovered.push(c.kind); tell(s, `${BESTIARY[c.kind].name} identificado. ${clue.note}`); }
   }
   if (target === 'policeman') {
@@ -374,8 +393,9 @@ export function interact(s: Sim): 'save' | undefined {
     s.policeman.talks++;
   }
   if (target === 'partner') {
-    tell(s, partnerLine(s.partner.talks));
-    s.partner.talks++;
+    // Conversa na legenda dela (antes disputava o aviso do jogo).
+    const line = partnerTalkLine(s.partner, s.time);
+    s.partnerSpeech = line; s.partnerSpeechUntil = s.time + partnerSpeechDuration(line);
   }
   return undefined;
 }
@@ -439,6 +459,9 @@ export function fire(s: Sim, aimYaw: number) {
     if (target.health <= 0 && target.caseId >= 0 && !s.completed.includes(target.caseId)) {
       s.completed.push(target.caseId); s.result = target.caseId; s.activeCase = CASES.find(c => !s.completed.includes(c.id))?.id ?? target.caseId;
       tell(s, 'Caso encerrado. Mais uma alma encontrou descanso.');
+      // A legenda espera atrás da tela de resultado (o tempo congela nela)
+      // e aparece quando o jogador volta para a estrada ao lado dela.
+      partnerSay(s, 'caso', target);
     }
   }
   return true;
@@ -679,7 +702,45 @@ export function step(s: Sim, input: Input, dt: number) {
     }
     if (!moved.size) break;
   }
+  watchPartnerContext(s, night);
   if (s.health <= 0) s.mode = 'dead';
+}
+
+/** Interiores que pesam no peito: entrar neles rende um sussurro da dupla. */
+const HAUNTED_INTERIORS = new Set(['casa-assombrada', 'celeiro', 'capela', 'capela-torre', 'mercado']);
+/**
+ * Bordas de contexto p/ as falas da parceira, com histerese p/ não repetir:
+ * monstro visível a <16 m (rearma só a >26 m — piscar de fantasma não
+ * repete), entrada em interior assombrado/casa sem luz (rearma ao sair) e
+ * virada de amanhecer/anoitecer (a primeira leitura só calibra, sem falar
+ * no spawn das 19h30). Os cooldowns do diretor de voz seguram o resto.
+ */
+function watchPartnerContext(s: Sim, night: boolean) {
+  const voice = s.partner.voice;
+  let nearest: Monster | null = null; let nearestDist = Infinity;
+  for (const m of s.monsters) {
+    if (m.health <= 0 || !m.visible) continue;
+    const d = distance(s.player, m);
+    if (d < nearestDist) { nearestDist = d; nearest = m; }
+  }
+  if (nearest && nearestDist < 16 && voice.monsterArmed) {
+    voice.monsterArmed = false;
+    partnerSay(s, 'monstro', nearest);
+  } else if (nearestDist > 26) {
+    voice.monsterArmed = true;
+  }
+  const interior = s.driving ? null : interiorAt(s.player.x, s.player.z);
+  const hauntedId = interior && (HAUNTED_INTERIORS.has(interior.id) || interior.light === 'vela')
+    ? interior.id : null;
+  if (hauntedId && hauntedId !== voice.hauntedId) {
+    partnerSay(s, 'assombrado', interior ?? undefined);
+  }
+  voice.hauntedId = hauntedId;
+  if (voice.wasNight === null) voice.wasNight = night;
+  else if (night !== voice.wasNight) {
+    voice.wasNight = night;
+    partnerSay(s, night ? 'anoitecer' : 'amanhecer');
+  }
 }
 export function saveSnapshot(s: Sim) { return JSON.stringify({ version: 1, player: s.player, car: s.car, hour: s.hour, clues: s.clues, completed: s.completed, discovered: s.discovered, monsters: s.monsters, activeCase: s.activeCase, weapon: s.weapon }); }
 export function loadSnapshot(raw: string | null): Sim | null {

@@ -50,9 +50,11 @@ function PartnerProcedural() {
     rig.hips.position.y = .94 + Math.abs(Math.cos(a.phase)) * .03 * a.amp + breathe * .003;
     rig.hips.rotation.z = swing * .05 + Math.sin(t * .7) * .014 * (1 - a.amp);
     rig.hips.rotation.y = swing * .08;
-    rig.torso.rotation.y = -swing * .1;
-    rig.torso.rotation.x = (npc.moving ? Math.min(.17, .03 + npc.speed * .011) : 0) + breathe * .006;
-    rig.head.rotation.y = Math.sin(t * .5) * .09 * (1 - a.amp);
+    // Gesto da dupla: tronco vira/inclina p/ o foco; cabeça encara (sim).
+    rig.torso.rotation.y = -swing * .1 + npc.headYaw * .22;
+    rig.torso.rotation.x = (npc.moving ? Math.min(.17, .03 + npc.speed * .011) : 0)
+      + npc.alert * .09 + breathe * .006;
+    rig.head.rotation.y = npc.headYaw + Math.sin(t * .5) * .04 * (1 - a.amp);
     rig.head.rotation.x = Math.sin(a.phase * 2) * .025 * a.amp + breathe * .008;
     rig.head.rotation.z = Math.sin(t * .62) * .03 * (1 - a.amp);
     // Cabelo longo balança com o passo e atrasa ao correr.
@@ -66,12 +68,15 @@ function PartnerProcedural() {
     rig.shinL.rotation.x = Math.max(0, -Math.cos(a.phase)) * .78 * a.amp + .03;
     rig.shinR.rotation.x = Math.max(0, Math.cos(a.phase)) * .78 * a.amp + .03;
     const runBend = npc.running ? .55 : .22;
+    // Monstro perto e parada: braço direito aponta p/ o foco (só o rig
+    // procedural articula assim; no GLB quem aponta é a inclinação).
+    const point = Math.max(0, npc.alert - .55) / .45 * (1 - a.amp);
     rig.shoulderL.rotation.x = -swing * .58;
     rig.shoulderL.rotation.z = .1 + breathe * .01;
-    rig.shoulderR.rotation.x = swing * .58;
+    rig.shoulderR.rotation.x = swing * .58 * (1 - point) - .88 * point;
     rig.shoulderR.rotation.z = -.1 - breathe * .01;
     rig.elbowL.rotation.x = -.2 - runBend * a.amp - Math.max(0, swing) * .2;
-    rig.elbowR.rotation.x = -.2 - runBend * a.amp - Math.max(0, -swing) * .2;
+    rig.elbowR.rotation.x = (-.2 - runBend * a.amp - Math.max(0, -swing) * .2) * (1 - point) - .12 * point;
   });
 
   return <primitive object={rig.root} />;
@@ -108,9 +113,13 @@ export function Partner() {
     root.current.rotation.set(0, npc.yaw, Math.sin(a.phase) * .024 * (a.amp / .55));
     glb.current.pose({
       phase: a.phase, amp: a.amp, soft: .3, legSoft: 1,
-      lean: npc.moving ? Math.min(.1, .02 + npc.speed * .008) : 0,
+      // Inclinação de alerta/apontar + cabeça no foco (Mercer/monstro/fala),
+      // calculados na simulação; braços seguem suaves nos bolsos.
+      lean: (npc.moving ? Math.min(.1, .02 + npc.speed * .008) : 0) + npc.alert * .07,
+      twist: npc.headYaw * .18,
       bob: Math.sin(t * 1.6) * .003,
-      headYaw: Math.sin(t * .5) * .09 * (1 - a.amp),
+      headYaw: npc.headYaw + Math.sin(t * .5) * .04 * (1 - a.amp),
+      headTilt: npc.alert * .05,
     });
   });
 

@@ -211,4 +211,14 @@ describe('TouchPointerTracker — recuperação de movimento preso', () => {
     t.orphanAll(6000);
     expect(t.poll(6000 + POINTER_CANCEL_GRACE_MS).stick).toBeNull();
   });
+
+  it('dedo da mira na tela é reportado (câmera não recentraliza por baixo dele)', () => {
+    const t = new TouchPointerTracker();
+    expect(down(t, 1, 620, 200, 'look').look).toBe(true);
+    expect(move(t, 1, 660, 200, 'look').look).toBe(true);
+    // Outro dedo em botão não derruba o estado da mira.
+    expect(down(t, 2, 700, 330, 'button').look).toBe(true);
+    expect(t.up({ id: 2, x: 700, y: 330, buttons: 0 }).look).toBe(true);
+    expect(t.up({ id: 1, x: 660, y: 200, buttons: 0 }).look).toBe(false);
+  });
 });

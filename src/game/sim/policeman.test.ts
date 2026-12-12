@@ -64,9 +64,10 @@ describe('Policial de Ashwood', () => {
     s.car.x = s.policeman.x - 1.5; s.car.z = s.policeman.z;
     s.player.x = s.policeman.x - 2.4; s.player.z = s.policeman.z;
     expect(interactionTarget(s)).toBe('car');
-    // Longe dele, nenhum alvo novo aparece (spawn continua livre).
+    // No spawn, longe do policial, o E é da parceira ao lado (dupla) —
+    // nunca do policial, do carro ou do save sem o jogador ir até lá.
     const fresh = createGame(); fresh.mode = 'playing';
-    expect(interactionTarget(fresh)).toBeNull();
+    expect(interactionTarget(fresh)).toBe('partner');
   });
 
   it('step do jogo move o policial e não deixa o jogador atravessá-lo', () => {

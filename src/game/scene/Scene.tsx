@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
-import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, InstancedMesh, Mesh, Object3D, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, Vector3, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
+import { ACESFilmicToneMapping, AmbientLight, BackSide, BufferGeometry, Color, DirectionalLight, Float32BufferAttribute, FogExp2, Group, HalfFloatType, InstancedMesh, Mesh, Object3D, PCFSoftShadowMap, PerspectiveCamera, Points, SRGBColorSpace, Scene as ThreeScene, ShaderMaterial, SpotLight, AdditiveBlending, DoubleSide, type HemisphereLight, type PointLight, type PointsMaterial, WebGLRenderTarget, PlaneGeometry } from 'three';
 import { World } from './World';
 import { Player, type PlayerHandle } from './Player';
 import { Vehicle, type VehicleHandle } from './Vehicle';
@@ -12,7 +12,8 @@ import { useGame } from '../store';
 import { CASES, WEAPON_ORDER, terrainHeight } from '../sim/content';
 import { equipWeapon, fire, interact, laySalt, reloadWeapon, step, toggleFlashlight, type Input } from '../sim/engine';
 import { cameraOffsetDrag, decayCameraOffset, mergeDriveInput, mergeMoveInput } from '../sim/input';
-import { interiorAt, segmentHitT } from '../sim/world';
+import { interiorAt } from '../sim/world';
+import { createCameraRig, createMoveYawState, movementInputYaw, recenterYaw, resetCameraRig, stepCamera, RECENTER } from '../sim/camera';
 import { controls, resetCameraOffset } from '../controls';
 import { roadAudio } from '../audio/mixer';
 import type { Palette } from './palette';
@@ -93,20 +94,26 @@ function Inputs() {
       } else { controls.yaw -= e.movementX * .0028; controls.pitch = Math.max(-.25, Math.min(.7, controls.pitch + e.movementY * .002)); }
     };
     const down = (e: MouseEvent) => {
-      if (!(e.target instanceof HTMLCanvasElement) || e.button !== 0) return;
+      if (!(e.target instanceof HTMLCanvasElement) || (e.button !== 0 && e.button !== 2)) return;
       const g = useGame.getState(); if (g.sim.mode !== 'playing' || g.sim.result !== null) return;
       roadAudio.start();
       if (!document.pointerLockElement) { const result = e.target.requestPointerLock(); if (result) void result.catch(() => {}); return; }
+      // Segurar o botão mantém a mira por cima do ombro (câmera GTA);
+      // o direito só mira, o esquerdo atira e mira enquanto segura.
+      controls.aimHeld = true;
+      if (e.button === 2) { e.preventDefault(); return; }
       g.sim.player.yaw = controls.yaw;
       if (fire(g.sim, controls.yaw)) roadAudio.shot(g.sim.weapon); g.refresh();
     };
+    const up = (e: MouseEvent) => { if (e.button === 0 || e.button === 2) controls.aimHeld = false; };
+    const contextMenu = (e: MouseEvent) => { if (e.target instanceof HTMLCanvasElement) e.preventDefault(); };
     // Blur só solta o teclado: zerar o toque aqui travava o joystick com o
     // dedo ainda na tela (sem novo pointerdown p/ retomar). Quem encerra o
     // toque é o TouchPointerTracker (up/cancel com graça/expiração).
-    const blur = () => { controls.keys.clear(); };
-    const lockChange = () => { if (!document.pointerLockElement && useGame.getState().sim.mode === 'playing') useGame.getState().pause(); };
-    window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('mousemove', move); window.addEventListener('mousedown', down); window.addEventListener('blur', blur); document.addEventListener('pointerlockchange', lockChange);
-    return () => { window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('mousemove', move); window.removeEventListener('mousedown', down); window.removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', lockChange); controls.keys.clear(); };
+    const blur = () => { controls.keys.clear(); controls.aimHeld = false; };
+    const lockChange = () => { if (!document.pointerLockElement) { controls.aimHeld = false; if (useGame.getState().sim.mode === 'playing') useGame.getState().pause(); } };
+    window.addEventListener('keydown', keyDown); window.addEventListener('keyup', keyUp); window.addEventListener('mousemove', move); window.addEventListener('mousedown', down); window.addEventListener('mouseup', up); window.addEventListener('contextmenu', contextMenu); window.addEventListener('blur', blur); document.addEventListener('pointerlockchange', lockChange);
+    return () => { window.removeEventListener('keydown', keyDown); window.removeEventListener('keyup', keyUp); window.removeEventListener('mousemove', move); window.removeEventListener('mousedown', down); window.removeEventListener('mouseup', up); window.removeEventListener('contextmenu', contextMenu); window.removeEventListener('blur', blur); document.removeEventListener('pointerlockchange', lockChange); controls.keys.clear(); };
   }, []);
   return null;
 }
@@ -228,7 +235,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
   const clues = useRef<(Group | null)[]>([]); const salt = useRef<Mesh>(null); const fireflies = useRef<Points>(null); const rain = useRef<Points>(null);
   const hudClock = useRef(0); const menuTime = useRef(0); const prevSim = useRef(useGame.getState().sim); const ready = useRef(false);
   const prevDriving = useRef(false); const prevCarSpeed = useRef(0);
-  const focus = useMemo(() => new Vector3(), []); const cameraTarget = useMemo(() => new Vector3(), []); const fogColor = useMemo(() => p.fog.clone(), [p]);
+  const camRig = useRef(createCameraRig()); const moveYaw = useRef(createMoveYawState()); const fogColor = useMemo(() => p.fog.clone(), [p]);
   const rainGeometry = useMemo(() => { const g = new BufferGeometry(); const positions = new Float32Array(700 * 3); for (let i = 0; i < 700; i++) { positions[i * 3] = Math.sin(i * 137.4) * 35; positions[i * 3 + 1] = (i % 40) / 2; positions[i * 3 + 2] = Math.cos(i * 73.3) * 35; } g.setAttribute('position', new Float32BufferAttribute(positions, 3)); return g; }, []);
   const flyGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 160; i++) pos.push(Math.sin(i * 123.5) * 180, 1 + (i % 8) * .3, Math.cos(i * 87.1) * 240); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
   const starGeometry = useMemo(() => { const g = new BufferGeometry(); const pos = []; for (let i = 0; i < 650; i++) { const a = Math.sin(i * 91.7) * Math.PI; const e = .1 + Math.abs(Math.sin(i * 47.3)) * 1.3; const r = 430; pos.push(Math.cos(a) * Math.cos(e) * r, Math.sin(e) * r, Math.sin(a) * Math.cos(e) * r); } g.setAttribute('position', new Float32BufferAttribute(pos, 3)); return g; }, []);
@@ -272,15 +279,23 @@ function SceneContent({ palette: p }: { palette: Palette }) {
   const moonDisc = useMemo(() => p.moon.clone().multiplyScalar(1.75), [p]);
   useEffect(() => () => { skyMaterial.dispose(); beamMaterial.dispose(); }, [skyMaterial, beamMaterial]);
   useEffect(() => () => { rainGeometry.dispose(); flyGeometry.dispose(); starGeometry.dispose(); starGeometry2.dispose(); }, [rainGeometry, flyGeometry, starGeometry, starGeometry2]);
-  useFrame(({ camera, scene, gl, clock }, rawDelta) => {
+  useFrame(({ camera, scene, gl, clock, size }, rawDelta) => {
     const g = useGame.getState(); const s = g.sim; const dt = Math.min(rawDelta, .05); menuTime.current += dt;
-    if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; resetCameraOffset(); prevSim.current = s; }
+    if (prevSim.current !== s) { controls.yaw = s.player.yaw; controls.pitch = .12; controls.aimHeld = false; resetCameraOffset(); resetCameraRig(camRig.current); prevSim.current = s; }
     const keyForward = (controls.keys.has('KeyW') ? 1 : 0) - (controls.keys.has('KeyS') ? 1 : 0);
     const keyStrafe = (controls.keys.has('KeyD') ? 1 : 0) - (controls.keys.has('KeyA') ? 1 : 0);
     const movement = s.driving
       ? mergeDriveInput(keyForward, keyStrafe, controls.touchForward, controls.touchStrafe)
       : mergeMoveInput(keyForward, keyStrafe, controls.touchForward, controls.touchStrafe);
-    const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: controls.yaw };
+    // Toque (GTA): arrastar olha ao redor sem virar o personagem — o rumo
+    // de movimento fica desacoplado do olhar e a câmera recentraliza atrás
+    // ao soltar. Teclado/mouse e mira segurada: movimento relativo à câmera,
+    // como sempre foi no desktop.
+    const usingKeys = keyForward !== 0 || keyStrafe !== 0;
+    let inputYaw = controls.yaw;
+    if (s.driving || usingKeys || controls.aimHeld) moveYaw.current.baseYaw = null;
+    else inputYaw = movementInputYaw(moveYaw.current, controls.yaw, movement.forward, movement.strafe);
+    const input: Input = { ...movement, run: controls.keys.has('ShiftLeft') || controls.keys.has('ShiftRight') || controls.touchRun, jump: controls.keys.has('Space') || controls.touchJump, yaw: inputYaw };
     step(s, input, dt);
     roadAudio.update(s.time, s.emf, s.driving, s.car.speed, g.muted, s.mode === 'playing', s.weather === 'chuva', s.driving ? movement.forward : 0);
     if (s.driving && prevCarSpeed.current - Math.abs(s.car.speed) > 7 && prevCarSpeed.current > 9) roadAudio.crash();
@@ -328,33 +343,51 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     if (starMat2.current) starMat2.current.opacity = starFade * (.82 + Math.sin(clock.elapsedTime * 2.6 + 1.3) * .16);
     if (s.mode === 'menu') {
       camera.position.set(23 + Math.sin(menuTime.current * .04) * 2, 6.5, 35); camera.lookAt(-5, 2.5, -2);
+      if (camera instanceof PerspectiveCamera && camera.fov !== 60) { camera.fov = 60; camera.updateProjectionMatrix(); }
+      resetCameraRig(camRig.current);
     } else {
       if (s.driving !== prevDriving.current) {
         // Entrou: câmera centrada atrás do carro. Desceu: olhar alinhado ao
-        // rumo do carro (antes voltava p/ a direção de antes de entrar).
+        // rumo do carro. Sem reset de pitch: o rig mistura os enquadramentos
+        // e a transição entrar/sair desliza em vez de cortar.
         if (!s.driving) controls.yaw = s.car.yaw;
-        controls.pitch = .12; resetCameraOffset(); prevDriving.current = s.driving;
+        resetCameraOffset(); prevDriving.current = s.driving;
       }
-      if (!s.driving) resetCameraOffset();
-      else if (performance.now() - controls.lastLookAt > 500) { const decayed = decayCameraOffset(controls.camYawOffset, controls.camPitchOffset, dt); controls.camYawOffset = decayed.yaw; controls.camPitchOffset = decayed.pitch; }
-      const yaw = s.driving ? s.car.yaw + controls.camYawOffset : controls.yaw;
-      const pitch = controls.pitch + (s.driving ? controls.camPitchOffset : 0);
-      const back = s.driving ? 10.5 + Math.min(3.5, Math.abs(s.car.speed) * .09) : 7.5; const y = terrainHeight(s.player.x, s.player.z);
-      const side = s.driving ? 0 : 1.7;
-      cameraTarget.set(s.player.x - Math.sin(yaw) * back - Math.cos(yaw) * side, y + (s.driving ? 4.4 + pitch * 4.5 : 3.9 + pitch * 5), s.player.z - Math.cos(yaw) * back + Math.sin(yaw) * side);
-      // Fase 3: a câmera não entra em parede/prédio — encurta o braço até o impacto.
-      const head = { x: s.player.x, z: s.player.z };
-      const hitT = segmentHitT(head, cameraTarget, .45);
-      if (hitT !== null && hitT < 1) {
-        const t = Math.max(.16, hitT * .92);
-        cameraTarget.x = head.x + (cameraTarget.x - head.x) * t;
-        cameraTarget.z = head.z + (cameraTarget.z - head.z) * t;
-        cameraTarget.y = y + 2.1 + (cameraTarget.y - y - 2.1) * t + (s.driving ? (1 - t) * 3.2 : 0);
+      const now = performance.now();
+      if (s.driving) {
+        // Olhar ao redor arrastando; ao soltar, volta suave p/ trás do carro.
+        if (!controls.lookHeld && now - controls.lastLookAt > 800) {
+          const decayed = decayCameraOffset(controls.camYawOffset, controls.camPitchOffset, dt, 1.15);
+          controls.camYawOffset = decayed.yaw; controls.camPitchOffset = decayed.pitch;
+        }
+      } else if (s.mode === 'playing' && s.player.moving && !controls.aimHeld && s.shot <= 0
+        && keyForward === 0 && keyStrafe === 0
+        && !controls.lookHeld && now - controls.lastLookAt > RECENTER.delayMs) {
+        // Andando sem mexer na mira: recentraliza devagar atrás do Mercer.
+        controls.yaw = recenterYaw(controls.yaw, s.player.yaw, dt);
       }
-      camera.position.lerp(cameraTarget, 1 - Math.exp(-6 * dt));
-      const floorY = terrainHeight(camera.position.x, camera.position.z) + .7;
-      if (camera.position.y < floorY) camera.position.y = floorY;
-      focus.set(s.player.x + Math.sin(yaw) * 7, y + 1.6 + s.player.y * .4, s.player.z + Math.cos(yaw) * 7); camera.lookAt(focus);
+      // Mirando parado, o corpo encara a mira (pose de tiro acompanha).
+      if (!s.driving && controls.aimHeld && !s.player.moving) s.player.yaw = controls.yaw;
+      const cam = stepCamera(camRig.current, {
+        target: s.player,
+        groundY: terrainHeight(s.player.x, s.player.z),
+        jumpY: s.player.y,
+        yaw: s.driving ? s.car.yaw + controls.camYawOffset : controls.yaw,
+        pitch: s.driving ? .12 + controls.camPitchOffset : controls.pitch,
+        driving: s.driving,
+        carSpeed: s.car.speed,
+        moving: s.player.moving,
+        running: s.player.running,
+        // Segurar = mira cheia por cima do ombro; tiro solto dá um zoom curto.
+        aiming: s.mode !== 'playing' ? 0 : controls.aimHeld ? 1 : s.shot > 0 ? .55 : 0,
+        interior: s.driving ? null : interiorAt(s.player.x, s.player.z),
+        aspect: size.width / Math.max(1, size.height),
+      }, dt);
+      camera.position.set(cam.position.x, cam.position.y, cam.position.z);
+      camera.lookAt(cam.focus.x, cam.focus.y, cam.focus.z);
+      if (camera instanceof PerspectiveCamera && Math.abs(camera.fov - cam.fov) > .01) {
+        camera.fov = cam.fov; camera.updateProjectionMatrix();
+      }
     }
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
     if (lamp.current) {
@@ -430,7 +463,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
 }
 export function GameScene({ palette }: { palette: Palette }) {
   return <Canvas className="game-canvas" shadows dpr={[1, 1.3]}
-    camera={{ fov: 55, near: .1, far: 700, position: [23, 6.5, 35] }}
+    camera={{ fov: 60, near: .1, far: 700, position: [23, 6.5, 35] }}
     gl={{ antialias: true, powerPreference: 'high-performance' }}
     onCreated={({ gl }) => {
       // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
