@@ -31,7 +31,7 @@ function FilmPass() {
     const scene = new ThreeScene(); const camera = new PerspectiveCamera();
     const material = new ShaderMaterial({ uniforms: { image: { value: target.texture }, clock: { value: 0 }, resolution: { value: [1, 1] } }, vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }', fragmentShader: `
       uniform sampler2D image; uniform float clock; uniform vec2 resolution; varying vec2 vUv;
-      vec3 bright(vec2 uv){ return max(texture2D(image,uv).rgb - vec3(.82), vec3(0.)); }
+      vec3 bright(vec2 uv){ return max(texture2D(image,uv).rgb - vec3(1.18), vec3(0.)); }
       void main(){
         vec2 px = 1.0 / resolution;
         vec2 ca = (vUv - .5) * .0022;
@@ -41,7 +41,7 @@ function FilmPass() {
           + bright(vUv + vec2(0., px.y * 3.)) + bright(vUv - vec2(0., px.y * 3.))
           + bright(vUv + px * 6.) + bright(vUv - px * 6.)
           + bright(vUv + vec2(px.x * 6., -px.y * 6.)) + bright(vUv + vec2(-px.x * 6., px.y * 6.));
-        col += glow * .085;
+        col += glow * .045;
         float luma = dot(col, vec3(.2126, .7152, .0722));
         col = mix(vec3(luma), col, 1.18); // saturação: noite viva, sem desbotar
         col = (col - .18) * 1.07 + .18; // contraste em torno dos meios-tons
@@ -265,8 +265,8 @@ function SceneContent({ palette: p }: { palette: Palette }) {
         // ponto mais brilhante e virava um cone sólido sobre o personagem.
         float along = pow(sin(3.14159 * clamp(vUv.y, 0., 1.)), 1.5);
         float facing = abs(dot(normalize(vNormal), normalize(vView)));
-        float alpha = along * pow(facing, 1.4) * .11;
-        gl_FragColor = vec4(tint * 1.6, alpha);
+        float alpha = along * pow(facing, 1.4) * .055;
+        gl_FragColor = vec4(tint * 1.1, alpha);
       }`,
   }), [p]);
   const moonDisc = useMemo(() => p.moon.clone().multiplyScalar(1.75), [p]);
@@ -298,7 +298,7 @@ function SceneContent({ palette: p }: { palette: Palette }) {
       scene.fog.density = s.weather === 'chuva' ? .0082 : .0039 - daylight * .0014;
     }
     // exposição e IBL acompanham o ciclo: noite contrastada, dia sem estourar
-    gl.toneMappingExposure = 1.12 - daylight * .16;
+    gl.toneMappingExposure = 1.0 - daylight * .12;
     scene.environmentIntensity = .27 + daylight * .42;
     skyTop.copy(p.sky).lerp(p.day, daylight * .85);
     const duskUniform = skyMaterial.uniforms['duskAmount']; if (duskUniform) duskUniform.value = dusk;
@@ -358,13 +358,13 @@ function SceneContent({ palette: p }: { palette: Palette }) {
     }
     const lampOn = s.flashlight && !s.driving && s.mode !== 'menu';
     if (lamp.current) {
-      lamp.current.intensity = lampOn ? 150 : 0;
+      lamp.current.intensity = lampOn ? 58 : 0;
       // Origem 1,4 m à frente do jogador: com a luz colada nas costas, o
       // modelo GLB estourava em mancha branca/laranja nos prints.
       lamp.current.position.set(s.player.x + Math.sin(controls.yaw) * 1.4, terrainHeight(s.player.x, s.player.z) + 1.8 + s.player.y, s.player.z + Math.cos(controls.yaw) * 1.4);
       lamp.current.target.position.set(s.player.x + Math.sin(controls.yaw) * 24, terrainHeight(s.player.x, s.player.z) + .3, s.player.z + Math.cos(controls.yaw) * 24); lamp.current.target.updateMatrixWorld();
     }
-    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 2.2 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
+    if (lampGlow.current) { lampGlow.current.intensity = lampOn ? 1.1 : 0; lampGlow.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.9 + s.player.y, s.player.z); }
     if (lampBeam.current) { lampBeam.current.visible = lampOn; lampBeam.current.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 1.75 + s.player.y, s.player.z); lampBeam.current.rotation.y = controls.yaw; }
     CASES.flatMap(c => c.clues).forEach((c, i) => { const obj = clues.current[i]; if (obj) { obj.visible = !s.clues.includes(c.id) && s.flashlight; obj.position.y = terrainHeight(c.x, c.z) + .55 + Math.sin(clock.elapsedTime * 2 + i) * .08; obj.rotation.y += dt; } });
     if (salt.current) { salt.current.visible = s.salt !== null; if (s.salt) salt.current.position.set(s.salt.x, terrainHeight(s.salt.x, s.salt.z) + .06, s.salt.z); }
@@ -436,7 +436,7 @@ export function GameScene({ palette }: { palette: Palette }) {
       // ACES cinematográfico + saída sRGB explícitos (o FilmPass aplica os
       // dois no quad final, sobre a imagem HDR). Sombras suaves PCF.
       gl.toneMapping = ACESFilmicToneMapping;
-      gl.toneMappingExposure = 1.12;
+      gl.toneMappingExposure = 1.0;
       gl.outputColorSpace = SRGBColorSpace;
       gl.shadowMap.type = PCFSoftShadowMap;
     }}><SceneContent palette={palette} /></Canvas>;

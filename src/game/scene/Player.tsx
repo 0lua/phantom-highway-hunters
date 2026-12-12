@@ -1388,7 +1388,7 @@ const PlayerGlb = forwardRef<PlayerHandle, { palette: Palette }>(function Player
 
     glb.current?.pose({
       phase,
-      amp: walking ? (s.player.running ? 1 : .68) : 0,
+      amp: walking ? (s.player.running ? .72 : .5) : 0, soft: .5,
       lean: (reloading ? .14 : 0) - recoil * .05 + (walking ? (s.player.running ? .17 : .06) : 0) + air * .1,
       airborne: air,
       twist: pose.twist + (walking ? Math.sin(phase) * .07 : 0),

@@ -26,7 +26,7 @@ export function WindowUnit({ pos, lit, palette: p, rotationY = 0, boarded = fals
     {/* acesa: emissivo forte o bastante p/ o glow do FilmPass pegar;
         apagada: vidro liso que devolve o luar/poste */}
     <Box pos={[0, 0, .04]} size={[.88, 1.18, .08]} color={lit ? p.amber : p.glass} emissive={lit}
-      glow={2.6} rough={lit ? .35 : .14} metal={lit ? 0 : .25} env={lit ? .3 : 1.1} shadow={false} />
+      glow={1.5} rough={lit ? .35 : .14} metal={lit ? 0 : .25} env={lit ? .3 : 1.1} shadow={false} />
     <Box pos={[0, 0, .09]} size={[.06, 1.18, .04]} color={p.paper} shadow={false} />
     <Box pos={[0, 0, .09]} size={[.88, .06, .04]} color={p.paper} shadow={false} />
     {boarded && <>
@@ -321,15 +321,15 @@ export function Furniture({ palette: p }: { palette: Palette }) {
       {group.shape === 'cyl' && <cylinderGeometry args={[.5, .5, 1, 10]} />}
       {group.shape === 'sphere' && <sphereGeometry args={[.5, 10, 8]} />}
       <meshStandardMaterial color={p[group.color]} roughness={.85} envMapIntensity={.4}
-        {...(group.emissive ? { emissive: p[group.color], emissiveIntensity: 2.5 } : {})} />
+        {...(group.emissive ? { emissive: p[group.color], emissiveIntensity: 1.35 } : {})} />
     </Instances>)}</>;
 }
 
 const LIGHT_STYLE: Record<InteriorSpec['light'], { role: Role; intensity: number; flicker: number }> = {
-  quente: { role: 'amber', intensity: 42, flicker: 0 },
-  frio: { role: 'ghost', intensity: 24, flicker: .25 },
-  vermelho: { role: 'blood', intensity: 28, flicker: .55 },
-  vela: { role: 'amber', intensity: 20, flicker: .4 },
+  quente: { role: 'amber', intensity: 13, flicker: 0 },
+  frio: { role: 'ghost', intensity: 9, flicker: .25 },
+  vermelho: { role: 'blood', intensity: 10, flicker: .55 },
+  vela: { role: 'amber', intensity: 8, flicker: .4 },
 };
 
 /** Uma luz só para todos os interiores: acende no clima do lugar onde o
@@ -346,7 +346,7 @@ export function InteriorLight({ palette: p }: { palette: Palette }) {
     const flicker = 1 - style.flicker * Math.max(0, Math.sin(t * 13.7) * Math.sin(t * 4.3));
     lamp.color.copy(p[style.role]);
     lamp.intensity = style.intensity * flicker;
-    lamp.position.set(s.player.x, terrainHeight(s.player.x, s.player.z) + 2.55, s.player.z);
+    lamp.position.set(spec.x, terrainHeight(spec.x, spec.z) + 2.7, spec.z);
   });
   return <pointLight ref={light} intensity={0} distance={23} decay={1.9} />;
 }

@@ -70,7 +70,7 @@ function House({ spec, palette: p, tex }: { spec: HouseSpec; palette: Palette; t
       </mesh>)}
       <Box pos={[0, .12, spec.d / 2 + 3.3]} size={[2.2, .24, .8]} color={p.stone} map={tex.stone} />
       {spec.lit && <mesh position={[1.1, 2.6, spec.d / 2 + .25]}>
-        <sphereGeometry args={[.11, 8, 6]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.4} />
+        <sphereGeometry args={[.11, 8, 6]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
       </mesh>}
     </group>}
     {/* caixa de correio + arbustos do quintal */}
@@ -105,7 +105,7 @@ function Diner({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     {[-4.85, 4.85].map(x => <Box key={x} pos={[x, 1, 1.6]} size={[7.3, 1.8, .2]} color={p.chrome} />)}
     {[-6.5, -3.5, 3.5, 6.5].map(x => <group key={x}>
       <Box pos={[x, 2.7, 1.56]} size={[2.9, 2.2, .12]} color={p.paper} shadow={false} />
-      <Box pos={[x, 2.7, 1.62]} size={[2.7, 2, .14]} color={p.amber} emissive glow={2.7} shadow={false} />
+      <Box pos={[x, 2.7, 1.62]} size={[2.7, 2, .14]} color={p.amber} emissive glow={1.55} shadow={false} />
       <Box pos={[x, 2.7, 1.72]} size={[.08, 2, .1]} color={p.chrome} shadow={false} />
       <Box pos={[x, 2.7, 1.73]} size={[2.7, .07, .1]} color={p.chrome} shadow={false} />
       {/* silhuetas de clientes/balcão atrás do vidro */}
@@ -157,9 +157,9 @@ function Motel({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
       <Box pos={[0, 4.85, 0]} size={[MOTEL.hw * 2 + 1, .5, MOTEL.hd * 2 + 1]} color={p.cloth} map={tex.shingle} />
       <Box pos={[-MOTEL.hw - 1.4, 3.6, 0]} size={[2.8, .16, MOTEL.hd * 2]} color={p.blood} />
       {doors.map((z, i) => <group key={z}>
-        <Box pos={[-MOTEL.hw - .07, 2, z + 1.3]} size={[.12, 1.25, .85]} color={i % 3 === 0 ? p.amber : p.glass} emissive={i % 3 === 0} glow={2.6} rough={i % 3 === 0 ? .35 : .16} env={i % 3 === 0 ? .3 : 1} shadow={false} />
+        <Box pos={[-MOTEL.hw - .07, 2, z + 1.3]} size={[.12, 1.25, .85]} color={i % 3 === 0 ? p.amber : p.glass} emissive={i % 3 === 0} glow={1.55} rough={i % 3 === 0 ? .35 : .16} env={i % 3 === 0 ? .3 : 1} shadow={false} />
         <mesh position={[-MOTEL.hw - .35, 2.95, z]}><sphereGeometry args={[.1, 8, 6]} />
-          <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={i % 2 ? 3 : .3} /></mesh>
+          <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={i % 2 ? 1.7 : .3} /></mesh>
         <Label text={`${i + 1}`} palette={p} position={[-MOTEL.hw - .14, 2.95, z - 1.25]} width={.55} height={.55} rotationY={-Math.PI / 2} />
       </group>)}
       {/* letreiro alto piscando */}
@@ -180,11 +180,11 @@ function Motel({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
       <Shell spec={specOf('motel-escritorio')} palette={p} height={4} wall={p.dust} wallMap={tex.siding}
         ceilY={3.1} floor={p.wood} floorMap={tex.wood} door={p.blood} />
       <RoofPrism pos={[0, 4, 0]} w={11} h={1.9} d={9} color={p.paper} map={tex.shingle} />
-      <Box pos={[-5.07, 2.1, 2.4]} size={[.12, 1.5, 2]} color={p.amber} emissive glow={2.6} shadow={false} />
+      <Box pos={[-5.07, 2.1, 2.4]} size={[.12, 1.5, 2]} color={p.amber} emissive glow={1.55} shadow={false} />
       <Box pos={[-5.07, 2.1, -2.4]} size={[.12, 1.5, 2]} color={p.glass} shadow={false} />
       <Label text="ESCRITÓRIO" sub="CHAVES · CAFÉ" palette={p} position={[-5.25, 3.45, 0]} width={5.2} height={1.25} neon rotationY={-Math.PI / 2} />
       <mesh position={[-5.4, 2.8, 1.3]}><sphereGeometry args={[.11, 8, 6]} />
-        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.4} /></mesh>
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} /></mesh>
     </group>
   </>;
 }
@@ -207,7 +207,7 @@ function Graveyard({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
       <Box pos={[x, 1.5, 9]} size={[.8, 3, .8]} color={p.paper} map={tex.stone} />
       <Ball pos={[x, 3.25, 9]} scale={[.42, .42, .42]} color={p.stone} rough={1} />
       <mesh position={[x, 2.2, 9.45]}><sphereGeometry args={[.13, 8, 6]} />
-        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={2.8} /></mesh>
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} /></mesh>
     </group>)}
     <Label text="SANTA CINZA" sub="QUE OS MORTOS DESCANSEM" palette={p} position={[0, 3.9, 9]} width={9} height={1.9} />
     {/* lápides variadas (algumas cruzes) + velas */}
@@ -223,7 +223,7 @@ function Graveyard({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
             </mesh></>}
       <Box pos={[0, .12, .35]} size={[1.3, .24, .9]} color={p.stone} map={tex.stone} />
       {i % 5 === 0 && <mesh position={[.45, .3, .5]}><sphereGeometry args={[.07, 7, 6]} />
-        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.2} /></mesh>}
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} /></mesh>}
     </group>)}
     {/* mausoléu */}
     <group position={[MAUSOLEUM.x - GRAVEYARD.x, 0, MAUSOLEUM.z - GRAVEYARD.z]}>
@@ -311,7 +311,7 @@ function Barn({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
       <Box key={i} pos={[x, i === 2 ? 1.35 : .45, z]} size={[.9, .9, .9]} color={p.wood} map={tex.wood} rotation={i * .5} />)}
     <PlaceLight position={[0, 4.5, -9.5]} color={p.amber} intensity={40} distance={28} />
     <mesh position={[0, 5.1, -7.4]}><sphereGeometry args={[.14, 8, 6]} />
-      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.4} /></mesh>
+      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} /></mesh>
   </group>;
 }
 
@@ -354,7 +354,7 @@ function WaterTower({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
     </mesh>
     <Label text="ASHWOOD" palette={p} position={[0, 17.8, 5.25]} width={8} height={2.2} />
     <mesh position={[0, 24, 0]}><sphereGeometry args={[.22, 8, 6]} />
-      <meshStandardMaterial color={p.blood} emissive={p.blood} emissiveIntensity={3.2} /></mesh>
+      <meshStandardMaterial color={p.blood} emissive={p.blood} emissiveIntensity={1.7} /></mesh>
   </group>;
 }
 

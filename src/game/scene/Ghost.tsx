@@ -917,7 +917,9 @@ const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit
   const mats = useRef<Material[]>([]); const fade = useRef(0); const lastPhase = useRef<number | null>(null);
   const model = useMemo(() => buildGhost(spirit), [spirit]);
   const wispGeo = useMemo(() => teardrop(), []);
-  const haloGeo = useMemo(() => blob(1, 5, 5, { w: 11, h: 8 }), []);
+  // blob(1,5,5) com scale [.46,1.12,.4] virava oval de ~11 m (o cone
+  // azulado gigante dos prints/vídeo do Paulo): raio unitário + scale.
+  const haloGeo = useMemo(() => blob(1, 1, 1, { w: 11, h: 8 }), []);
 
   useImperativeHandle(ref, () => ({ draw(m) {
     const r = root.current; if (!r) return;
@@ -994,13 +996,13 @@ const GhostProcedural = forwardRef<CreatureRigHandle, { palette: Palette; spirit
 
   return <group ref={root}>
     {/* halo espectral ao redor do corpo + brilho no chão sob os pés */}
-    <mesh geometry={haloGeo} position={[0, 1.05, 0]} scale={[.46, 1.12, .4]} renderOrder={1}>
-      <meshBasicMaterial color={p.ghost} transparent opacity={.045} depthWrite={false}
+    <mesh geometry={haloGeo} position={[0, 1.05, 0]} scale={[.42, 1.02, .36]} renderOrder={1}>
+      <meshBasicMaterial color={p.ghost} transparent opacity={.028} depthWrite={false}
         blending={AdditiveBlending} side={BackSide} />
     </mesh>
     <mesh position={[0, -.26, 0]} rotation={[-Math.PI / 2, 0, 0]} renderOrder={1}>
-      <circleGeometry args={[.55, 24]} />
-      <meshBasicMaterial color={GLOW} transparent opacity={.13} depthWrite={false} blending={AdditiveBlending} />
+      <circleGeometry args={[.45, 24]} />
+      <meshBasicMaterial color={GLOW} transparent opacity={.055} depthWrite={false} blending={AdditiveBlending} />
     </mesh>
     <group ref={body}>
       {[-1, 1].map((side, i) => <group key={side} ref={g => { legs.current[i] = g; }} position={[side * .093, 1.04, 0]}>

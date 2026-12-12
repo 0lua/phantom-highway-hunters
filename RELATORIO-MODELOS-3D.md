@@ -216,3 +216,24 @@ parceira andando com as pernas cruzadas (pose da referência).
 mesma matemática de fog e descruzamento, modelos reais andando):
 `cena-nevoa.png` na biblioteca, script em
 `modelos-3d/render_cena_nevoa.py`. Confirmação final no celular.
+
+## Correção visual (vídeo do Paulo, 2026-12-11 21:52)
+
+- **Cone azulado gigante + bola laranja + mancha branca**: era o halo do
+  fantasma — `blob(1, 5, 5)` com scale `[.46, 1.12, .4]` gerava oval de
+  ~11 m de altura ao redor da criatura; a bola/mancha eram cabeça/chão
+  estourados pela lanterna (150) e poste (85). Halo agora tem raio
+  unitário (altura humana, opacidade .028), brilho do chão .055,
+  lanterna 58, postes 34, pool de lugares ×0,42, exposição 1,0 e limiar
+  de glow do FilmPass 0,82→1,18. Emissivos de janela/neon/farol capados.
+- **Parceira andando bugada**: novo parâmetro `soft` em `applyPose`
+  escala balanço/dobra dos membros; parceira usa amp ≤.42 + soft .38,
+  fase casada com a velocidade (passada 0,75 m, sem deslizar) e bob/
+  balanço lateral do corpo inteiro. Caçador: amp .5/.72 + soft .5.
+- **Interior estourado**: luz interior 42→13 (quente; demais 8–10),
+  posicionada no centro do lugar em vez de colada na cabeça do jogador;
+  emissivo de móveis/janelas reduzido — texturas de parede/chão voltam
+  a aparecer.
+- Testes 148/148 (novo teste do `soft`), tsc limpo, builds normal e
+  Pages OK. Render offline não rodou nesta máquina (sem trimesh);
+  conferência visual final no celular do Paulo.

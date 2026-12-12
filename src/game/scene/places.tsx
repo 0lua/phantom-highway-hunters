@@ -31,7 +31,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
     </group>
     {/* cobertura sobre as bombas */}
     <Box pos={[-8.5, 4.75, 0]} size={[8.6, .4, 15.6]} color={p.paper} />
-    <Box pos={[-8.5, 4.52, 0]} size={[7.6, .08, 14.4]} color={p.amber} emissive glow={2.2} shadow={false} />
+    <Box pos={[-8.5, 4.52, 0]} size={[7.6, .08, 14.4]} color={p.amber} emissive glow={1.55} shadow={false} />
     <Box pos={[-8.5, 4.45, 0]} size={[8.8, .28, 15.8]} color={p.blood} />
     <Label text="GASOLINA" palette={p} position={[-12.85, 4.6, 0]} width={7} height={1.1} neon rotationY={-Math.PI / 2} />
     {([[-12, -6.5], [-12, 6.5], [-5, -6.5], [-5, 6.5]] as [number, number][]).map(([x, z], i) =>
@@ -51,7 +51,7 @@ function GasStation({ palette: p, tex }: { palette: Palette; tex: TextureSet }) 
       </mesh>
       <mesh position={[0, 2.55, 0]}>
         <sphereGeometry args={[.13, 8, 6]} />
-        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.2} />
+        <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
       </mesh>
     </group>)}
     {/* letreiro alto + quadro de preços */}
@@ -120,7 +120,7 @@ function PoliceStation({ palette: p, tex }: { palette: Palette; tex: TextureSet 
       rotationY={side * Math.PI / 2} lit={side > 0} />)}
     <mesh position={[1.35, 2.75, 4.25]}>
       <sphereGeometry args={[.12, 8, 6]} />
-      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.4} />
+      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
     </mesh>
     {/* quadro de avisos + mastro com bandeira */}
     <Box pos={[-1.9, 1.7, 4.12]} size={[1.5, 1.15, .09]} color={p.wood} map={tex.wood} shadow={false} />
@@ -157,7 +157,7 @@ function Trailer({ palette: p, tex }: { palette: Palette; tex: TextureSet }) {
     {Array.from({ length: 9 }, (_, i) => <mesh key={i}
       position={[-3.6 + i * .9, 2.42 - Math.sin(i / 8 * Math.PI) * .22, 2.05]}>
       <sphereGeometry args={[.065, 7, 6]} />
-      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.2} />
+      <meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.7} />
     </mesh>)}
     {/* rodas, macacos e engate */}
     {[-1, 1].map(side => <mesh key={side} position={[.7, .44, side * 1.82]} rotation={[Math.PI / 2, 0, 0]} castShadow>

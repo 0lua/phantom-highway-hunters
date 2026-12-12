@@ -330,6 +330,10 @@ export type GlbPose = {
   crouch?: number;
   /** Giro do tronco (radianos) — mira com arma, por exemplo. */
   twist?: number;
+  /** Suaviza membros 0..1 (1 = balanço cheio). Modelos gerados com mãos
+   *  nos bolsos/quadril deformam feio com skinning por região: parceira e
+   *  caçador usam ~.4 — corpo inteiro balança, membros quase rígidos. */
+  soft?: number;
   /** Pose explícita dos braços [ombroX, ombroZ, cotoveloX] por lado.
    *  Quando presente, substitui balanço/ataque genéricos daquele lado
    *  (poses por arma do caçador). */
@@ -359,6 +363,7 @@ export function applyPose(
   const air = clamp(pose.airborne ?? 0, 0, 1);
   const spread = clamp(pose.armSpread ?? 0, 0, 1);
   const crouch = clamp(pose.crouch ?? 0, 0, 1);
+  const soft = clamp(pose.soft ?? 1, .1, 1);
   const swing = Math.sin(phase) * amp;
   const spasmWave = Math.sin(phase * 7.3) * Math.sin(phase * 2.9) * spasm;
   const rest = boneRestPositions(height);
@@ -395,7 +400,7 @@ export function applyPose(
       elbow.rotation.set(explicit[2], 0, 0);
       continue;
     }
-    const armSwing = (side < 0 ? -swing : swing) * .58; // contralateral à perna
+    const armSwing = (side < 0 ? -swing : swing) * .58 * soft; // contralateral à perna
     const reach = -attack * 1.25 - dash * .35;
     shoulder.rotation.set(
       (armSwing + reach) * (1 - tMix) + air * -.5 * (1 - tMix),
@@ -403,7 +408,7 @@ export function applyPose(
       side * (.08 + spread * .55 + attack * .3 + dash * .3 + air * .5)
         + armSwing * tMix * side);
     elbow.rotation.set(
-      (-.22 - attack * .3 - amp * Math.max(0, side < 0 ? swing : -swing) * .35) * (1 - tMix * .6),
+      (-.22 * soft - attack * .3 - amp * soft * Math.max(0, side < 0 ? swing : -swing) * .35) * (1 - tMix * .6),
       -.3 * tMix * side * (0.4 + attack),
       side * spasmWave * .08);
   }
@@ -411,12 +416,12 @@ export function applyPose(
   for (const side of [-1, 1] as const) {
     const thigh = side < 0 ? bones.thighL : bones.thighR;
     const shin = side < 0 ? bones.shinL : bones.shinR;
-    const legSwing = (side < 0 ? swing : -swing) * .62;
+    const legSwing = (side < 0 ? swing : -swing) * .62 * soft;
     thigh.rotation.set(
       legSwing * (1 - air) + (side < 0 ? -.55 : .3) * air - crouch * .7 - attack * .12,
       0, side * (.02 + air * .12));
     shin.rotation.set(
-      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp + .04) * (1 - air)
+      (Math.max(0, Math.sin(phase - .7 + (side < 0 ? 0 : Math.PI))) * .8 * amp * soft + .04) * (1 - air)
         + (side < 0 ? .95 : .45) * air + crouch * 1.0,
       0, 0);
   }

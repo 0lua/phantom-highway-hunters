@@ -39,20 +39,20 @@ export function Label({ text, sub = '', palette: p, position, width = 8, height 
     if (!flicker) return;
     const t = clock.elapsedTime;
     const drop = Math.sin(t * 23.7) * Math.sin(t * 5.1) > .93 || Math.sin(t * 2.3) > .995;
-    if (material.current) material.current.emissiveIntensity = drop ? .3 : neon ? 2.4 : .5;
-    if (glow.current) glow.current.opacity = drop ? .04 : .3;
+    if (material.current) material.current.emissiveIntensity = drop ? .25 : neon ? 1.55 : .4;
+    if (glow.current) glow.current.opacity = drop ? .03 : .16;
   });
   return <group position={position} rotation={[0, rotationY, 0]}>
     {/* halo aditivo barato atrás do neon (sem bloom de verdade) */}
     {neon && <mesh position={[0, 0, -.06]} scale={[width * 1.35, height * 2.1, 1]}>
       <planeGeometry args={[1, 1]} />
-      <meshBasicMaterial ref={glow} map={glowTexture()} color={p.amber} transparent opacity={.3}
+      <meshBasicMaterial ref={glow} map={glowTexture()} color={p.amber} transparent opacity={.16}
         blending={AdditiveBlending} depthWrite={false} side={DoubleSide} />
     </mesh>}
     <mesh>
       <planeGeometry args={[width, height]} />
       <meshStandardMaterial ref={material} map={texture} emissiveMap={texture} emissive={p.paper}
-        emissiveIntensity={neon ? 2.4 : .18} roughness={.7} envMapIntensity={.35} side={DoubleSide} />
+        emissiveIntensity={neon ? 1.55 : .15} roughness={.7} envMapIntensity={.35} side={DoubleSide} />
     </mesh>
   </group>;
 }
@@ -154,7 +154,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       const haunted = s.monsters.some(m => m.health > 0 && (m.kind === 'fantasma' || m.kind === 'espirito') &&
         Math.hypot(m.x - lamp.x, m.z - lamp.z) < 30);
       const flicker = haunted ? (Math.sin(clock.elapsedTime * 31 + i * 7) > .1 ? 1 : .12) : 1;
-      light.intensity = (1 - daylight) * 85 * flicker;
+      light.intensity = (1 - daylight) * 34 * flicker;
     });
   });
   return <>
@@ -165,7 +165,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       <boxGeometry args={[1.6, .09, .12]} /><meshStandardMaterial color={p.metal} roughness={.6} metalness={.5} />
     </Instances>
     <Instances items={LAMPS.map(l => ({ pos: [l.x + l.side * 1.5, terrainHeight(l.x, l.z) + 5.78, l.z], scale: [1, 1, 1] }))}>
-      <boxGeometry args={[.55, .13, .3]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={3.6} roughness={.3} />
+      <boxGeometry args={[.55, .13, .3]} /><meshStandardMaterial color={p.amber} emissive={p.amber} emissiveIntensity={1.9} roughness={.3} />
     </Instances>
     {/* Sem esfera de halo: ela renderizava como disco marrom sólido
         flutuante (silhueta dura, sem gradiente) nos prints do celular.
@@ -177,7 +177,7 @@ export function StreetLamps({ palette: p }: { palette: Palette }) {
       rot: [-Math.PI / 2, 0, 0] as [number, number, number], scale: [5.2, 5.2, 1] as [number, number, number],
     }))}>
       <planeGeometry args={[1, 1]} />
-      <meshBasicMaterial color={p.amber} map={glowTexture()} transparent opacity={.16} blending={AdditiveBlending} depthWrite={false} />
+      <meshBasicMaterial color={p.amber} map={glowTexture()} transparent opacity={.08} blending={AdditiveBlending} depthWrite={false} />
     </Instances>
     {[0, 1, 2].map(i => <pointLight key={i} ref={l => { lights.current[i] = l; }} color={p.amber} intensity={0} distance={30} decay={1.8} />)}
   </>;
@@ -339,7 +339,7 @@ export function Mist({ palette: p }: { palette: Palette }) {
     <mesh key={i} position={[spot.x, terrainHeight(spot.x, spot.z) + 1.1, spot.z]} rotation={[-Math.PI / 2, 0, 0]}>
       <circleGeometry args={[spot.scale, 20]} />
       {/* gradiente radial = borda macia, sem o círculo duro de antes */}
-      <meshBasicMaterial color={p.ghost} map={glowTexture()} transparent opacity={.17} depthWrite={false} />
+      <meshBasicMaterial color={p.ghost} map={glowTexture()} transparent opacity={.08} depthWrite={false} />
     </mesh>)}</group>;
 }
 
@@ -391,7 +391,7 @@ export function PlaceLightPool() {
       light.decay = spec.decay;
       // fade suave: apaga antes de sair do pool, sem "pop" na troca
       const fade = Math.min(1, Math.max(0, (spec.distance * 2.4 - entry.dist) / (spec.distance * 1.1)));
-      light.intensity = spec.intensity * fade * (1 - daylight * .75);
+      light.intensity = spec.intensity * .42 * fade * (1 - daylight * .75);
     }
   });
   return <>{Array.from({ length: POOL_SIZE }, (_, i) =>

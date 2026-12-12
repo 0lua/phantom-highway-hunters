@@ -179,6 +179,13 @@ describe('applyPose', () => {
     expect(idle.hips.position.y).toBeCloseTo(.52 * H);
   });
 
+  it('soft reduz o balanço dos membros (andar rígido elegante)', () => {
+    const full = fakeBones(); applyPose(full, { phase: Math.PI / 2, amp: .42 }, H);
+    const soft = fakeBones(); applyPose(soft, { phase: Math.PI / 2, amp: .42, soft: .38 }, H);
+    expect(Math.abs(soft.thighL.rotation.x)).toBeLessThan(Math.abs(full.thighL.rotation.x) * .5);
+    expect(Math.abs(soft.shoulderR.rotation.x)).toBeLessThan(Math.abs(full.shoulderR.rotation.x) * .5);
+  });
+
   it('ataque alcança os braços à frente e inclina o tronco', () => {
     const bones = fakeBones();
     applyPose(bones, { attack: 1, lean: .1 }, H);

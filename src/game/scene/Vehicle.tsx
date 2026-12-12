@@ -150,7 +150,7 @@ export const Vehicle = forwardRef<VehicleHandle, { palette: Palette }>(function 
       const intensity = 300 * on;
       if (beamL.current) beamL.current.intensity = intensity;
       if (beamR.current) beamR.current.intensity = intensity;
-      mats.headlight.emissiveIntensity = 3.2 * on;
+      mats.headlight.emissiveIntensity = 1.9 * on;
       mats.taillight.emissiveIntensity = .25 + 1.6 * on;
       mats.amber.emissiveIntensity = .2 + .8 * on;
     },
