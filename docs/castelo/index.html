@@ -306,6 +306,9 @@ const F0=1.6,F1=9.6,CT=16.0;
 const M={
   g:new Map(),o:null,
   add(geo,mat,x,y,z,ry,sx,sy,sz,rx,rz){if(window.__keepMats&&!window.__keepMats.has(mat))return;
+    if(window.__keepMats){const t=geo.type;if(t!=='BoxGeometry'&&t!=='PlaneGeometry')return;
+    if(mat===window.__ceilMat&&y>15)return;
+    if(t==='BoxGeometry'){const q=geo.parameters;if(Math.max(q.width,q.depth)<2&&q.height<3)return;}}
     const G=THREE;if(!this.o)this.o=new G.Object3D();const o=this.o;
     o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);o.scale.set(sx||1,sy||1,sz||1);o.updateMatrix();
     let e=this.g.get(mat);if(!e){e={p:[],n:[],u:[],i:[],c:0};this.g.set(mat,e)}
@@ -468,7 +471,7 @@ const Hall={
       g.strokeStyle='rgba(176,141,60,.5)';for(let y=130;y<h-80;y+=112){g.beginPath();g.moveTo(w/2,y-72);g.bezierCurveTo(w/2+118,y-20,w/2+118,y+42,w/2,y+82);g.bezierCurveTo(w/2-118,y+42,w/2-118,y-20,w/2,y-72);g.stroke();g.beginPath();g.arc(w/2,y,17,0,7);g.stroke()}
       for(let i=0;i<5200;i++){g.fillStyle=rnd()<.5?'rgba(255,130,130,.035)':'rgba(0,0,0,.14)';g.fillRect(rnd()*w,rnd()*h,1.5,2.5)}});
     const medallionM=mat({map:H.ct(medallionC),transparent:true,roughness:.24,metalness:.14,polygonOffset:true,polygonOffsetFactor:-2});
-    window.__keepMats=new Set([wallM,floorM,woodF,grassM,cobM,slate,ceil,glassWarm,glassRed,glassGold]);
+    window.__ceilMat=ceil;window.__keepMats=new Set([wallM,floorM,woodF,ceil]);
     const tapestryM=mat({map:H.ct(tapestryC),bumpMap:H.ct(tapestryC),bumpScale:.14,roughness:1,side:G.DoubleSide});
     const glowM=bas({map:H.ct(poolC),transparent:true,opacity:.20,blending:G.AdditiveBlending,depthWrite:false});
     const shaftM=bas({map:H.ct(shaftC),transparent:true,opacity:.09,blending:G.AdditiveBlending,depthWrite:false,side:G.DoubleSide});
@@ -566,7 +569,7 @@ const Hall={
     [-1,1].forEach(s=>[-26,-18,-4,4,18,26].forEach(x=>{bx(1.2,16,1,wallM,x,8,-23.9);bx(1.2,10.4,1,wallM,x,5.2,23.9);}));
     [-1,1].forEach(s=>[-20,-12,-4,4,12,20].forEach(z=>bx(1,15,1.2,wallM,s*31.9,7.5,z)));
     /* ---- portões e portas com folhas ---- */
-    const door=(x,y,z,yaw,w,h,k)=>{const g=new G.Group();g.position.set(x,y,z);g.rotation.y=yaw;scene.add(g);
+    const door=(x,y,z,yaw,w,h,k)=>{const g=new G.Group();g.position.set(x,y,z);g.rotation.y=yaw;g.visible=false;scene.add(g);
       const mk=s=>{const p=new G.Group();p.position.x=s*w/2;g.add(p);const m=new G.Mesh(new G.BoxGeometry(w/2,h,.2),leafMat(s));m.position.set(-s*w/4,h/2,0);p.add(m);return p};
       H.doors.push({a:mk(-1),b:mk(1),k,t:Save.data[k]?1:0})};
     door(0,F0,23.2,0,5,6,'door');H.boxes.push({x0:-2.5,x1:2.5,z0:22.8,z1:23.6,y0:F0,y1:F0+6,k:'door'});
