@@ -305,7 +305,7 @@ const F0=1.6,F1=9.6,CT=16.0;
 /* fusão de geometrias por material: poucas chamadas de desenho no celular */
 const M={
   g:new Map(),o:null,
-  add(geo,mat,x,y,z,ry,sx,sy,sz,rx,rz){
+  add(geo,mat,x,y,z,ry,sx,sy,sz,rx,rz){if(window.__keepMats&&!window.__keepMats.has(mat))return;
     const G=THREE;if(!this.o)this.o=new G.Object3D();const o=this.o;
     o.position.set(x,y,z);o.rotation.set(rx||0,ry||0,rz||0);o.scale.set(sx||1,sy||1,sz||1);o.updateMatrix();
     let e=this.g.get(mat);if(!e){e={p:[],n:[],u:[],i:[],c:0};this.g.set(mat,e)}
@@ -468,6 +468,7 @@ const Hall={
       g.strokeStyle='rgba(176,141,60,.5)';for(let y=130;y<h-80;y+=112){g.beginPath();g.moveTo(w/2,y-72);g.bezierCurveTo(w/2+118,y-20,w/2+118,y+42,w/2,y+82);g.bezierCurveTo(w/2-118,y+42,w/2-118,y-20,w/2,y-72);g.stroke();g.beginPath();g.arc(w/2,y,17,0,7);g.stroke()}
       for(let i=0;i<5200;i++){g.fillStyle=rnd()<.5?'rgba(255,130,130,.035)':'rgba(0,0,0,.14)';g.fillRect(rnd()*w,rnd()*h,1.5,2.5)}});
     const medallionM=mat({map:H.ct(medallionC),transparent:true,roughness:.24,metalness:.14,polygonOffset:true,polygonOffsetFactor:-2});
+    window.__keepMats=new Set([wallM,floorM,woodF,grassM,cobM,slate,ceil,glassWarm,glassRed,glassGold]);
     const tapestryM=mat({map:H.ct(tapestryC),bumpMap:H.ct(tapestryC),bumpScale:.14,roughness:1,side:G.DoubleSide});
     const glowM=bas({map:H.ct(poolC),transparent:true,opacity:.20,blending:G.AdditiveBlending,depthWrite:false});
     const shaftM=bas({map:H.ct(shaftC),transparent:true,opacity:.09,blending:G.AdditiveBlending,depthWrite:false,side:G.DoubleSide});
@@ -489,8 +490,8 @@ const Hall={
     const qd=(w,h,m,x,y,z,ry)=>M.add(gc('q'+w+','+h,()=>new G.PlaneGeometry(w,h)),m,x,y,z,ry||0);
     const tor=(R,t,m,x,y,z,flat)=>M.add(gc('t'+R+','+t,()=>new G.TorusGeometry(R,t,5,18)),m,x,y,z,0,1,1,1,flat?Math.PI/2:0);
     const lamp=(x,y,z)=>H.lamps.push({x,y,z}),flm=(x,y,z,k)=>sph(.045*(k||1),flameM,x,y,z,.8,1.7,.8);
-    const solid=(x0,x1,z0,z1,y,h)=>H.boxes.push({x0,x1,z0,z1,y0:y,y1:y+(h||1.4)});
-    const solidR=(x,z,w,d,ry,y,h)=>{const s=Math.abs(Math.sin(ry)),c=Math.abs(Math.cos(ry)),ex=w*c+d*s,ez=w*s+d*c;solid(x-ex/2,x+ex/2,z-ez/2,z+ez/2,y,h)};
+    const solid=(x0,x1,z0,z1,y,h)=>{};
+    const solidR=(x,z,w,d,ry,y,h)=>{};
 
     /* ---- paredes com vãos de porta ---- */
     const piece=(ax,c,s0,s1,t,b0,b1)=>{const L=s1-s0,h=b1-b0,m=(s0+s1)/2,my=(b0+b1)/2;
@@ -582,8 +583,8 @@ const Hall={
     const pic=(x,y,z,ry,w,h,pm)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(w+.34,h+.34,.09,oak,x+s*.045,y,z+c*.045,ry);bx(w+.18,h+.18,.11,oakL,x+s*.065,y,z+c*.065,ry);bx(w+.06,h+.06,.12,oakL,x+s*.08,y,z+c*.08,ry);qd(w,h,pm||picA,x+s*.145,y,z+c*.145,ry)};
     const slot=(x,y,z,ry,kind,id,room)=>{const c=H.cv(512,384,()=>{}),t=new G.CanvasTexture(c),pc=H.cv(512,64,()=>{}),pt=new G.CanvasTexture(pc),s=Math.sin(ry),co=Math.cos(ry);
       bx(2.86,2.26,.09,oak,x+s*.045,y+2.4,z+co*.045,ry);bx(2.68,2.08,.11,oakL,x+s*.07,y+2.4,z+co*.07,ry);bx(2.52,1.92,.12,oakL,x+s*.09,y+2.4,z+co*.09,ry);
-      const m=new G.Mesh(new G.PlaneGeometry(2.4,1.8),bas({map:t,color:0x9c8b76}));m.position.set(x+s*.16,y+2.4,z+co*.16);m.rotation.y=ry;scene.add(m);
-      const p=new G.Mesh(new G.PlaneGeometry(2.4,.3),bas({map:pt,color:0x9c8b76}));p.position.set(x+s*.13,y+1.25,z+co*.13);p.rotation.y=ry;scene.add(p);
+      const m=new G.Mesh(new G.PlaneGeometry(2.4,1.8),bas({map:t,color:0x9c8b76}));m.position.set(x+s*.16,y+2.4,z+co*.16);m.rotation.y=ry;
+      const p=new G.Mesh(new G.PlaneGeometry(2.4,.3),bas({map:pt,color:0x9c8b76}));p.position.set(x+s*.13,y+1.25,z+co*.13);p.rotation.y=ry;
       Gallery.slots.push({cv:c,tex:t,pc,pt,x,z,y,kind,id,room})};
     const armor=(x,y,z)=>{const steel=mat(0x4b5158,.62,.25),dark=mat(0x2c3036,.65,.2);bx(.85,.16,.85,stoneT,x,y+.08,z);bx(.7,.12,.7,oak,x,y+.22,z);
       [-1,1].forEach(a=>{cyl(.11,.13,.75,8,steel,x+a*.17,y+.65,z);cyl(.14,.11,.55,8,steel,x+a*.17,y+1.28,z);cone(.13,.34,6,steel,x+a*.17,y+.32,z+.12);sph(.15,steel,x+a*.17,y+1.02,z+.05)});
@@ -591,7 +592,7 @@ const Hall={
       [-1,1].forEach(a=>{sph(.22,steel,x+a*.42,y+2.28,z);cyl(.09,.11,.62,8,steel,x+a*.48,y+1.9,z);cyl(.08,.09,.55,8,steel,x+a*.34,y+1.38,z+.14);sph(.11,dark,x+a*.22,y+1.18,z+.3)});
       cyl(.2,.23,.42,10,steel,x,y+2.62,z);cone(.2,.34,10,steel,x,y+2.98,z);bx(.3,.07,.05,dark,x,y+2.66,z+.2);[-.09,0,.09].forEach(d=>bx(.035,.2,.04,dark,x+d,y+2.5,z+.21));cone(.09,.5,6,carpM,x,y+3.28,z-.05);
       bx(.07,1.25,.03,steel,x,y+1.05,z+.42);bx(.42,.07,.05,gold,x,y+1.68,z+.42);cyl(.035,.035,.3,6,oak,x,y+1.86,z+.42);sph(.07,gold,x,y+2.03,z+.42);
-      bx(.55,.8,.06,carpM,x-.58,y+1.55,z+.22,.35);bx(.45,.68,.07,oak,x-.58,y+1.55,z+.24,.35);H.colliders.push({x,z,r:.55,y0:y,y1:y+3.1})};
+      bx(.55,.8,.06,carpM,x-.58,y+1.55,z+.22,.35);bx(.45,.68,.07,oak,x-.58,y+1.55,z+.24,.35);void 0};
     const sofa=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(2.3,.45,.95,oak,x,y+.32,z,ry);bx(2.05,.28,.78,carpM,x,y+.62,z,ry);bx(2.3,1.05,.22,oak,x-.42*s,y+.95,z-.42*c,ry);[-1,1].forEach(a=>{bx(.24,.75,.95,oak,x+a*1.05*c,y+.72,z-a*1.05*s,ry);sph(.15,oak,x+a*1.05*c,y+1.16,z-a*1.05*s)});solidR(x,z,2.3,.95,ry,y,1.2)};
     const col=(x,z)=>{bx(1.75,.28,1.75,wallM,x,F0+.14,z);bx(1.45,.34,1.45,wallM,x,F0+.44,z);cyl(.78,.88,.34,12,wallM,x,F0+.78,z);
       cyl(.46,.54,6.55,14,wallM,x,F0+4.18,z);[[-.58,0],[.58,0],[0,-.58],[0,.58]].forEach(([dx,dz])=>cyl(.17,.20,6.55,8,wallM,x+dx,F0+4.18,z+dz));
@@ -611,25 +612,7 @@ const Hall={
     const ladder=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);[-.3,.3].forEach(d=>bx(.06,3.6,.06,oakL,x+c*d,y+1.8,z-s*d,ry));for(let k=0;k<6;k++)bx(.66,.05,.05,oakL,x,y+.5+k*.55,z,ry)};
     const pew=(x,y,z)=>{bx(3,.45,.6,oak,x,y+.45,z);bx(3,.9,.12,oak,x,y+.95,z-.3);solid(x-1.5,x+1.5,z-.35,z+.35,y,1)};
 
-    /* reforma pelas referências: rosácea, hera, cortinas, lamparinas */
-(function(){
- const rose=new G.Group();rose.position.set(0,14.1,24.12);scene.add(rose);
- const rg=new G.Mesh(new G.CircleGeometry(1.85,28),glassRed);rose.add(rg);
- const rr=new G.Mesh(new G.TorusGeometry(1.85,.18,8,36),wallM);rose.add(rr);
- const rr2=new G.Mesh(new G.TorusGeometry(.7,.09,8,24),wallM);rose.add(rr2);
- for(let i=0;i<8;i++){const sp=new G.Mesh(new G.BoxGeometry(.11,3.6,.08),iron);
-  sp.rotation.z=i*Math.PI/8;rose.add(sp);}
- for(let i=0;i<80;i++){const side=i%2?1:-1;
-  sph(.6+((i*29)%50)/70,leafM,side*(12+((i*37)%18)),.7+((i*53)%85)/10,24.15,1,.8,.35);}
- for(let i=0;i<30;i++){const side=i%2?1:-1;
-  sph(.5,leafM,side*(6.2+((i*31)%40)/10),.6+((i*47)%60)/10,24.15,1,.8,.35);}
- const curtain=mat({color:0x14231a,roughness:1,side:G.DoubleSide});
- [-1,1].forEach(sd=>[-8,8].forEach(z=>[-1.25,1.25].forEach(dz=>
-  qd(.6,5.8,curtain,sd*11.9,12.1,z+dz,sd>0?-Math.PI/2:Math.PI/2))));
- [-1,1].forEach(sd=>{cyl(.05,.09,.55,7,gold,sd*5.5,F0+1.35,21.4);
-  cone(.36,.42,9,bone,sd*5.5,F0+1.85,21.4);flm(sd*5.5,F0+1.68,21.4,1.6);lamp(sd*5.5,F0+1.9,21.4);});
-})();
-/* ================= SALÃO CENTRAL (pé-direito duplo) ================= */
+    /* ================= SALÃO CENTRAL (pé-direito duplo) ================= */
     fl(10.6,10.6,medallionM,0,F0+.045,-.4);cpt(3,10.4,0,F0+.055,7.2);
     [-7.5,9].forEach(z=>[-7.6,7.6].forEach(x=>col(x,z)));
     [-1,1].forEach(s=>{const xc=s*5.9;
@@ -732,7 +715,7 @@ const Hall={
     const dustN=420,dustPos=new Float32Array(dustN*3);
     for(let i=0;i<dustN;i++){const zone=i%3;dustPos[i*3]=zone===0?(rnd()-.5)*20:zone===1?-22+(rnd()-.5)*14:20.7+(rnd()-.5)*14;dustPos[i*3+1]=2+rnd()*11;dustPos[i*3+2]=(rnd()-.5)*20}
     const dustGeo=new G.BufferGeometry();dustGeo.setAttribute('position',new G.Float32BufferAttribute(dustPos,3));
-    H.dust=new G.Points(dustGeo,new G.PointsMaterial({color:0xd8b878,size:.035,transparent:true,opacity:.34,depthWrite:false}));scene.add(H.dust);
+    H.dust=new G.Points(dustGeo,new G.PointsMaterial({color:0xd8b878,size:.035,transparent:true,opacity:.34,depthWrite:false}));H.dust.visible=false;scene.add(H.dust);
     /* identidade dos ambientes: altar, leitura e caminho cerimonial */
     bx(3.55,.12,1.35,carpM,20.7,F0+1.16,-21.6);bx(3.7,.08,.18,gold,20.7,F0+1.02,-20.98);
     [-1,1].forEach(sd=>{qd(2.2,4.8,tapestryM,20.7+sd*4.6,F0+4.6,-22.34,0);bx(2.45,.09,.09,gold,20.7+sd*4.6,F0+7.05,-22.32)});
@@ -836,7 +819,7 @@ const Death={
     const palm=add(cane,new G.SphereGeometry(.078,12,9),black,-.015,1.07,-.035);palm.scale.set(1,1.25,1.05);
     for(let i=0;i<4;i++){const f=add(cane,new G.TorusGeometry(.043,.016,7,14,Math.PI*1.35),black,0,1.015+i*.038,.006);f.rotation.set(Math.PI/2,0,-.45)}
     const thumb=add(cane,new G.TorusGeometry(.052,.017,7,14,Math.PI*1.05),black,-.035,1.075,.035);thumb.rotation.set(Math.PI/2.25,.5,1.15);
-    g.scale.setScalar(.92);g.position.set(this.pos.x,this.y,this.pos.z);scene.add(g);
+    g.scale.setScalar(.92);g.position.set(this.pos.x,this.y,this.pos.z);g.visible=false;scene.add(g);
     this.col={x:this.pos.x,z:this.pos.z,r:.62,y0:this.y,y1:this.y+2.15};Hall.colliders.push(this.col);
   },
   place(id,yaw){const n=NAV.n[id];this.pos.x=n[0];this.pos.z=n[1];this.y=n[2];this.path=[];this.moving=false;if(yaw!==undefined)this.group.rotation.y=yaw;this.sync()},
@@ -1164,7 +1147,7 @@ const Cine={
 /* ============ REFORMA ARQUITETÔNICA FINAL ============ */
 const DrakovichFinish={
   apply(scene){
-    if(this.done)return;this.done=true;const G=THREE;
+    return; if(this.done)return;this.done=true;const G=THREE;
     const gold=new G.MeshStandardMaterial({color:0x9d7938,metalness:.78,roughness:.34});
     const darkGold=new G.MeshStandardMaterial({color:0x4d3518,metalness:.62,roughness:.48});
     const stone=new G.MeshStandardMaterial({color:0x252229,roughness:.92});
