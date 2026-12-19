@@ -833,13 +833,18 @@ const Hall={
         box(1,.5,1,stoneT,sd*2.9,6.6,25.6);});
       gable(7.4,2.9,1.6,wallM,0,6.8,24.8);
       box(.13,1,.13,iron,0,10.1,25.2);box(.55,.11,.11,iron,0,10.3,25.2);
-      add(new G.PlaneGeometry(3.6,5.4),dark,0,4.3,24.16);
+      box(1.7,5.2,.16,oak,-2.15,4.2,23.1,.85);box(1.7,5.2,.16,oak,2.15,4.2,23.1,-.85);
       box(7,1.7,3.4,wallM,0,.85,25.6);
       // escadaria curva varrendo para a esquerda
       for(let i=0;i<16;i++){const t=i/15,a=t*1.85;
         const x=-Math.sin(a)*10.5,z=27.2+(1-Math.cos(a))*10.5,y=1.55-t*1.55;
         box(3.6,.32,1.15,wallM,x,y,z,a);
-        box(.4,.95,1.15,wallM,x-Math.cos(a)*1.85,y+.62,z-Math.sin(a)*1.85,a);}
+        box(.4,.95,1.15,wallM,x-Math.cos(a)*1.85,y+.62,z-Math.sin(a)*1.85,a);
+        H.supports.push({x0:x-1.7,x1:x+1.7,z0:z-1.1,z1:z+1.1,h:y+.16});}
+      for(let i=0;i<8;i++){const y=1.4-i*.2,z=27.6+i*1.05;
+        box(5.2,.34,1.1,wallM,0,y,z);
+        H.supports.push({x0:-2.6,x1:2.6,z0:z-.65,z1:z+.65,h:y+.17});}
+      H.supports.push({x0:-3.5,x1:3.5,z0:23.8,z1:27.6,h:1.72});
       // vidros transparentes das janelas de trás e das laterais (visão dos dois lados)
       const pane=(x,y,z,ry)=>{const o=add(new G.PlaneGeometry(1.6,4.2),glassT,x,y,z,ry);
         box(ry?.3:.2,4.4,ry?.2:.3,stoneT,x-(ry?0:.9),y,z-(ry?.9:0));
@@ -886,6 +891,35 @@ const Hall={
         sph2(.6+((i*29)%50)/60,leafM,sd*(24+((i*37)%70)/10),.6+((i*53)%85)/10,-24.5,1,.85,.4);}
       for(let i=0;i<70;i++){const sd=i%2?1:-1;
         sph2(.55+((i*31)%45)/60,leafM,sd*32.35,.6+((i*47)%80)/10,-18+((i*41)%36),.4,.85,1);}
+      // ===== CASTELO MEDIEVAL REAL: muralha, fosso, portão, seteiras, grade, lareira =====
+      const water=new G.MeshStandardMaterial({color:0x1c2e2a,roughness:.25,metalness:.35});
+      [[0,53.5,102,6],[0,-41.5,102,6],[-49,6,6,101],[49,6,6,101]].forEach(([x,z,w,d])=>{
+        const mo=add(new G.PlaneGeometry(w,d),water,x,-.04,z);mo.rotation.x=-Math.PI/2;});
+      for(let i=0;i<7;i++)box(4.6,.18,.85,oak,0,.12,49.5+i*.95);
+      const curtain=(x,z,w,d)=>{box(w,5,d,wallM,x,2.5,z);
+        H.boxes.push({x0:x-w/2,x1:x+w/2,z0:z-d/2,z1:z+d/2,y0:0,y1:5});
+        const n=Math.floor(Math.max(w,d)/2.2);
+        for(let i=0;i<=n;i++){const t=n?i/n-.5:0;
+          box(w>d?1.1:1.35,.95,d>w?1.1:1.35,wallM,x+(w>d?t*w:0),5.45,z+(d>w?t*d:0));}};
+      curtain(-23.5,48,41,1.3);curtain(23.5,48,41,1.3);curtain(0,-36,89.3,1.3);
+      curtain(-44,6,1.3,85.3);curtain(44,6,1.3,85.3);
+      [-44,44].forEach(x=>[-36,48].forEach(z=>{
+        cyl2(2.3,2.6,7.5,wallM,x,3.75,z,14);cone2(2.8,3.6,slate,x,9.3,z,14);}));
+      [-3.6,3.6].forEach(x=>{cyl2(1.5,1.7,8,wallM,x,4,48,12);cone2(1.85,3.4,slate,x,9.7,48,12);});
+      gable(8.6,2.2,1.8,wallM,0,6.4,48);
+      box(.14,1.1,.14,iron,0,9.1,48);box(.65,.12,.12,iron,0,9.3,48);
+      // seteiras nas torres
+      [-9,9].forEach(x=>[6,10,14].forEach(y=>box(.22,1.5,.14,dark,x,y,27.62)));
+      [-30.5,30.5].forEach(x=>[5,8.5].forEach(y=>box(.2,1.3,.14,dark,x,y,25.72)));
+      // grade levadiça erguida sobre a porta principal
+      for(let i=0;i<7;i++)box(.09,2.6,.09,iron,-1.8+i*.6,7.6,24.05);
+      box(4.1,.12,.12,iron,0,8.85,24.05);box(4.1,.12,.12,iron,0,6.9,24.05);
+      // lareira monumental do Grande Salão
+      box(1.1,5.6,4.6,wallM,-11.75,F0+2.8,-4);
+      box(.5,2.6,2.6,dark,-11.15,F0+1.3,-4);
+      box(1.35,.4,5.1,stoneT,-11.7,F0+3.15,-4);
+      box(.8,2.6,1.5,wallM,-11.9,F0+4.6,-4);
+      H.boxes.push({x0:-12.4,x1:-11.1,z0:-6.4,z1:-1.6,y0:F0,y1:F0+5.6});
       // hera nas laterais e bases
       for(let i=0;i<120;i++){const sd=i%2?1:-1;
         sph2(.65+((i*29)%55)/60,leafM,sd*(25.5+((i*41)%65)/10),.6+((i*53)%95)/10,24.5,1,.85,.4);}
@@ -1361,7 +1395,7 @@ const Game={
   init(){
     if(typeof THREE==='undefined'){UI.fatal('N\u00E3o foi poss\u00EDvel carregar o Three.js (motor 3D). Verifique a conex\u00E3o com a internet e recarregue a p\u00E1gina.');return}
     Cfg.load();const had=Save.load(),done=had&&Save.data.met;
-    $('go').onclick=()=>{const P=Save.data;P.x=0;P.z=54;P.y=0;P.yaw=0;P.pitch=.05;P.door=true;P.met=true;this.begin(false)};
+    $('go').onclick=()=>{Save.data.met=false;this.begin(true)};
     $('cine').onclick=()=>this.begin(true);
     $('new').onclick=()=>{Save.reset();$('go').textContent='Entrar';$('new').style.display='none';$('cine').style.display='none';this.done=false};
     if(done){$('go').textContent='Entrar';$('new').style.display='block';$('cine').style.display='block'}
@@ -1372,7 +1406,7 @@ const Game={
   },
   setup(done){
     if(this.setupDone)return;this.setupDone=true;$('go').disabled=false;
-    try{Hall.build(R.scene)}catch(e){this.fail(e)}
+    try{Hall.build(R.scene);Death.build(R.scene);if(Death.group)Death.group.visible=true}catch(e){this.fail(e)}
     try{Input.init()}catch(e){this.fail(e)}
     if(Death.group&&done){const P=Save.data,n=navNear(P.x,P.z,P.y);Death.place(n)}
     
@@ -1430,6 +1464,6 @@ b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();
    screen.orientation.lock(screen.orientation.type&&screen.orientation.type.indexOf('landscape')===0?screen.orientation.type:'landscape-primary').catch(function(){});}catch(err){}};
   if(r&&r.then)r.then(lock).catch(function(){});else setTimeout(lock,300);}}catch(err){}});})();
 </script>
-<style>#gear,#mute,#skip,#cine,#new,#act,#dlg,#pn,#mg,#view,#toast,#rm,#sv,#more,#file{display:none!important}</style>
+<style>#gear,#mute,#cine,#new,#act,#pn,#mg,#view,#rm,#sv,#more,#file{display:none!important}</style>
 </body>
 </html>
