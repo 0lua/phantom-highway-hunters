@@ -451,7 +451,7 @@ const Hall={
     const mat=o=>new G.MeshStandardMaterial(o),bas=o=>new G.MeshBasicMaterial(o);
     const wallM=mat({map:H.ct(stone),bumpMap:H.ct(stone),bumpScale:.55,roughness:.94,color:0x6e6872}),floorM=mat({map:H.ct(floorC),bumpMap:H.ct(floorC),bumpScale:.08,roughness:.42,metalness:.03,color:0xb8a888}),
       woodF=mat({map:H.ct(woodC),bumpMap:H.ct(woodC),bumpScale:.18,roughness:.58,color:0x7d6a58}),grassM=mat({map:H.ct(grassC),roughness:1,color:0x66705f}),cobM=mat({map:H.ct(cobC),roughness:.95,color:0x6a6a72}),
-      slate=mat({color:0x171a24,roughness:.72}),dark=mat({color:0x100e13,roughness:1}),ceil=mat({color:0x1d130e,roughness:.92}),gold=mat({color:0x9a7a34,metalness:.82,roughness:.38}),
+      slate=mat({color:0x45121f,roughness:.8}),dark=mat({color:0x100e13,roughness:1}),ceil=mat({color:0x1d130e,roughness:.92}),gold=mat({color:0x9a7a34,metalness:.82,roughness:.38}),
       iron=mat({color:0x17151b,metalness:.72,roughness:.48}),oak=mat({color:0x241108,roughness:.72}),oakL=mat({color:0x2b170b,roughness:.66}),carpM=mat({color:0x4d0812,roughness:1}),
       carpT=mat({color:0xa89898,map:H.ct(carpetC),bumpMap:H.ct(carpetC),bumpScale:.12,roughness:1}),bone=mat({color:0xa99f8a,roughness:.8}),leafM=mat({color:0x102418,roughness:1}),barkM=mat({color:0x2a1c14,roughness:1}),
       waterM=mat({color:0x2a4a6a,roughness:.15,metalness:.3}),stoneT=mat({color:0x4c4c55,roughness:.9}),mapM=mat({color:0xc9b58a,roughness:1}),
@@ -558,7 +558,7 @@ const Hall={
     roof(-32,-12.5,-24,12.5,TOP,9,'z');roof(10.5,32,-24,12.5,TOP,9.5,'z');roof(-13,13,-12.5,12.5,TOP,8,'z');roof(-9,9,12.5,24,TOP,8,'z');
     cyl(1.7,1.7,3.2,8,wallM,0,25.2,0);cone(2.2,3.8,8,slate,0,28.7,0);qd(2.2,1.45,flagM,1.15,31.9,0,0);
     qd(5,5,crM,0,19.6,25,0);[-1,1].forEach(s=>{qd(1.1,3.3,banM,s*2.2,12,24.06,0);bx(1.3,.08,.08,gold,s*2.2,13.75,24.06);qd(1.4,4.2,banM,s*9,9.5,29.05,0);bx(1.6,.08,.08,gold,s*9,11.65,29.05)});
-    bx(3.3,3.3,.1,gold,6.4,12.6,12.94);qd(3,3,shieldM,6.4,12.6,12.88,Math.PI);qd(2.2,2.2,crM,0,8.4,22.35,Math.PI);
+    bx(3.5,3.5,.1,oak,0,12.9,12.44);qd(3.3,3.3,shieldM,0,12.9,12.36,Math.PI);qd(2.2,2.2,crM,0,8.4,22.35,Math.PI);
     for(let x=-31;x<=31;x+=1.9)if(Math.abs(x)>9.2||false){bx(.9,1,1.0,wallM,x,11.5,23.2)}
     for(let z=-12;z<=23;z+=1.9)[-1,1].forEach(s=>bx(1,1,.9,wallM,s*31.2,11.5,z+ (z<12?0:0)));
     for(let z=-12;z<12;z+=1.9)[-1,1].forEach(s=>{if(z>12)return});
@@ -579,9 +579,9 @@ const Hall={
     const chair=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(.55,.1,.55,oak,x,y+.5,z,ry);bx(.48,.07,.48,carpM,x,y+.58,z,ry);bx(.55,1.25,.09,oak,x-.25*s,y+1.12,z-.25*c,ry);cone(.16,.35,4,oak,x-.25*s,y+1.92,z-.25*c,ry);[[-1,-1],[1,-1],[-1,1],[1,1]].forEach(([a,b])=>bx(.08,.5,.08,oak,x+a*.2*c+b*.2*s,y+.25,z-a*.2*s+b*.2*c))};
     const shelf=(x,y,z,w,ry,h)=>{h=h||4.2;const s=Math.sin(ry),c=Math.cos(ry);bx(w,h,.5,oak,x,y+h/2,z,ry);qd(w-.25,h-.35,bookM,x+s*.26,y+h/2,z+c*.26,ry);solidR(x,z,w,.5,ry,y,h)};
     const vit=(x,y,z,ry)=>{bx(1.2,.9,.8,oak,x,y+.45,z,ry);bx(1.2,.9,.8,glassBox,x,y+1.35,z,ry);bx(.34,.12,.24,carpM,x,y+1.02,z,ry);cyl(.05,.06,.3,7,bone,x,y+1.22,z);solidR(x,z,1.2,.8,ry,y,1.8);lamp(x,y+2.2,z)};
-    const pic=(x,y,z,ry,w,h,pm)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(w+.34,h+.34,.09,oak,x+s*.045,y,z+c*.045,ry);bx(w+.18,h+.18,.11,gold,x+s*.065,y,z+c*.065,ry);bx(w+.06,h+.06,.12,oakL,x+s*.08,y,z+c*.08,ry);qd(w,h,pm||picA,x+s*.145,y,z+c*.145,ry)};
+    const pic=(x,y,z,ry,w,h,pm)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(w+.34,h+.34,.09,oak,x+s*.045,y,z+c*.045,ry);bx(w+.18,h+.18,.11,oakL,x+s*.065,y,z+c*.065,ry);bx(w+.06,h+.06,.12,oakL,x+s*.08,y,z+c*.08,ry);qd(w,h,pm||picA,x+s*.145,y,z+c*.145,ry)};
     const slot=(x,y,z,ry,kind,id,room)=>{const c=H.cv(512,384,()=>{}),t=new G.CanvasTexture(c),pc=H.cv(512,64,()=>{}),pt=new G.CanvasTexture(pc),s=Math.sin(ry),co=Math.cos(ry);
-      bx(2.86,2.26,.09,oak,x+s*.045,y+2.4,z+co*.045,ry);bx(2.68,2.08,.11,gold,x+s*.07,y+2.4,z+co*.07,ry);bx(2.52,1.92,.12,oakL,x+s*.09,y+2.4,z+co*.09,ry);
+      bx(2.86,2.26,.09,oak,x+s*.045,y+2.4,z+co*.045,ry);bx(2.68,2.08,.11,oakL,x+s*.07,y+2.4,z+co*.07,ry);bx(2.52,1.92,.12,oakL,x+s*.09,y+2.4,z+co*.09,ry);
       const m=new G.Mesh(new G.PlaneGeometry(2.4,1.8),bas({map:t,color:0x9c8b76}));m.position.set(x+s*.16,y+2.4,z+co*.16);m.rotation.y=ry;scene.add(m);
       const p=new G.Mesh(new G.PlaneGeometry(2.4,.3),bas({map:pt,color:0x9c8b76}));p.position.set(x+s*.13,y+1.25,z+co*.13);p.rotation.y=ry;scene.add(p);
       Gallery.slots.push({cv:c,tex:t,pc,pt,x,z,y,kind,id,room})};
@@ -591,33 +591,51 @@ const Hall={
       [-1,1].forEach(a=>{sph(.22,steel,x+a*.42,y+2.28,z);cyl(.09,.11,.62,8,steel,x+a*.48,y+1.9,z);cyl(.08,.09,.55,8,steel,x+a*.34,y+1.38,z+.14);sph(.11,dark,x+a*.22,y+1.18,z+.3)});
       cyl(.2,.23,.42,10,steel,x,y+2.62,z);cone(.2,.34,10,steel,x,y+2.98,z);bx(.3,.07,.05,dark,x,y+2.66,z+.2);[-.09,0,.09].forEach(d=>bx(.035,.2,.04,dark,x+d,y+2.5,z+.21));cone(.09,.5,6,carpM,x,y+3.28,z-.05);
       bx(.07,1.25,.03,steel,x,y+1.05,z+.42);bx(.42,.07,.05,gold,x,y+1.68,z+.42);cyl(.035,.035,.3,6,oak,x,y+1.86,z+.42);sph(.07,gold,x,y+2.03,z+.42);
-      bx(.55,.8,.06,carpM,x-.58,y+1.55,z+.22,.35);bx(.45,.68,.07,gold,x-.58,y+1.55,z+.24,.35);H.colliders.push({x,z,r:.55,y0:y,y1:y+3.1})};
-    const sofa=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(2.3,.45,.95,oak,x,y+.32,z,ry);bx(2.05,.28,.78,carpM,x,y+.62,z,ry);bx(2.3,1.05,.22,oak,x-.42*s,y+.95,z-.42*c,ry);[-1,1].forEach(a=>{bx(.24,.75,.95,oak,x+a*1.05*c,y+.72,z-a*1.05*s,ry);sph(.15,gold,x+a*1.05*c,y+1.16,z-a*1.05*s)});solidR(x,z,2.3,.95,ry,y,1.2)};
+      bx(.55,.8,.06,carpM,x-.58,y+1.55,z+.22,.35);bx(.45,.68,.07,oak,x-.58,y+1.55,z+.24,.35);H.colliders.push({x,z,r:.55,y0:y,y1:y+3.1})};
+    const sofa=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);bx(2.3,.45,.95,oak,x,y+.32,z,ry);bx(2.05,.28,.78,carpM,x,y+.62,z,ry);bx(2.3,1.05,.22,oak,x-.42*s,y+.95,z-.42*c,ry);[-1,1].forEach(a=>{bx(.24,.75,.95,oak,x+a*1.05*c,y+.72,z-a*1.05*s,ry);sph(.15,oak,x+a*1.05*c,y+1.16,z-a*1.05*s)});solidR(x,z,2.3,.95,ry,y,1.2)};
     const col=(x,z)=>{bx(1.75,.28,1.75,wallM,x,F0+.14,z);bx(1.45,.34,1.45,wallM,x,F0+.44,z);cyl(.78,.88,.34,12,wallM,x,F0+.78,z);
       cyl(.46,.54,6.55,14,wallM,x,F0+4.18,z);[[-.58,0],[.58,0],[0,-.58],[0,.58]].forEach(([dx,dz])=>cyl(.17,.20,6.55,8,wallM,x+dx,F0+4.18,z+dz));
-      tor(.55,.055,gold,x,F0+1.08,z,1);tor(.52,.055,gold,x,F0+7.28,z,1);cyl(.86,.50,.62,14,wallM,x,F0+7.72,z);bx(1.55,.30,1.55,wallM,x,F0+8.12,z);
+      tor(.55,.055,stoneT,x,F0+1.08,z,1);tor(.52,.055,stoneT,x,F0+7.28,z,1);cyl(.86,.50,.62,14,wallM,x,F0+7.72,z);bx(1.55,.30,1.55,wallM,x,F0+8.12,z);
       H.colliders.push({x,z,r:.72,y0:F0,y1:F1})};
     const rail=(x0,z0,x1,z1,y)=>{const L=Math.hypot(x1-x0,z1-z0),n=Math.max(2,Math.round(L/.72)),ax=Math.abs(x1-x0)>Math.abs(z1-z0),mx=(x0+x1)/2,mz=(z0+z1)/2,ry=Math.atan2(x1-x0,z1-z0);
       bx(ax?L:.16,.13,ax?.16:L,oak,mx,y+1.02,mz);bx(ax?L:.07,.07,ax?.07:L,iron,mx,y+.58,mz);bx(ax?L:.12,.09,ax?.12:L,oak,mx,y+.06,mz);
-      for(let i=0;i<=n;i++){const px=x0+(x1-x0)*i/n,pz=z0+(z1-z0)*i/n;cyl(.032,.04,.96,6,iron,px,y+.52,pz);sph(.045,gold,px,y+.78,pz)}
-      [[x0,z0],[x1,z1]].forEach(([px,pz])=>{bx(.2,1.16,.2,oak,px,y+.58,pz,ry);sph(.13,gold,px,y+1.25,pz);cyl(.09,.13,.12,8,gold,px,y+1.12,pz)})};
+      for(let i=0;i<=n;i++){const px=x0+(x1-x0)*i/n,pz=z0+(z1-z0)*i/n;cyl(.032,.04,.96,6,iron,px,y+.52,pz);sph(.045,oak,px,y+.78,pz)}
+      [[x0,z0],[x1,z1]].forEach(([px,pz])=>{bx(.2,1.16,.2,oak,px,y+.58,pz,ry);sph(.13,oak,px,y+1.25,pz);cyl(.09,.13,.12,8,oak,px,y+1.12,pz)})};
     const arch=(x,y,z,half,rise,tube,ry)=>{const R=(half*half+rise*rise)/(2*rise),a=Math.asin(half/R);M.add(gc('ar'+R+','+tube+','+a,()=>new G.TorusGeometry(R,tube,6,28,2*a)),wallM,x,y+rise-R,z,ry,1,1,1.7,0,Math.PI/2-a)};
     const chand=(x,y,z,k,tiers)=>{const R=[1.25,.72,1.82];cyl(.035,.035,CT-y,5,iron,x,y+(CT-y)/2,z);
-      for(let t=0;t<tiers;t++){const r=R[t]*k,yy=y-t*.52*k;tor(r,.075*k,iron,x,yy,z,1);tor(r,.028*k,gold,x,yy+.075*k,z,1);const n=8+t*4;
+      for(let t=0;t<tiers;t++){const r=R[t]*k,yy=y-t*.52*k;tor(r,.075*k,iron,x,yy,z,1);tor(r,.028*k,iron,x,yy+.075*k,z,1);const n=8+t*4;
         for(let i=0;i<n;i++){const a=i/n*6.283,cx=x+Math.cos(a)*r,cz=z+Math.sin(a)*r;cyl(.045,.045,.3,5,bone,cx,yy+.18,cz);flm(cx,yy+.42,cz);
-          if(i%2===0){cyl(.012,.012,.34*k,4,gold,cx,yy-.20*k,cz);cone(.055*k,.18*k,5,bone,cx,yy-.45*k,cz)}}}
-      bx(R[0]*2*k,.06,.06,iron,x,y,z);bx(.06,.06,R[0]*2*k,iron,x,y,z);sph(.16*k,gold,x,y-.28*k,z);lamp(x,y-.4,z)};
+          if(i%2===0){cyl(.012,.012,.34*k,4,iron,cx,yy-.20*k,cz);cone(.055*k,.18*k,5,bone,cx,yy-.45*k,cz)}}}
+      bx(R[0]*2*k,.06,.06,iron,x,y,z);bx(.06,.06,R[0]*2*k,iron,x,y,z);sph(.16*k,iron,x,y-.28*k,z);lamp(x,y-.4,z)};
     const beams=(x0,x1,z0,z1,y,alongX)=>{if(alongX)for(let z=z0+2;z<z1;z+=3)bx(x1-x0,.35,.3,oak,(x0+x1)/2,y,z);else for(let x=x0+2;x<x1;x+=3)bx(.3,.35,z1-z0,oak,x,y,(z0+z1)/2)};
     const ladder=(x,y,z,ry)=>{const s=Math.sin(ry),c=Math.cos(ry);[-.3,.3].forEach(d=>bx(.06,3.6,.06,oakL,x+c*d,y+1.8,z-s*d,ry));for(let k=0;k<6;k++)bx(.66,.05,.05,oakL,x,y+.5+k*.55,z,ry)};
     const pew=(x,y,z)=>{bx(3,.45,.6,oak,x,y+.45,z);bx(3,.9,.12,oak,x,y+.95,z-.3);solid(x-1.5,x+1.5,z-.35,z+.35,y,1)};
 
-    /* ================= SALÃO CENTRAL (pé-direito duplo) ================= */
+    /* reforma pelas referências: rosácea, hera, cortinas, lamparinas */
+(function(){
+ const rose=new G.Group();rose.position.set(0,14.1,24.12);scene.add(rose);
+ const rg=new G.Mesh(new G.CircleGeometry(1.85,28),glassRed);rose.add(rg);
+ const rr=new G.Mesh(new G.TorusGeometry(1.85,.18,8,36),wallM);rose.add(rr);
+ const rr2=new G.Mesh(new G.TorusGeometry(.7,.09,8,24),wallM);rose.add(rr2);
+ for(let i=0;i<8;i++){const sp=new G.Mesh(new G.BoxGeometry(.11,3.6,.08),iron);
+  sp.rotation.z=i*Math.PI/8;rose.add(sp);}
+ for(let i=0;i<80;i++){const side=i%2?1:-1;
+  sph(.6+((i*29)%50)/70,leafM,side*(12+((i*37)%18)),.7+((i*53)%85)/10,24.15,1,.8,.35);}
+ for(let i=0;i<30;i++){const side=i%2?1:-1;
+  sph(.5,leafM,side*(6.2+((i*31)%40)/10),.6+((i*47)%60)/10,24.15,1,.8,.35);}
+ const curtain=mat({color:0x14231a,roughness:1,side:G.DoubleSide});
+ [-1,1].forEach(sd=>[-8,8].forEach(z=>[-1.25,1.25].forEach(dz=>
+  qd(.6,5.8,curtain,sd*11.9,12.1,z+dz,sd>0?-Math.PI/2:Math.PI/2))));
+ [-1,1].forEach(sd=>{cyl(.05,.09,.55,7,gold,sd*5.5,F0+1.35,21.4);
+  cone(.36,.42,9,bone,sd*5.5,F0+1.85,21.4);flm(sd*5.5,F0+1.68,21.4,1.6);lamp(sd*5.5,F0+1.9,21.4);});
+})();
+/* ================= SALÃO CENTRAL (pé-direito duplo) ================= */
     fl(10.6,10.6,medallionM,0,F0+.045,-.4);cpt(3,10.4,0,F0+.055,7.2);
     [-7.5,9].forEach(z=>[-7.6,7.6].forEach(x=>col(x,z)));
     [-1,1].forEach(s=>{const xc=s*5.9;
       for(let i=1;i<=40;i++){const top=F0+i*.2,zc=4-i*.3+.15;bx(3.4,top-F0,.3,wallM,xc,F0+(top-F0)/2,zc);bx(1.6,top-F0+.03,.3,carpM,xc,F0+(top-F0+.03)/2,zc)}
       sp(s>0?4.2:-7.6,s>0?7.6:-4.2,-8,4,(x,z)=>F0+Math.min(40,Math.max(0,Math.ceil((4-z)/.3)))*.2);
-      [s*7.6,s*4.2].forEach(rx=>{M.add(bg(.16,.15,14.55),oak,rx,6.65,-2,0,1,1,1,.588);M.add(bg(.07,.07,14.55),iron,rx,6.18,-2,0,1,1,1,.588);for(let i=1;i<=40;i+=2){const top=F0+i*.2;cyl(.032,.04,.98,6,iron,rx,top+.49,4-i*.3+.15)}[[4,F0],[-8,F1]].forEach(([zz,yy])=>{bx(.22,1.18,.22,oak,rx,yy+.59,zz);sph(.14,gold,rx,yy+1.28,zz)});
+      [s*7.6,s*4.2].forEach(rx=>{M.add(bg(.16,.15,14.55),oak,rx,6.65,-2,0,1,1,1,.588);M.add(bg(.07,.07,14.55),iron,rx,6.18,-2,0,1,1,1,.588);for(let i=1;i<=40;i+=2){const top=F0+i*.2;cyl(.032,.04,.98,6,iron,rx,top+.49,4-i*.3+.15)}[[4,F0],[-8,F1]].forEach(([zz,yy])=>{bx(.22,1.18,.22,oak,rx,yy+.59,zz);sph(.14,oak,rx,yy+1.28,zz)});
         H.boxes.push({x0:rx-.15,x1:rx+.15,z0:-8,z1:4,y0:F0,y1:F1+1.1})});
       rail(s*7.6,4,s*7.6,9,F1);H.boxes.push({x0:s*7.6-.1,x1:s*7.6+.1,z0:4,z1:9,y0:F1,y1:F1+1.1});
       [-6,6].forEach(z=>cand(s*11.75,F1,z));
@@ -638,10 +656,10 @@ const Hall={
     [-4.5,0,4.5].forEach(x=>{M.add(gc('pool'+x,()=>new G.PlaneGeometry(3.1,6.2)),glowM,x,F0+.075,-8.4,0,1,1,1,-Math.PI/2);
       M.add(gc('shaft'+x,()=>new G.PlaneGeometry(2.2,9.5)),shaftM,x,7.4,-9.2,0,1,1,1,-.62)});
     [-9,-3,3,9].forEach(z=>{bx(24.8,.34,.34,oak,0,15.78,z);[-8,-4,0,4,8].forEach(x=>bx(.28,.28,5.6,oak,x,15.62,z))});
-    tor(2.25,.13,gold,0,15.72,0,1);tor(1.45,.09,iron,0,15.70,0,1);
+    
     [-1,1].forEach(sd=>{bx(.18,.16,18.4,oak,sd*11.55,F1+.08,0);
-      [4,9].forEach(z=>{cyl(.13,.17,1.25,8,oak,sd*7.6,F1+.62,z);sph(.2,gold,sd*7.6,F1+1.38,z)})});
-    for(let i=2;i<=40;i+=2){const zz=4-i*.3+.15,yy=F0+i*.2;[-1,1].forEach(sd=>bx(3.35,.055,.055,gold,sd*5.9,yy+.025,zz+.13))}
+      [4,9].forEach(z=>{cyl(.13,.17,1.25,8,oak,sd*7.6,F1+.62,z);sph(.2,oak,sd*7.6,F1+1.38,z)})});
+    
 
     /* ================= TÉRREO ================= */
     /* vestíbulo / antessala */
@@ -684,20 +702,20 @@ const Hall={
     /* ================= SEGUNDO PAVIMENTO ================= */
     /* biblioteca e sala do livro */
     cpt(5,14,-22,F1+.03,0,'z');[-28,-24,-20,-16].forEach(x=>shelf(x,F1,11.7,3.6,Math.PI,5));[-28,-20].forEach(x=>shelf(x,F1,-11.7,3.6,0,5));shelf(-14.6,F1,-8,3.6,-Math.PI/2,5);shelf(-14.6,F1,8,3.6,-Math.PI/2,5);
-    ladder(-26,F1,11.3,Math.PI);ladder(-18,F1,11.3,Math.PI);table(-22,F1,0,3.6,1.8,oakL);bx(.5,.08,.36,carpM,-22,F1+1.06,0);bx(.7,.05,.5,gold,-22,F1+1.03,0);
+    ladder(-26,F1,11.3,Math.PI);ladder(-18,F1,11.3,Math.PI);table(-22,F1,0,3.6,1.8,oakL);bx(.5,.08,.36,carpM,-22,F1+1.06,0);bx(.7,.05,.5,oakL,-22,F1+1.03,0);
     [[-22,-7],[-22,7]].forEach(([x,z])=>{table(x,F1,z,2.8,1.2);chair(x-1,F1,z+1.1,Math.PI);chair(x+1,F1,z+1.1,Math.PI)});[[-27,4],[-27,-4]].forEach(([x,z])=>{bx(1,.6,1,carpM,x,F1+.3,z);bx(1,.9,.2,carpM,x-.5,F1+.9,z);solid(x-.6,x+.6,z-.6,z+.6,F1,1)});
     [[-14.8,-4],[-14.8,4],[-29.5,-5],[-29.5,5]].forEach(([x,z])=>cand(x,F1,z));chand(-22,14.8,-5,.9,2);chand(-22,14.8,5,.9,2);
-    bx(1.2,1.1,1.2,oak,-28.3,F1+.55,0);bx(1,.08,.8,gold,-28.3,F1+1.14,0);bx(.8,.06,.55,carpM,-28.3,F1+1.2,0);bx(.04,.07,.5,gold,-28.3,F1+1.23,0);solid(-28.9,-27.7,-.6,.6,F1,1.3);cand(-29.4,F1,-1.7);cand(-29.4,F1,1.7);lamp(-28.3,F1+2.6,0);
+    bx(1.2,1.1,1.2,oak,-28.3,F1+.55,0);bx(1,.08,.8,oakL,-28.3,F1+1.14,0);bx(.8,.06,.55,carpM,-28.3,F1+1.2,0);bx(.04,.07,.5,gold,-28.3,F1+1.23,0);solid(-28.9,-27.7,-.6,.6,F1,1.3);cand(-29.4,F1,-1.7);cand(-29.4,F1,1.7);lamp(-28.3,F1+2.6,0);
     /* sala de desenhos e criações */
     [-27,-23.5,-20].forEach((x,i)=>slot(x,F1,-22.3,0,'Desenhos',4+i,'Sala de Desenhos'));slot(-17.0,F1,-18,-Math.PI/2,'Desenhos',7,'Sala de Desenhos');
     [-26,-21].forEach(x=>{[-.4,0,.4].forEach(d=>bx(.06,2,.06,oakL,x+d,F1+1,-17,0));bx(1,.8,.05,bone,x,F1+1.6,-17.1)});table(-27,F1,-15,2.4,1.1);table(-21,F1,-15.4,2.4,1.1);cand(-29.5,F1,-14);cand(-17.8,F1,-15);chand(-23.7,14.8,-17.7,.8,2);cpt(3,8,-23.7,F1+.03,-17.7,'x');
     /* sala de novidades / exposições temporárias */
     [14,19,24,29].forEach(x=>{vit(x,F1,-16.5,0)});[14.5,19,23.5,28].forEach((x,i)=>slot(x,F1,-22.3,0,'Exposi\u00E7\u00F5es',12+i,'Sala de Novidades'));table(20.7,F1,-15,3,1.1,oakL);cand(12,F1,-21);cand(29.5,F1,-21);chand(20.7,14.8,-17.7,.9,2);cpt(4,10,20.7,F1+.03,-17.7,'x');
     /* sala do jogo: Crepúsculo dos Soberanos */
-    table(22,F1,0,5,2.8,oakL);bx(2.4,.06,1.6,gold,22,F1+1.03,0);bx(2,.08,1.2,dark,22,F1+1.07,0);for(let i=0;i<3;i++){chair(20+i*2,F1,-2,0);chair(20+i*2,F1,2,Math.PI)}
+    table(22,F1,0,5,2.8,oakL);bx(2.4,.06,1.6,oakL,22,F1+1.03,0);bx(2,.08,1.2,dark,22,F1+1.07,0);for(let i=0;i<3;i++){chair(20+i*2,F1,-2,0);chair(20+i*2,F1,2,Math.PI)}
     [-8,-3,3,8].forEach(z=>vit(29.6,F1,z,Math.PI/2));[-6,6].forEach(z=>ban(13.05,F1+4.5,z,Math.PI/2));ban(22,F1+4.5,-11.95,0);ban(22,F1+4.5,11.95,Math.PI);
     [[14.8,-4],[14.8,4],[29,-9],[29,9]].forEach(([x,z])=>cand(x,F1,z));chand(22,14.8,0,1.3,2);
-    bx(1.1,1,1.1,oak,29.2,F1+.5,0);bx(.9,.08,.9,gold,29.2,F1+1.04,0);sph(.26,bone,29.2,F1+1.35,0,1,1.2,1);cone(.07,.18,4,bone,29.2,F1+1.72,-.12);cone(.07,.18,4,bone,29.2,F1+1.72,.12);solid(28.6,29.8,-.6,.6,F1,1.5);lamp(29.2,F1+2.6,0);cpt(6,14,22,F1+.03,0,'z');
+    bx(1.1,1,1.1,oak,29.2,F1+.5,0);bx(.9,.08,.9,oakL,29.2,F1+1.04,0);sph(.26,bone,29.2,F1+1.35,0,1,1.2,1);cone(.07,.18,4,bone,29.2,F1+1.72,-.12);cone(.07,.18,4,bone,29.2,F1+1.72,.12);solid(28.6,29.8,-.6,.6,F1,1.5);lamp(29.2,F1+2.6,0);cpt(6,14,22,F1+.03,0,'z');
     /* alcova do mordomo Death */
     cpt(3,6,0,F1+.03,17.5);table(0,F1,21.2,2.6,1.1,oakL);chair(0,F1,19.9,Math.PI);bx(2,3,.8,oak,-6.4,F1+1.5,14,0);solid(-7.4,-5.4,13.6,14.4,F1,3);bx(1.6,.6,2.4,carpM,6.3,F1+.3,19.5);bx(1.6,1,.1,oak,6.3,F1+.8,20.7);solid(5.5,7.1,18.3,20.7,F1,1);
     pic(-7.95,F1+3.4,18,Math.PI/2,1.8,2.4,picB);pic(7.95,F1+3.4,16,-Math.PI/2,1.8,2.4,picA);[-1,1].forEach(s=>{cand(s*3.5,F1,16);torch(s*7.95,F1+3,21,s>0?-Math.PI/2:Math.PI/2)});chand(0,14.8,17.5,.7,2);
@@ -1261,6 +1279,17 @@ const Game={
   }
 };
 Game.init();
+</script>
+
+<button id="fsBtn" style="position:fixed;right:14px;bottom:86px;z-index:9999;background:rgba(20,8,12,.85);color:#e6cf92;border:1px solid #a8842f;border-radius:24px;padding:12px 20px;font-family:Georgia,serif;font-size:16px;cursor:pointer">⛶ Tela cheia</button>
+<script>
+(function(){var b=document.getElementById('fsBtn');
+b.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();
+ try{if(document.fullscreenElement){document.exitFullscreen();}
+ else{var el=document.documentElement;var r=el.requestFullscreen&&el.requestFullscreen();
+  var lock=function(){try{if(screen.orientation&&screen.orientation.lock)
+   screen.orientation.lock(screen.orientation.type&&screen.orientation.type.indexOf('landscape')===0?screen.orientation.type:'landscape-primary').catch(function(){});}catch(err){}};
+  if(r&&r.then)r.then(lock).catch(function(){});else setTimeout(lock,300);}}catch(err){}});})();
 </script>
 </body>
 </html>
