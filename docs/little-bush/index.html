@@ -4053,8 +4053,9 @@ var cloakGroup,hatGroup,armL,armR,footL,footR,headGroup;
 var cloakLeaves=null,cloakLeafData=[],hatGlowMat=null,castT=0;
 var swordHand=null,slashGroup=null,slashArc=null;
 var hairLeaves=null,hairLeafData=[],sleeveLeafSets=[];
-var finalVine=null,heroFireflies=null;
+var finalVine=null,finalVineBend=null,heroFireflies=null;
 var _hairQ=new THREE.Quaternion(),_hairAxis=new THREE.Vector3();
+var _braidQ=new THREE.Quaternion(),_braidAxis=new THREE.Vector3();
 var cloakMesh=null,cloakBase=null,eyeMats=[],eyeParts=[],earGroups=[];
 /* tecido de folhas: energia do vento/movimento que sobe rápido e
    assenta devagar, com mola pouco amortecida para balançar e parar */
@@ -4273,38 +4274,42 @@ var windPhase=0;
     part.castShadow=true;part.receiveShadow=true;bodyCore.add(part);
     return part;
   }
-  /* tronco afunilando do peito para a cintura, com barriguinha */
+  /* tronco afunilando do peito para a cintura, com barriguinha,
+     no mesmo eixo do pescoço, do quadril e das pernas: antes ele
+     morava deslocado para a frente e as pernas nasciam fora do
+     corpo quando a manta voava */
   bodyPart(new THREE.CylinderGeometry(0.24,0.19,0.84,18),skin,
-    0,1.27,0.1,1.08,1,0.72);
+    0,1.27,0.02,1.08,1,0.72);
   bodyPart(new THREE.SphereGeometry(0.27,20,15),skin,
-    0,1.48,0.12,1.05,0.82,0.68);
+    0,1.48,0.03,1.05,0.82,0.68);
   bodyPart(new THREE.SphereGeometry(0.22,18,14),skin,
-    0,1.08,0.14,0.95,1.05,0.68);
+    0,1.08,0.05,0.95,1.05,0.68);
   /* colete de folhas na frente do peito, por baixo da manta */
   bodyPart(new THREE.SphereGeometry(0.36,18,14),
     new THREE.MeshStandardMaterial({color:0x3d7d4a,map:heroLeafTex,roughness:0.92,flatShading:true}),
-    0,1.22,0.16,0.72,1.1,0.4);
-  /* quadril e shortinho de folhas: é daqui que as pernas nascem */
+    0,1.22,0.09,0.72,1.1,0.4);
+  /* quadril e shortinho de folhas: é daqui que as pernas nascem,
+     centrados sob o tronco */
   bodyPart(new THREE.SphereGeometry(0.25,20,15),shortsMat,
-    0,0.88,0.18,1.12,0.72,0.78);
+    0,0.88,0.04,1.12,0.72,0.78);
   bodyPart(new THREE.CylinderGeometry(0.27,0.32,0.3,18),shortsMat,
-    0,0.9,0.17,1.05,1,0.78);
+    0,0.9,0.04,1.05,1,0.78);
   [-1,1].forEach(function(side){
     /* junta do quadril bem no pivô de cada perna */
-    bodyPart(new THREE.SphereGeometry(0.13,16,12),shortsMat,
-      0.17*side,0.86,0.3,1,1.15,1);
+    bodyPart(new THREE.SphereGeometry(0.135,16,12),shortsMat,
+      0.16*side,0.86,0.04,1,1.15,1);
     /* ombro ligando o tronco ao braço */
     bodyPart(new THREE.SphereGeometry(0.115,16,12),skin,
-      0.29*side,1.58,0.08,1.25,0.9,0.95);
+      0.27*side,1.58,0.03,1.15,0.9,0.95);
   });
   /* costinhas com a coluna marcadinha sob a pele */
   for(var spineY=1.02;spineY<=1.6;spineY+=0.09){
     bodyPart(new THREE.SphereGeometry(0.045,10,8),skinDark,
-      0,spineY,-0.075,1,0.75,0.65);
+      0,spineY,-0.13,1,0.75,0.65);
   }
   /* braços longos de elfo: ombreira e manga de folhas, dedos */
   function makeArm(side){
-    var g=new THREE.Group();g.position.set(0.4*side,1.58,0.08);
+    var g=new THREE.Group();g.position.set(0.4*side,1.58,0.04);
     var pad=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,9),
       new THREE.MeshStandardMaterial({color:0x4d8f4a,roughness:0.94,flatShading:true}));
     pad.scale.set(1.05,0.72,1.05);pad.position.y=0.03;pad.castShadow=true;g.add(pad);
@@ -4354,18 +4359,30 @@ var windPhase=0;
   }
   armL=makeArm(-1);armR=makeArm(1);
 
-  /* pernas finas e pés pontudos espiando sob a manta */
+  /* pernas finas e pés pontudos espiando sob a manta, nascendo do
+     quadril no eixo do tronco (antes o pivô ficava bem na frente
+     do corpo e elas pareciam soltas lá dentro quando o vento
+     levantava a roupinha) */
   function makeLeg(side){
-    var g=new THREE.Group();g.position.set(0.17*side,0.84,0.33);
-    var thigh=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.085,0.52,9),
-      new THREE.MeshStandardMaterial({color:0x6b4a2f,roughness:0.95}));
+    var g=new THREE.Group();g.position.set(0.16*side,0.86,0.04);
+    /* bainha do shortinho abraçando o topo da coxa: gira junto com
+       a perna em volta da junta do quadril, sem descolar dela */
+    var cuff=new THREE.Mesh(new THREE.CylinderGeometry(0.135,0.12,0.26,11),shortsMat);
+    cuff.position.y=-0.11;cuff.castShadow=true;g.add(cuff);
+    var thigh=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.085,0.52,9),barkMat);
     thigh.position.y=-0.26;thigh.castShadow=true;g.add(thigh);
     var shinG=new THREE.Group();shinG.position.y=-0.52;g.add(shinG);
+    /* joelho ligando coxa e canela, sem degrau entre os cilindros */
+    var knee=new THREE.Mesh(new THREE.SphereGeometry(0.078,11,9),barkMat);
+    knee.castShadow=true;shinG.add(knee);
     var shin=new THREE.Mesh(new THREE.CylinderGeometry(0.062,0.05,0.42,8),barkMat);
     shin.position.y=-0.1;shin.castShadow=true;shinG.add(shin);
     var foot=new THREE.Group();foot.position.y=-0.28;shinG.add(foot);
+    /* tornozelo ligando a canela ao pé */
+    var ankle=new THREE.Mesh(new THREE.SphereGeometry(0.056,10,8),barkMat);
+    ankle.castShadow=true;foot.add(ankle);
     var sole=new THREE.Mesh(new THREE.ConeGeometry(0.105,0.54,10),barkMat);
-    sole.rotation.x=Math.PI/2.08;sole.position.set(0,-0.01,0.24);sole.scale.set(0.95,1,0.5);
+    sole.rotation.x=Math.PI/2.08;sole.position.set(0,-0.01,0.27);sole.scale.set(0.95,1,0.5);
     sole.castShadow=true;foot.add(sole);
     for(var t2=0;t2<3;t2++){
       var toe=new THREE.Mesh(new THREE.ConeGeometry(0.024,0.13,6),barkDark);
@@ -4659,12 +4676,29 @@ var windPhase=0;
   vineRopeTex.repeat.set(10,1);
   var vineRopeMat=new THREE.MeshStandardMaterial({map:vineRopeTex,roughness:1});
   var vineRopeDark=new THREE.MeshStandardMaterial({map:vineRopeTex,color:0xcbb59a,roughness:1});
+  /* a tranca se comporta como o cabelo: alem de inclinar inteira
+     no fluxo do vento (na animacao, com a mesma onda e a mesma
+     mola das folhas), ela curva ao longo do comprimento, com a
+     ponta atrasando mais que a raiz, que nem fio de verdade.
+     uBraidBend e o deslocamento da ponta; a raiz fica presa. */
+  finalVineBend={value:new THREE.Vector3()};
+  function braidBendCompile(sd){
+    sd.uniforms.uBraidBend=finalVineBend;
+    sd.vertexShader='uniform vec3 uBraidBend;\n'+sd.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n'+
+      'float braidK=pow(clamp(-position.y/0.63,0.0,1.0),1.6);\n'+
+      'transformed+=uBraidBend*braidK;');
+  }
+  vineRopeMat.onBeforeCompile=braidBendCompile;
+  vineRopeDark.onBeforeCompile=braidBendCompile;
   var vineCurve=new THREE.CatmullRomCurve3(
     [[0,0,0],[-0.02,-0.13,0.02],[-0.005,-0.26,0.03],[-0.025,-0.39,0.025],
      [-0.01,-0.52,0.03]]
     .map(function(p){return new THREE.Vector3(p[0],p[1],p[2]);}));
   var strandMats=[vineRopeMat,vineRopeDark,
     new THREE.MeshStandardMaterial({map:vineRopeTex,color:0xe0c090,roughness:1})];
+  strandMats[2].onBeforeCompile=braidBendCompile;
   for(var vs=0;vs<3;vs++){
     var strandPts=[];
     for(var vp2=0;vp2<=40;vp2++){
@@ -4684,11 +4718,17 @@ var windPhase=0;
   var vineTieTop=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.04,10),vineRopeDark);
   vineTieTop.position.y=0.01;vineTieTop.rotation.z=0.15;finalVine.add(vineTieTop);
   var vineEnd=vineCurve.getPoint(1);
-  var vineTie=new THREE.Mesh(new THREE.CylinderGeometry(0.026,0.026,0.035,10),vineRopeDark);
-  vineTie.position.copy(vineEnd);vineTie.rotation.z=0.15;finalVine.add(vineTie);
-  var vineTail=new THREE.Mesh(new THREE.ConeGeometry(0.02,0.11,8),vineRopeMat);
-  vineTail.position.set(vineEnd.x-0.008,vineEnd.y-0.07,vineEnd.z);
-  vineTail.rotation.x=Math.PI;vineTail.rotation.z=0.12;finalVine.add(vineTail);
+  /* posicao assada na geometria: assim o amarradinho e a pontinha
+     curvam junto com a ponta da tranca no shader, sem descolar */
+  var vineTieGeo=new THREE.CylinderGeometry(0.026,0.026,0.035,10);
+  vineTieGeo.rotateZ(0.15);vineTieGeo.translate(vineEnd.x,vineEnd.y,vineEnd.z);
+  var vineTie=new THREE.Mesh(vineTieGeo,vineRopeDark);
+  finalVine.add(vineTie);
+  var vineTailGeo=new THREE.ConeGeometry(0.02,0.11,8);
+  vineTailGeo.rotateX(Math.PI);vineTailGeo.rotateZ(0.12);
+  vineTailGeo.translate(vineEnd.x-0.008,vineEnd.y-0.07,vineEnd.z);
+  var vineTail=new THREE.Mesh(vineTailGeo,vineRopeMat);
+  finalVine.add(vineTail);
 
   /* chapéu de cogumelo da referência: vermelho vivo, pintas brancas grandes,
      lamelas creme embaixo e brotinhos amarelos nascendo em cima */
@@ -8391,10 +8431,66 @@ function animateHero(dt){
       +earTwitch*0.45)*(reduced?0.45:1);
   }
   if(hatGlowMat)hatGlowMat.emissiveIntensity=0.95+Math.sin(elapsed*2.4+1.2)*0.3;
-  if(finalVine){ /* tranca balancando pelo topo, presa no cabelo */
-    var vineAmp=clamp(0.65+stream*0.45,0.65,1.25)*(reduced?0.45:1);
-    finalVine.rotation.z=Math.sin(elapsed*1.15)*0.045*vineAmp+dirX*stream*0.08;
-    finalVine.rotation.x=Math.sin(elapsed*0.9+0.7)*0.03*vineAmp-dirZ*stream*0.06;
+  if(finalVine){ /* tranca se comportando como o cabelo: mesmo
+       fluxo de ar (dirX/dirZ), mesma rajada (gustEnv), mesma onda
+       atrasando conforme a ponta esta solta e mesma mola macia das
+       folhas. Ela inclina reta na direcao do vento que nem a massa
+       do cabelo, curva ao longo do comprimento com a ponta
+       atrasando, e a raiz acompanha o deslocamento do cabelo em
+       volta sem soltar de dentro dele. Nada de balancinho proprio
+       fora do vento, que era o que a deixava dura e separada. */
+    var bLoose=0.85,bGuard=0.85; /* ponta bem solta, frente participa */
+    var bProj=-0.335*dirX+0.32*dirZ;
+    var bDelay=bLoose*1.9+bProj*1.1;
+    var bBalanco=Math.sin(windPhase*1.35-bDelay+0.4)*0.64
+      +Math.sin(windPhase*0.62-bDelay*0.55+1.8)*0.36;
+    var bStraight=0.84+0.16*bBalanco; /* vies a favor do vento, igual ao cabelo */
+    var bRip=rippleAt(bLoose,bProj);
+    var bFlutter=Math.sin(windPhase*3.4-bLoose*5.2-bProj*2.6)
+      *(0.35+stream*0.55)*(reduced?0.5:1);
+    var bRipple=(bRip*0.02+bFlutter*0.022)*bLoose*bGuard;
+    /* inclinacao reta tipo capa, um pouco menor que a das pontas do
+       cabelo porque a tranca e mais pesada; o resto do movimento
+       vem da curvatura ao longo dela */
+    var bTiltT=Math.min(1.58*capeK*0.58*bStraight,1.1)
+      +(bFlutter*0.04+bRip*0.045)*bLoose*bGuard;
+    /* raiz acompanhando o cabelo em volta, sem descolar dele */
+    var bDispT=hairAmp*0.34*bStraight*bGuard+bRipple*0.5;
+    var bLatT=hairAmp*Math.pow(bLoose,1.35)*bGuard
+      *(Math.sin(windPhase*0.95-bDelay*1.25+1.1)*0.08
+      +Math.sin(windPhase*2.3-bDelay*2.1)*0.03);
+    /* curvatura: a ponta estica para onde o vento sopra e sobe
+       junto, com a ondulacao fina correndo por ela */
+    var bBendT=hairAmp*0.5*bStraight*bGuard+bRipple;
+    var bLiftT=((0.03+streamLift*0.06)*gustEnv+airK*0.09
+      +Math.sin(wp*2-bLoose*1.7)*0.025*speedN*bLoose)*bStraight+bRipple*0.4;
+    var bs=finalVine.userData;
+    if(bs.sTilt===undefined){bs.sTilt=bTiltT;bs.sDisp=bDispT;bs.sLat=bLatT;
+      bs.sBend=bBendT;bs.sLift=bLiftT;
+      bs.vTilt=0;bs.vDisp=0;bs.vLat=0;bs.vBend=0;bs.vLift=0;}
+    var bk=lerp(52,24,bLoose),bdamp=Math.sqrt(bk)*1.05; /* mesma mola das folhas */
+    bs.vTilt+=((bTiltT-bs.sTilt)*bk*1.3-bs.vTilt*bdamp*1.15)*dt;bs.sTilt+=bs.vTilt*dt;
+    bs.vDisp+=((bDispT-bs.sDisp)*bk-bs.vDisp*bdamp)*dt;bs.sDisp+=bs.vDisp*dt;
+    bs.vLat+=((bLatT-bs.sLat)*bk-bs.vLat*bdamp)*dt;bs.sLat+=bs.vLat*dt;
+    bs.vBend+=((bBendT-bs.sBend)*bk-bs.vBend*bdamp)*dt;bs.sBend+=bs.vBend*dt;
+    bs.vLift+=((bLiftT-bs.sLift)*bk-bs.vLift*bdamp)*dt;bs.sLift+=bs.vLift*dt;
+    finalVine.position.set(
+      -0.335+dirX*bs.sDisp+perpX*bs.sLat*0.5,
+      0.2+bs.sLift*0.35,
+      0.32+dirZ*bs.sDisp+perpZ*bs.sLat*0.5);
+    /* gira em volta do eixo perpendicular ao vento, igual as folhas:
+       a ponta que pendurava deita reta na direcao do fluxo, venha o
+       vento de onde vier; o balanco lateral entra como um giro
+       pequeno em volta da direcao do fluxo */
+    _hairAxis.set(perpX,0,perpZ);
+    _hairQ.setFromAxisAngle(_hairAxis,clamp(bs.sTilt,-0.15,1.2));
+    _braidAxis.set(dirX,0,dirZ);
+    _braidQ.setFromAxisAngle(_braidAxis,-bs.sLat/0.63);
+    finalVine.quaternion.copy(_hairQ).multiply(_braidQ);
+    if(finalVineBend)finalVineBend.value.set(
+      dirX*bs.sBend+perpX*bs.sLat,
+      bs.sLift,
+      dirZ*bs.sBend+perpZ*bs.sLat);
   }
   if(heroFireflies){ /* vagalumes girando devagar em volta dele */
     heroFireflies.rotation.y-=dt*(reduced?0.08:0.22);
