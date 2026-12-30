@@ -512,6 +512,24 @@
   .noteDots i.on{background:#ffd98a;box-shadow:0 0 7px rgba(255,217,138,.65)}
   #noteHint{margin:10px 2px 2px;font-size:12.5px;line-height:1.55;color:#cfe3c8}
   #noteHint b{color:#ffd98a;font-weight:normal}
+  /* relatorio das 18 tecnicas: mesmo jeitao do caderninho */
+  #techPanel{position:fixed;z-index:11;left:50%;top:50%;transform:translate(-50%,-46%);
+    width:min(460px,calc(100vw - 18px));max-height:min(88dvh,660px);overflow-y:auto;
+    touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;scrollbar-color:rgba(255,214,150,.55) transparent;
+    background:rgba(15,27,20,.96);border:1px solid rgba(255,214,150,.5);border-radius:20px;
+    padding:15px 16px 13px;backdrop-filter:blur(10px);display:none;
+    box-shadow:0 16px 44px rgba(0,0,0,.55)}
+  #techPanel.open{display:block;transform:translate(-50%,-50%);animation:panelIn .28s ease-out}
+  #techPanel *{touch-action:pan-y}
+  #techPanel h2{margin:0;font-size:19px;font-weight:normal;letter-spacing:.08em;color:#ffe9bd}
+  #techPanel .bpSub{margin:2px 0 10px;font-size:12.5px;color:#cfe3c8;line-height:1.45}
+  #btnTechClose{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(255,214,150,.45);background:rgba(20,34,26,.7);color:#ffe9bd;
+    font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .techTag{flex:0 0 auto;font-size:11px;letter-spacing:.05em;padding:3px 8px;border-radius:99px;
+    border:1px solid rgba(255,214,150,.4);color:#ffd98a;white-space:nowrap}
+  .techTag.out{color:#e8a8a0;border-color:rgba(232,168,160,.45)}
   #buildMsg{position:fixed;z-index:8;left:50%;transform:translate(-50%,12px);
     bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 334px);
     width:max-content;max-width:min(76vw,430px);text-align:center;pointer-events:none;
@@ -907,6 +925,7 @@
   <button class="fxRow" data-fx="music">Música ambiente <span class="pill">ligado</span></button>
   <button class="fxRow" data-fx="rain">Chuvinha suave <span class="pill">chamar</span></button>
   <button class="fxRow off" data-fx="camera">Primeira pessoa <span class="pill">desligado</span></button>
+  <button class="fxRow" data-fx="tech">As 18 técnicas <span class="pill">relatório</span></button>
   <button class="fxRow" data-fx="restart">Reiniciar o passeio <span class="pill">voltar</span></button>
   <button class="fxRow" data-fx="hide">Esconder estes botões <span class="pill">fechar</span></button>
 </div>
@@ -960,6 +979,37 @@
   <button id="btnNoteClose" aria-label="Fechar">✕</button>
   <div id="noteRows"></div>
   <p id="noteHint"></p>
+</div>
+<div id="techPanel" aria-label="Relatório das 18 técnicas">
+  <h2>As 18 técnicas</h2>
+  <p class="bpSub">Relatório honesto do prompt cinematográfico: o que entrou de verdade,
+  o que foi reduzido para o celular aguentar e o que ficou de fora, e por quê.
+  Desliza para ler tudo.</p>
+  <button id="btnTechClose" aria-label="Fechar">✕</button>
+  <div id="techRows">
+    <div class="noteRow"><span class="noteName">01 · Modelos de verdade<small>Personagem e os 17 animais modelados peça a peça, casas e moldes com detalhe.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">02 · Terreno procedural<small>Colinas, lagos, planalto e cachoeira por funções de ruído, nada de plano chapado.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">03 · Mapa normal<small>Relevo falso no terreno e no pelo, pena e escama dos bichos.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">04 · Bump mapping<small>Superfície áspera em tronco, água, manta e folhas do personagem.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">05 · Rugosidade por material<small>Pelo fosco, escama e pele molhada brilhando, olho e nariz com brilho.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">06 · Céu HDRI<small>Sem HDRI de verdade: céu pintado + ambiente procedural leve, repintado a cada fase do dia, iluminando e refletindo coerente com a hora.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">07 · Luzes práticas<small>Fogueira, lanterna da varanda, luz da caverna e vagalumes acesos na cena.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">08 · Sombras suaves<small>Sombra macia PCF de árvores, casas e personagem; menor na qualidade leve.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">09 · Oclusão de ambiente<small>Oclusão de contato no pós-processo e sombra suave na barriga dos bichos. SSAO completo pesaria demais.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">10 · Reflexão planar<small>Espelhar a cena na água dobra o desenho inteiro: cortada pela ordem do orçamento. A água tem brilho do sol e do ambiente.</small></span><span class="techTag out">fora</span></div>
+    <div class="noteRow"><span class="noteName">11 · Refração<small>Água transparente deixa ver peixe e fundo; refração física é pesada no celular.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">12 · Espalhamento subsuperficial<small>Brilho interno suave em orelha, focinho e folha contra a luz, sem o cálculo físico.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">13 · Partículas<small>Folhas no vento, pólen, vagalumes, respingos, chuva e estouros de folhas.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">14 · Luz volumétrica<small>Raios de sol falsos entre as árvores mais névoa; volumetria de verdade pesaria.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">15 · Instanciamento<small>Grama, árvores, pedras e flores repetidas instanciadas, sem pesar.</small></span><span class="techTag">entrou</span></div>
+    <div class="noteRow"><span class="noteName">16 · Profundidade de campo<small>Desfoque de lente por profundidade: fundo e bordas macios, personagem nítido.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">17 · Borrão de movimento<small>Radial sutil só nas bordas ao correr ou girar a câmera; é o primeiro corte na qualidade leve.</small></span><span class="techTag">reduzida</span></div>
+    <div class="noteRow"><span class="noteName">18 · Bloom e gradação<small>Bloom leve no mesmo passe do pós, cor de filme, vinheta e ACES por cima de tudo.</small></span><span class="techTag">entrou</span></div>
+  </div>
+  <p id="noteHint">Peso da cena: um passe de pós-processo só (bloom, oclusão, movimento,
+  tinta, lente e grade juntos, sem passe novo), orçamento de pixels que se adapta
+  sozinho e qualidade leve cortando sombra, ambiente e movimento antes de qualquer
+  outra coisa. Personagem, objetivo e jogabilidade nunca são cortados.</p>
 </div>
 <div id="freeBar" aria-label="Posicionar a peça">
   <button class="freeBtn" data-free="rotL" aria-label="Girar para a esquerda"><b>&#8634;</b><span>Girar</span></button>
@@ -1256,7 +1306,12 @@ var camera=new THREE.PerspectiveCamera(58,window.innerWidth/window.innerHeight,0
    perto) e vincos fortes de cor, largura constante na tela.
    grade: pretos quentes levantados, sombras violetas, realces rosados,
    saturacao por zona e vinheta. lensblur leve: fundo distante e bordas
-   do quadro macios, centro e personagem nitidos. */
+   do quadro macios, centro e personagem nitidos.
+   Do prompt das 18 tecnicas, o que faltava e cabe no celular entrou
+   aqui mesmo, sem passe novo: bloom leve (uBloom, ligado no Brilho),
+   borrao de movimento radial sutil ao correr/girar (uMotion, centro
+   sempre nitido) e oclusao de contato pela profundidade (vizinho
+   mais perto escurece o canto, junto do contorno de tinta). */
 var postOn=true,postRT=null,postScene=null,postCam=null,postMat=null;
 try{
   postRT=new THREE.WebGLRenderTarget(320,240,{
@@ -1271,13 +1326,15 @@ try{
       tColor:{value:postRT.texture},tDepth:{value:postRT.depthTexture},
       texel:{value:new THREE.Vector2(1/320,1/240)},
       camNear:{value:camera.near},camFar:{value:camera.far},
-      inkAmt:{value:1},uDetail:{value:detailLand}
+      inkAmt:{value:1},uDetail:{value:detailLand},
+      uBloom:{value:1},uMotion:{value:0}
     },
     vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }',
     fragmentShader:[
       'varying vec2 vUv;',
       'uniform sampler2D tColor; uniform sampler2D tDepth;',
       'uniform vec2 texel; uniform float camNear; uniform float camFar; uniform float inkAmt; uniform float uDetail;',
+      'uniform float uBloom; uniform float uMotion;',
       'float viewDist(vec2 uv){',
       ' float d=texture2D(tDepth,uv).x;',
       ' return (camNear*camFar)/max(camFar-d*(camFar-camNear),0.0001); }',
@@ -1300,16 +1357,43 @@ try{
       '  +texture2D(tColor,uv+vec2(0.0,br.y)).rgb',
       '  +texture2D(tColor,uv-vec2(0.0,br.y)).rgb)*0.25;',
       ' vec3 col=mix(center,blurred,blurAmt);',
-      /* contorno de tinta: salto de profundidade (lado perto) + vinco de cor */
-      ' float rel=0.0; float crease=0.0;',
+      /* borrao de movimento radial: so as bordas esticam ao correr ou
+         girar a camera, o centro (personagem) fica nitido */
+      ' if(uMotion>0.003){',
+      '  vec3 mcol=col;',
+      '  for(int i=1;i<=4;i++){',
+      '   float f=float(i)*0.25;',
+      '   mcol+=texture2D(tColor,uv-fromC*uMotion*0.055*f).rgb;',
+      '  }',
+      '  float edge=smoothstep(0.16,0.62,length(fromC));',
+      '  col=mix(col,mcol*0.2,edge*clamp(uMotion,0.0,1.0)*0.8);',
+      ' }',
+      /* bloom leve: so o que passa do limiar (sol, lanterna, fogueira,
+         vagalume) espalha um brilho macio, em HDR antes da grade */
+      ' if(uBloom>0.003){',
+      '  vec2 bw=texel*7.0;',
+      '  vec3 bloomSrc=(texture2D(tColor,uv+bw).rgb',
+      '   +texture2D(tColor,uv-bw).rgb',
+      '   +texture2D(tColor,uv+vec2(bw.x,-bw.y)).rgb',
+      '   +texture2D(tColor,uv+vec2(-bw.x,bw.y)).rgb)*0.25;',
+      '  vec3 bright=max(bloomSrc-vec3(0.72),vec3(0.0));',
+      '  col+=bright*0.5*uBloom;',
+      ' }',
+      /* contorno de tinta: salto de profundidade (lado perto) + vinco de cor.
+         oclusao de contato: vizinho bem mais perto que o pixel escurece
+         o canto onde as superficies se encontram */
+      ' float rel=0.0; float crease=0.0; float occ=0.0;',
       ' float lumC=dot(center,vec3(0.299,0.587,0.114));',
       ' for(int i=0;i<4;i++){',
       '  vec2 off=(i==0)?vec2(texel.x,0.0):(i==1)?vec2(-texel.x,0.0):(i==2)?vec2(0.0,texel.y):vec2(0.0,-texel.y);',
       '  float dn=viewDist(uv+off);',
       '  rel=max(rel,(dn-dist)/max(dist,0.001));',
+      '  float dn3=viewDist(uv+off*3.0);',
+      '  occ+=clamp((dist-dn3)/max(dist,0.001)*3.0-0.05,0.0,0.25);',
       '  float ln=dot(texture2D(tColor,uv+off).rgb,vec3(0.299,0.587,0.114));',
       '  crease=max(crease,abs(ln-lumC));',
       ' }',
+      ' col*=1.0-clamp(occ,0.0,0.5)*0.34*inkAmt;',
       ' float ink=smoothstep(0.075,0.17,rel);',
       ' ink=max(ink,smoothstep(0.62,0.9,crease)*0.2);',
       ' ink*=inkAmt*(1.0-smoothstep(mix(48.0,95.0,uDetail),mix(130.0,240.0,uDetail),dist)*mix(0.8,0.42,uDetail));',
@@ -1334,7 +1418,20 @@ try{
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
 }catch(e){ postOn=false; }
 var _drawSize=new THREE.Vector2();
+var _prevCamYaw=null,_motionK=0;
 function renderFrame(){
+  /* borrao de movimento: sobe correndo (acima do andar) ou girando a
+     camera rapido, e some suave; qualidade leve corta ele primeiro,
+     como manda o orcamento do prompt */
+  if(postMat&&typeof player!=='undefined'&&typeof camYaw!=='undefined'){
+    var yawVel=_prevCamYaw===null?0:Math.abs(camYaw-_prevCamYaw);
+    _prevCamYaw=camYaw;
+    var target=clamp((player.speed-5.8)/3.0,0,1)*0.75+clamp(yawVel*2.4,0,0.65);
+    if(typeof qualityHigh!=='undefined'&&!qualityHigh)target*=0.4;
+    if(reduced)target*=0.3;
+    _motionK=lerp(_motionK,clamp(target,0,1),0.16);
+    postMat.uniforms.uMotion.value=_motionK;
+  }
   if(!postOn||!postRT){
     renderer.render(scene,camera);
   }else{
@@ -1370,6 +1467,32 @@ scene.add(sun); scene.add(sun.target);
 var hemi=new THREE.HemisphereLight(0xffe9d2,0x55804a,1.5); scene.add(hemi);
 var fill=new THREE.DirectionalLight(0x9aa8e8,0.7); fill.position.set(18,30,60); scene.add(fill);
 var rim=new THREE.DirectionalLight(0xffb36b,0.85); rim.position.set(-30,12,42); scene.add(rim);
+
+/* luz de ambiente do ceu (tecnica 06 do prompt, versao leve): em vez
+   de HDRI de verdade, um degrade equirretangular minusculo pintado
+   com as cores da fase do dia vira environment da cena. O ceu passa
+   a iluminar e refletir de forma coerente com a hora (brilho molhado
+   em escama, olho, pedra e metal), repintado so quando a fase muda,
+   sem pesar no celular. Intensidade baixa para nao lavar a cena. */
+var envCanvas=document.createElement('canvas');envCanvas.width=64;envCanvas.height=32;
+var envTex=new THREE.CanvasTexture(envCanvas);
+envTex.mapping=THREE.EquirectangularReflectionMapping;
+if('colorSpace' in envTex&&THREE.SRGBColorSpace)envTex.colorSpace=THREE.SRGBColorSpace;
+var _envCol=new THREE.Color();
+function paintSkyEnv(top,mid,hor,gnd){
+  var g=envCanvas.getContext('2d');
+  function css(c){return _envCol.copy(c).convertLinearToSRGB().getStyle();}
+  var gr=g.createLinearGradient(0,0,0,32);
+  gr.addColorStop(0,css(top));gr.addColorStop(0.4,css(mid));
+  gr.addColorStop(0.52,css(hor));gr.addColorStop(0.58,css(gnd));
+  gr.addColorStop(1,css(gnd));
+  g.fillStyle=gr;g.fillRect(0,0,64,32);
+  envTex.needsUpdate=true;
+}
+paintSkyEnv(new THREE.Color(0.03,0.07,0.36),new THREE.Color(0.5,0.2,0.52),
+  new THREE.Color(1.0,0.38,0.15),new THREE.Color(0.1,0.16,0.09));
+scene.environment=envTex;
+if('environmentIntensity' in scene)scene.environmentIntensity=0.28;
 
 /* céu pintado em camadas: degradê profundo que esquenta do lado do
    sol e esfria do outro, faixas de nuvem com borda acesa, disco do
@@ -1714,7 +1837,14 @@ function terrainH(x,z){
   h=lerp(h,CAVE.y,smooth(32,13,Math.sqrt((x-CAVE.x)*(x-CAVE.x)+(z-CAVE.z)*(z-CAVE.z))));
   var ld=lakeDist(x,z);
   h=lerp(h,0.85,smooth(1.6,1.04,ld));                          /* margem suave ao redor de cada lago */
-  h=lerp(h,0.02,smooth(1.04,0.32,ld));                         /* lago raso de verdade, sem cara de bacia funda */
+  /* fundo em tigela de verdade: raso na beirinha para vadear,
+     descendo sem degrau ate quase 3 m no meio, onde ele nada.
+     O poco embaixo da cachoeira e o ponto mais fundo do lago. */
+  var bowl=smooth(1.02,0.45,ld);
+  var bedY=0.55-2.3*Math.pow(bowl,1.35);
+  h=lerp(h,bedY,smooth(1.04,0.88,ld));
+  var poolD=Math.hypot(x-13.2,z+60);
+  if(poolD<12)h=lerp(h,-2.35,smooth(12,4.5,poolD)*smooth(1.05,0.88,ld));
   /* o planalto: terreno elevado extenso atras da cachoeira, parede
      de pedra na frente (subindo do lago) e topo largo para explorar,
      quase um segundo mapa. A mascara do lago impede encher a agua. */
@@ -1723,9 +1853,11 @@ function terrainH(x,z){
     var topY=PLATEAU.y+0.75*Math.sin(x*0.045+1)*Math.cos(z*0.04)
                       +0.4*Math.sin(x*0.11)*Math.sin(z*0.09);
     h=lerp(h,topY,pk*smooth(0.9,1.02,ld));
-    /* lago do topo, raso e claro, de onde a cachoeira nasce */
+    /* lago do topo: beirinha rasa e meio fundo, de onde a
+       cachoeira nasce pelo canal */
     var hx=(x-HIGH_LAKE.x)/HIGH_LAKE.rx,hz=(z-HIGH_LAKE.z)/HIGH_LAKE.rz;
-    h=lerp(h,26.15,smooth(1.18,0.72,Math.sqrt(hx*hx+hz*hz))*pk);
+    var hd=Math.sqrt(hx*hx+hz*hz);
+    h=lerp(h,26.15-1.05*smooth(0.95,0.3,hd),smooth(1.18,0.72,hd)*pk);
   }
   /* canal que leva a agua do lago do topo ate o labio da queda */
   if(z<-62&&z>-106){
@@ -1776,7 +1908,7 @@ function groundAt(x,z){
   var pos=geo.attributes.position,colors=new Float32Array(pos.count*3);
   var cGrass=new THREE.Color(0xffffff),cDry=new THREE.Color(0xe8d9a0),cRock=new THREE.Color(0x9a8d80),
       cDirt=new THREE.Color(0xdda96c),cSnow=new THREE.Color(0xffe8dd),cSand=new THREE.Color(0xe6cf9e),
-      cBed=new THREE.Color(0x7d8f5f),tmp=new THREE.Color();
+      cBed=new THREE.Color(0x7d8f5f),cDeep=new THREE.Color(0x1d4a56),tmp=new THREE.Color();
   var TRAIL=[[0,15],[0.5,2],[-0.5,-10],[1,-22],[2,-33]];
   var BRANCH=[[1,-15],[8,-19],[14,-21]];
   function segDist(x,z,a,b){
@@ -1801,6 +1933,7 @@ function groundAt(x,z){
     tmp.lerp(cDirt,smooth(4.4,2.2,dPath)*0.4);
     if(h<WATER_Y+0.45)tmp.lerp(cSand,smooth(WATER_Y+0.45,WATER_Y-0.25,h)*0.85); /* areia da margem */
     if(h<WATER_Y-0.2)tmp.lerp(cBed,smooth(WATER_Y-0.2,0.05,h)*0.75);            /* fundo raso e claro do lago */
+    if(h<0.05)tmp.lerp(cDeep,smooth(0.05,-1.8,h)*0.85);                         /* o fundo some no azul-esverdeado da profundidade */
     var pk2=plateauK(x,z);
     if(pk2>0.45&&h<HIGH_LAKE.y+0.55)tmp.lerp(cSand,smooth(HIGH_LAKE.y+0.55,HIGH_LAKE.y-0.2,h)*0.85*pk2); /* areia do lago do topo */
     if(pk2>0.45&&h<HIGH_LAKE.y-0.25)tmp.lerp(cBed,smooth(HIGH_LAKE.y-0.25,26.1,h)*0.7*pk2);
@@ -3094,6 +3227,46 @@ function waterDepthAt(x,z){
   if(lakeDist(x,z)>1.15)return 0;
   return Math.max(0,WATER_Y-terrainH(x,z));
 }
+/* correnteza de verdade: no canal do planalto ela puxa para a
+   queda (cada vez mais forte perto do labio), na boca do lago do
+   topo ela chama para o canal, e no poco da base ela empurra
+   para fora, para ninguem ficar parado embaixo da agua que cai.
+   Devolve a velocidade da agua naquele ponto, ou null. */
+var _current={x:0,z:0,k:0};
+function currentAt(x,y,z){
+  _current.x=0;_current.z=0;_current.k=0;
+  if(y>23){ /* planalto: lago do topo e canal */
+    var dxc=x-13.2;
+    if(z<-60&&z>-108&&Math.abs(dxc)<4.6){
+      var nearLip=smooth(-86,-65,z);
+      _current.z=1.7+3.6*nearLip;
+      _current.x=-dxc*0.32*(0.4+nearLip); /* o meio do canal puxa mais */
+      _current.k=smooth(4.6,2.6,Math.abs(dxc));
+      return _current;
+    }
+    var mouthD=Math.hypot(x-13.2,z+90);
+    if(mouthD<15&&mouthD>0.5){
+      var pull=1.5*(1-mouthD/15);
+      _current.x=(13.2-x)/mouthD*pull;
+      _current.z=(-86-z)/mouthD*pull+pull*0.4;
+      _current.k=0.8;
+      return _current;
+    }
+    return null;
+  }
+  if(y<5){ /* poco da cachoeira: empurra para fora da queda */
+    var pdx=x-13.2,pdz=z+60.5,pd=Math.hypot(pdx,pdz);
+    if(pd<13.5&&waterDepthAt(x,z)>0.12){
+      var push=3.9*(1-pd/13.5)+0.7;
+      if(pd>0.4){_current.x=pdx/pd*push;_current.z=pdz/pd*push;}
+      _current.z+=push*0.55; /* o jato sempre joga para o lago */
+      _current.k=smooth(13.5,7,pd)*0.7+0.3;
+      return _current;
+    }
+  }
+  return null;
+}
+var currentMsgT=0;
 function waveHeightAt(x,z){
   return Math.sin(x*0.55+elapsed*1.7)*0.045
        + Math.sin(z*0.85-elapsed*1.35)*0.038
@@ -3258,55 +3431,64 @@ var skyFlock=new THREE.Group(),skyBirds=[];
 
 /* ---------- vista da imagem conceito: lago, cachoeira, cerca e toco ---------- */
 (function buildVista(){
-  /* agua do lago com ondinhas e brilho do sol */
-  var wc=document.createElement('canvas');wc.width=wc.height=256;
+  /* agua do lago: textura grande e suave (nada de pixel duro),
+     ondinhas de relevo bem macias para o sol desenhar */
+  var wc=document.createElement('canvas');wc.width=wc.height=512;
   var wg=wc.getContext('2d');
-  wg.fillStyle='#808080';wg.fillRect(0,0,256,256);
-  for(var i=0;i<900;i++){
-    var gx=Math.random()*256,gy=Math.random()*256,len=rand(6,26);
-    wg.strokeStyle=Math.random()<0.5?'rgba(255,255,255,0.5)':'rgba(40,40,40,0.45)';
-    wg.lineWidth=rand(1,2.4);wg.beginPath();wg.moveTo(gx,gy);
-    wg.quadraticCurveTo(gx+len/2,gy+rand(-2,2),gx+len,gy);wg.stroke();
+  wg.fillStyle='#808080';wg.fillRect(0,0,512,512);
+  for(var i=0;i<1500;i++){
+    var gx=Math.random()*512,gy=Math.random()*512,len=rand(14,58);
+    wg.strokeStyle=Math.random()<0.5?'rgba(255,255,255,0.32)':'rgba(40,40,40,0.3)';
+    wg.lineWidth=rand(1.6,4.2);wg.lineCap='round';wg.beginPath();wg.moveTo(gx,gy);
+    wg.quadraticCurveTo(gx+len/2,gy+rand(-4,4),gx+len,gy);wg.stroke();
   }
   var waterTex=new THREE.CanvasTexture(wc);
-  waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(7,5);
+  waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(6,4.4);
+  waterTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   vistaAnim.waterTex=waterTex;
-  /* cor pintada da agua: fundo teal escuro, raso turquesa, cristas
-     claras esparsas (nada de azul chapado nem marca espalhada igual) */
-  var lc=document.createElement('canvas');lc.width=lc.height=256;
+  /* cor pintada da agua: teal fundo, turquesa no raso, veios de
+     luz de caustica e cristas fininhas (nada de azul chapado) */
+  var lc=document.createElement('canvas');lc.width=lc.height=512;
   var lg=lc.getContext('2d');
-  var lgrad=lg.createLinearGradient(0,0,256,256);
-  lgrad.addColorStop(0,'#2e8fc9');lgrad.addColorStop(0.45,'#1f6fb4');
-  lgrad.addColorStop(0.75,'#2a86c4');lgrad.addColorStop(1,'#35a3cf');
-  lg.fillStyle=lgrad;lg.fillRect(0,0,256,256);
-  for(var di=0;di<46;di++){ /* manchas de profundidade */
-    var dx=Math.random()*256,dy=Math.random()*256,dr=rand(18,64);
+  var lgrad=lg.createLinearGradient(0,0,512,512);
+  lgrad.addColorStop(0,'#2f93c4');lgrad.addColorStop(0.45,'#1e6fae');
+  lgrad.addColorStop(0.75,'#2a86c0');lgrad.addColorStop(1,'#37a6cc');
+  lg.fillStyle=lgrad;lg.fillRect(0,0,512,512);
+  for(var di=0;di<70;di++){ /* manchas macias de profundidade */
+    var dx=Math.random()*512,dy=Math.random()*512,dr=rand(40,140);
     var dg=lg.createRadialGradient(dx,dy,2,dx,dy,dr);
     var deep=Math.random()<0.55;
-    dg.addColorStop(0,deep?'rgba(10,58,110,0.18)':'rgba(140,228,240,0.3)');
+    dg.addColorStop(0,deep?'rgba(8,52,102,0.2)':'rgba(140,228,240,0.26)');
     dg.addColorStop(1,'rgba(0,0,0,0)');
     lg.fillStyle=dg;lg.beginPath();lg.arc(dx,dy,dr,0,6.29);lg.fill();
   }
-  for(var ci=0;ci<150;ci++){ /* cristas: tracinhos claros agrupados */
-    var cx2=Math.random()*256,cy2=Math.random()*256;
-    if(Math.random()<0.6){cx2=(cx2+rand(-30,30)+256)%256;cy2=(cy2+rand(-14,14)+256)%256;}
-    var cl=rand(5,17);
-    lg.strokeStyle='rgba(215,248,255,'+rand(0.25,0.75).toFixed(2)+')';
-    lg.lineWidth=rand(1,2.2);lg.lineCap='round';lg.beginPath();
-    lg.moveTo(cx2,cy2);lg.quadraticCurveTo(cx2+cl/2,cy2+rand(-1.6,1.6),cx2+cl,cy2);lg.stroke();
+  for(var ca=0;ca<210;ca++){ /* veios de luz tremulando no fundo */
+    var cax=Math.random()*512,cay=Math.random()*512,car=rand(9,30);
+    lg.strokeStyle='rgba(190,244,255,'+rand(0.08,0.26).toFixed(2)+')';
+    lg.lineWidth=rand(1.2,2.6);lg.lineCap='round';lg.beginPath();
+    lg.arc(cax,cay,car,rand(0,6.28),rand(0,6.28)+rand(0.7,1.9));lg.stroke();
   }
-  for(var si=0;si<70;si++){ /* faíscas douradas do sol */
-    lg.fillStyle='rgba(255,224,160,'+rand(0.3,0.85).toFixed(2)+')';
-    lg.fillRect(Math.random()*256,Math.random()*256,rand(2,5),1.6);
+  for(var ci=0;ci<230;ci++){ /* cristas: tracinhos claros agrupados */
+    var cx2=Math.random()*512,cy2=Math.random()*512;
+    if(Math.random()<0.6){cx2=(cx2+rand(-60,60)+512)%512;cy2=(cy2+rand(-28,28)+512)%512;}
+    var cl=rand(9,34);
+    lg.strokeStyle='rgba(220,250,255,'+rand(0.18,0.55).toFixed(2)+')';
+    lg.lineWidth=rand(1.2,2.8);lg.lineCap='round';lg.beginPath();
+    lg.moveTo(cx2,cy2);lg.quadraticCurveTo(cx2+cl/2,cy2+rand(-3,3),cx2+cl,cy2);lg.stroke();
+  }
+  for(var si=0;si<90;si++){ /* faíscas douradas do sol */
+    lg.fillStyle='rgba(255,224,160,'+rand(0.25,0.7).toFixed(2)+')';
+    lg.beginPath();
+    lg.ellipse(Math.random()*512,Math.random()*512,rand(2.5,6),1.4,0,0,6.29);lg.fill();
   }
   var lakeTex=new THREE.CanvasTexture(lc);
-  lakeTex.wrapS=lakeTex.wrapT=THREE.RepeatWrapping;lakeTex.repeat.set(3,2.2);
-  lakeTex.magFilter=THREE.NearestFilter;
+  lakeTex.wrapS=lakeTex.wrapT=THREE.RepeatWrapping;lakeTex.repeat.set(2.4,1.8);
+  lakeTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in lakeTex&&THREE.SRGBColorSpace)lakeTex.colorSpace=THREE.SRGBColorSpace;
   vistaAnim.lakeTex=lakeTex;
-  var waterMat=new THREE.MeshPhongMaterial({map:lakeTex,color:0xcfeaff,emissive:0x1a4a72,emissiveIntensity:0.42,
-      shininess:220,specular:0xffe2b0,bumpMap:waterTex,bumpScale:0.6,
-      transparent:true,opacity:0.92});
+  var waterMat=new THREE.MeshPhongMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,emissiveIntensity:0.4,
+      shininess:240,specular:0xffe2b0,bumpMap:waterTex,bumpScale:0.32,
+      transparent:true,opacity:0.88,vertexColors:true});
   /* superficie com fisica: malha em aneis que sobe e desce em ondas,
      abre ondinhas em volta de quem nada e recebe o impulso do
      mergulho, em vez de um disco chapado parado */
@@ -3336,12 +3518,17 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   waterMat.customProgramCacheKey=function(){return 'lake-water-physics';};
   function discGeometry(rings,sectors){
     var posA=[0,0,0],uvA=[0.5,0.5],idxA=[];
+    /* tinta de profundidade por vertice: meio do lago escuro e
+       azul, beirinha clara e turquesa sobre a areia */
+    var colA=[0.42,0.62,0.82];
     for(var ri2=1;ri2<=rings;ri2++){
       var rr2=ri2/rings;
+      var dk=smooth(0.25,0.98,rr2);
       for(var si2=0;si2<sectors;si2++){
         var aa2=si2/sectors*Math.PI*2;
         posA.push(Math.cos(aa2)*rr2,Math.sin(aa2)*rr2,0);
         uvA.push(Math.cos(aa2)*rr2*0.5+0.5,Math.sin(aa2)*rr2*0.5+0.5);
+        colA.push(lerp(0.42,1.12,dk),lerp(0.62,1.08,dk),lerp(0.82,1.0,dk));
       }
     }
     for(var s2=0;s2<sectors;s2++)idxA.push(0,1+s2,1+(s2+1)%sectors);
@@ -3355,6 +3542,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     var g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(posA,3));
     g.setAttribute('uv',new THREE.Float32BufferAttribute(uvA,2));
+    g.setAttribute('color',new THREE.Float32BufferAttribute(colA,3));
     g.setIndex(idxA);g.computeVertexNormals();
     return g;
   }
@@ -3487,7 +3675,6 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   var rockTex=new THREE.CanvasTexture(rc);
   rockTex.wrapS=rockTex.wrapT=THREE.RepeatWrapping;rockTex.repeat.set(2.4,2.4);
   rockTex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
-  rockTex.magFilter=THREE.NearestFilter;
   if('colorSpace' in rockTex&&THREE.SRGBColorSpace)rockTex.colorSpace=THREE.SRGBColorSpace;
   var cliffRock=new THREE.MeshStandardMaterial({map:rockTex,color:0xa99ab2,roughness:0.97,flatShading:true,emissive:0x1c1428,emissiveIntensity:0.35});
   var cliffRock2=new THREE.MeshStandardMaterial({map:rockTex,color:0xbfa8b4,roughness:0.97,flatShading:true,emissive:0x201830,emissiveIntensity:0.35});
@@ -3533,70 +3720,69 @@ var skyFlock=new THREE.Group(),skyBirds=[];
      marcado da imagem conceito (textura pequena ampliada sem suavizar) */
   var FALL_X=13.2,FALL_Z=-66;
   function fallBaseTexture(){
-    var c=document.createElement('canvas');c.width=160;c.height=320;
+    var c=document.createElement('canvas');c.width=256;c.height=512;
     var g=c.getContext('2d');
-    var grad=g.createLinearGradient(0,0,0,320);
-    grad.addColorStop(0,'#8fd9ec');grad.addColorStop(0.3,'#3fb2d8');
-    grad.addColorStop(0.68,'#1f83bd');grad.addColorStop(1,'#2b97c9');
-    g.fillStyle=grad;g.fillRect(0,0,160,320);
-    /* sulcos escuros entre os filetes (o "trough" da skill de texturas) */
-    for(var i=0;i<44;i++){
-      var x=rand(4,156),w=rand(2.5,8),ph=rand(0,6.28);
-      g.strokeStyle='rgba(8,54,102,'+rand(0.16,0.34).toFixed(2)+')';
+    var grad=g.createLinearGradient(0,0,0,512);
+    grad.addColorStop(0,'#a5e2f2');grad.addColorStop(0.3,'#4db8dc');
+    grad.addColorStop(0.68,'#2a8fc4');grad.addColorStop(1,'#54b2d8');
+    g.fillStyle=grad;g.fillRect(0,0,256,512);
+    /* sulcos macios entre os filetes, sem listra dura */
+    for(var i=0;i<70;i++){
+      var x=rand(6,250),w=rand(4,13),ph=rand(0,6.28);
+      g.strokeStyle='rgba(10,64,118,'+rand(0.08,0.2).toFixed(2)+')';
       g.lineWidth=w;g.lineCap='round';g.beginPath();
-      for(var y=-10;y<=330;y+=26){
-        var xx=x+Math.sin(y*0.03+ph)*3.2;
-        if(y===-10)g.moveTo(xx,y);else g.lineTo(xx,y);
+      for(var y=-14;y<=526;y+=34){
+        var xx=x+Math.sin(y*0.018+ph)*4.5;
+        if(y===-14)g.moveTo(xx,y);else g.lineTo(xx,y);
       }
       g.stroke();
     }
     /* faixas claras suaves por cima */
-    for(var j=0;j<30;j++){
-      var x2=rand(4,156),ph2=rand(0,6.28);
-      g.strokeStyle='rgba(196,242,255,'+rand(0.12,0.3).toFixed(2)+')';
-      g.lineWidth=rand(3,9);g.lineCap='round';g.beginPath();
-      for(var y2=-10;y2<=330;y2+=26){
-        var xx2=x2+Math.sin(y2*0.025+ph2)*2.6;
-        if(y2===-10)g.moveTo(xx2,y2);else g.lineTo(xx2,y2);
+    for(var j=0;j<54;j++){
+      var x2=rand(6,250),ph2=rand(0,6.28);
+      g.strokeStyle='rgba(205,246,255,'+rand(0.1,0.26).toFixed(2)+')';
+      g.lineWidth=rand(5,15);g.lineCap='round';g.beginPath();
+      for(var y2=-14;y2<=526;y2+=34){
+        var xx2=x2+Math.sin(y2*0.015+ph2)*3.6;
+        if(y2===-14)g.moveTo(xx2,y2);else g.lineTo(xx2,y2);
       }
       g.stroke();
     }
-    /* agua virando espuma perto da base */
-    for(var b=0;b<90;b++){
-      var bx=rand(8,152),by=320-Math.pow(Math.random(),1.8)*95;
-      g.fillStyle='rgba(240,252,255,'+rand(0.2,0.65).toFixed(2)+')';
-      g.beginPath();g.arc(bx,by,rand(2,7),0,6.29);g.fill();
+    /* agua virando espuma perto da base, bolhinhas miudas */
+    for(var b=0;b<170;b++){
+      var bx=rand(12,244),by=512-Math.pow(Math.random(),1.8)*150;
+      g.fillStyle='rgba(242,253,255,'+rand(0.14,0.5).toFixed(2)+')';
+      g.beginPath();g.arc(bx,by,rand(2,8),0,6.29);g.fill();
     }
-    /* bordas rasgadas: some nas laterais com mordidas irregulares */
+    /* bordas que somem de leve nas laterais, sem mordida pixelada */
     g.globalCompositeOperation='destination-out';
-    var fadeL=g.createLinearGradient(0,0,34,0);
+    var fadeL=g.createLinearGradient(0,0,58,0);
     fadeL.addColorStop(0,'rgba(0,0,0,1)');fadeL.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=fadeL;g.fillRect(0,0,34,320);
-    var fadeR=g.createLinearGradient(160,0,126,0);
+    g.fillStyle=fadeL;g.fillRect(0,0,58,512);
+    var fadeR=g.createLinearGradient(256,0,198,0);
     fadeR.addColorStop(0,'rgba(0,0,0,1)');fadeR.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=fadeR;g.fillRect(126,0,34,320);
-    for(var e=0;e<46;e++){
-      var side=e%2?0:160;
-      g.beginPath();g.arc(side+rand(-4,4),rand(0,320),rand(4,13),0,6.29);g.fill();
-    }
-    var fadeT=g.createLinearGradient(0,0,0,26);
-    fadeT.addColorStop(0,'rgba(0,0,0,0.75)');fadeT.addColorStop(1,'rgba(0,0,0,0)');
-    g.fillStyle=fadeT;g.fillRect(0,0,160,26);
+    g.fillStyle=fadeR;g.fillRect(198,0,58,512);
+    var fadeT=g.createLinearGradient(0,0,0,40);
+    fadeT.addColorStop(0,'rgba(0,0,0,0.7)');fadeT.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=fadeT;g.fillRect(0,0,256,40);
+    var fadeB=g.createLinearGradient(0,512,0,462);
+    fadeB.addColorStop(0,'rgba(0,0,0,0.55)');fadeB.addColorStop(1,'rgba(0,0,0,0)');
+    g.fillStyle=fadeB;g.fillRect(0,462,256,50);
     g.globalCompositeOperation='source-over';
     var t=new THREE.CanvasTexture(c);
-    t.magFilter=THREE.NearestFilter;
+    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     return t;
   }
   function fallStreakTexture(repX,repY,density){
-    var c=document.createElement('canvas');c.width=160;c.height=320;
-    var g=c.getContext('2d');g.clearRect(0,0,160,320);
+    var c=document.createElement('canvas');c.width=256;c.height=512;
+    var g=c.getContext('2d');g.clearRect(0,0,256,512);
     var tones=['255,255,255','201,242,255','143,216,242','255,244,220'];
     for(var i=0;i<density;i++){
-      var x=rand(2,158),w=rand(1.6,5.5),len=rand(55,300),y=rand(-40,320);
-      var tone=tones[Math.floor(Math.random()*tones.length)],a=rand(0.35,0.95);
+      var x=rand(3,253),w=rand(2,7),len=rand(90,470),y=rand(-60,512);
+      var tone=tones[Math.floor(Math.random()*tones.length)],a=rand(0.22,0.7);
       for(var k=-1;k<=1;k++){
-        var yy=y+k*320;
+        var yy=y+k*512;
         var gr=g.createLinearGradient(0,yy,0,yy+len);
         gr.addColorStop(0,'rgba('+tone+',0)');
         gr.addColorStop(0.25,'rgba('+tone+','+a.toFixed(2)+')');
@@ -3610,7 +3796,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     }
     var t=new THREE.CanvasTexture(c);
     t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repX,repY);
-    t.magFilter=THREE.NearestFilter;
+    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
     if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     return t;
   }
@@ -3619,7 +3805,9 @@ var skyFlock=new THREE.Group(),skyBirds=[];
      despenca, projetando o pe para fora da parede. Laterais enrolando
      para tras, estreita no canal e abrindo na base.
      cor por vertice: sombra azul a esquerda, sol quente a direita */
-  function fallSheet(w,h,bend){
+  vistaAnim.fallMats=[];
+  function fallMat(opts){var m=new THREE.MeshBasicMaterial(opts);vistaAnim.fallMats.push(m);return m;}
+  function fallSheet(w,h,bend,curl){
     var geo=new THREE.PlaneGeometry(w,h,14,44);
     var pos=geo.attributes.position,cols=new Float32Array(pos.count*3);
     var lipT=0.84,arcDrop=1.7*Math.min(bend,1),arcBack=6.8*bend;
@@ -3638,7 +3826,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
         wf=0.78-0.16*u2;curlK=1-u2;
       }
       var nx=x*wf+Math.sin(t*5.2)*0.16;
-      nz-=Math.pow(Math.abs(x)/(w/2),2)*2.0*curlK;
+      nz-=Math.pow(Math.abs(x)/(w/2),2)*(curl===undefined?1.25:curl)*curlK;
       pos.setXYZ(i,nx,ny,nz);
       var side=x/w+0.5,bright=0.94+(1-t)*0.12;
       cols[i*3]=lerp(0.76,1.05,side)*bright;
@@ -3649,14 +3837,16 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     geo.computeVertexNormals();
     return geo;
   }
-  /* rocha molhada escura atras da queda, para a agua clara se destacar */
-  var wetRock=new THREE.MeshStandardMaterial({color:0x3e4a5c,roughness:0.38,metalness:0.05,flatShading:true});
-  var wetPanel=new THREE.Mesh(fallSheet(15.5,30.5,0.32),wetRock);
-  wetPanel.position.set(FALL_X,12.4,FALL_Z-1.3);wetPanel.receiveShadow=true;
+  /* rocha molhada atras da queda, com a mesma pedra pintada do
+     penhasco (estratos e musgo), so um palmo mais larga que a agua
+     e terminando abaixo do labio: nada de vela escura chapada */
+  var wetRock=new THREE.MeshStandardMaterial({map:rockTex,color:0x6d7c8c,roughness:0.42,metalness:0.05,flatShading:true});
+  var wetPanel=new THREE.Mesh(fallSheet(12.6,27.5,0.3,0.55),wetRock);
+  wetPanel.position.set(FALL_X,11.6,FALL_Z-1.5);wetPanel.receiveShadow=true;
   scene.add(wetPanel);
   /* corpo da agua (parado) + filetes rolando (movimento) + nucleo rapido */
   var fallBase=new THREE.Mesh(fallSheet(11,29.5,1),
-    new THREE.MeshBasicMaterial({map:fallBaseTexture(),transparent:true,opacity:0.97,
+    fallMat({map:fallBaseTexture(),transparent:true,opacity:0.96,
       depthWrite:false,side:THREE.DoubleSide,vertexColors:true}));
   fallBase.position.set(FALL_X,12.2,FALL_Z);fallBase.renderOrder=3;
   scene.add(fallBase);
@@ -3670,13 +3860,13 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   });
   vistaAnim.fallTex=fallStreakTexture(1,2,120);
   var fallStreaks=new THREE.Mesh(fallSheet(10.2,29.5,1.05),
-    new THREE.MeshBasicMaterial({map:vistaAnim.fallTex,transparent:true,opacity:0.85,
+    fallMat({map:vistaAnim.fallTex,transparent:true,opacity:0.8,
       depthWrite:false,side:THREE.DoubleSide,vertexColors:true}));
   fallStreaks.position.set(FALL_X,12.2,FALL_Z+0.3);fallStreaks.renderOrder=4;
   scene.add(fallStreaks);
   vistaAnim.fallTex2=fallStreakTexture(1.8,2.6,90);
   var fallCore=new THREE.Mesh(fallSheet(6.2,28.9,1.15),
-    new THREE.MeshBasicMaterial({map:vistaAnim.fallTex2,transparent:true,opacity:0.5,
+    fallMat({map:vistaAnim.fallTex2,transparent:true,opacity:0.45,
       depthWrite:false,side:THREE.DoubleSide,blending:THREE.AdditiveBlending,vertexColors:true}));
   fallCore.position.set(FALL_X-0.2,12.0,FALL_Z+0.62);fallCore.renderOrder=5;
   scene.add(fallCore);
@@ -3684,29 +3874,55 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   vistaAnim.fallTex3=fallStreakTexture(0.7,1.6,60);
   [[8.7,9.5],[17.8,11]].forEach(function(tr){
     var trickle=new THREE.Mesh(fallSheet(1.8,19,0.7),
-      new THREE.MeshBasicMaterial({map:vistaAnim.fallTex3,transparent:true,opacity:0.55,
+      fallMat({map:vistaAnim.fallTex3,transparent:true,opacity:0.5,
         depthWrite:false,side:THREE.DoubleSide,vertexColors:true}));
     trickle.position.set(tr[0],tr[1],FALL_Z+0.35);trickle.renderOrder=4;
     scene.add(trickle);
   });
   /* canal no topo do planalto: a agua sai do lago do topo, corre
-     pelo canal e dobra sobre o labio na folha curvada da queda */
-  var stream=new THREE.Mesh(new THREE.PlaneGeometry(6.6,20.5),
-    new THREE.MeshBasicMaterial({color:0x2f9ec9,transparent:true,opacity:0.95,depthWrite:false}));
+     pelo canal e dobra sobre o labio na folha curvada da queda.
+     Textura propria com as bordas sumindo na margem (nada de
+     retangulo azul de canto vivo cortando a grama). */
+  function streamTexture(){
+    var c=document.createElement('canvas');c.width=256;c.height=512;
+    var g=c.getContext('2d');
+    var grad=g.createLinearGradient(0,0,256,0);
+    grad.addColorStop(0,'rgba(38,130,178,0)');
+    grad.addColorStop(0.18,'rgba(38,130,178,0.92)');
+    grad.addColorStop(0.5,'rgba(72,172,214,0.96)');
+    grad.addColorStop(0.82,'rgba(38,130,178,0.92)');
+    grad.addColorStop(1,'rgba(38,130,178,0)');
+    g.fillStyle=grad;g.fillRect(0,0,256,512);
+    for(var i=0;i<90;i++){ /* filetes correndo no sentido do canal */
+      var x=28+Math.random()*200,len=rand(60,300),y=rand(-80,512);
+      g.strokeStyle='rgba(215,248,255,'+rand(0.14,0.5).toFixed(2)+')';
+      g.lineWidth=rand(1.6,4.6);g.lineCap='round';
+      for(var k=-1;k<=1;k++){
+        g.beginPath();g.moveTo(x,y+k*512);
+        g.quadraticCurveTo(x+rand(-5,5),y+k*512+len/2,x+rand(-4,4),y+k*512+len);
+        g.stroke();
+      }
+    }
+    for(var b=0;b<70;b++){ /* bolhinhas de espuma no caminho */
+      g.fillStyle='rgba(245,253,255,'+rand(0.2,0.6).toFixed(2)+')';
+      g.beginPath();g.arc(34+Math.random()*188,Math.random()*512,rand(1.6,4.6),0,6.29);g.fill();
+    }
+    var t=new THREE.CanvasTexture(c);
+    t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,2.6);
+    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+    return t;
+  }
+  vistaAnim.streamTex=streamTexture();
+  var stream=new THREE.Mesh(new THREE.PlaneGeometry(6.4,21.5),
+    fallMat({map:vistaAnim.streamTex,transparent:true,opacity:0.96,depthWrite:false,side:THREE.DoubleSide}));
   stream.rotation.x=-Math.PI/2;
-  stream.position.set(FALL_X,HIGH_LAKE.y-0.03,-76.2);stream.renderOrder=3;
+  stream.position.set(FALL_X,HIGH_LAKE.y-0.04,-76);stream.renderOrder=3;
   scene.add(stream);
-  vistaAnim.streamTex=fallStreakTexture(1,3,70);
-  var streamFlow=new THREE.Mesh(new THREE.PlaneGeometry(6.2,20.5),
-    new THREE.MeshBasicMaterial({map:vistaAnim.streamTex,transparent:true,opacity:0.8,
-      depthWrite:false,side:THREE.DoubleSide}));
-  streamFlow.rotation.x=-Math.PI/2;
-  streamFlow.position.set(FALL_X,HIGH_LAKE.y+0.02,-76.2);streamFlow.renderOrder=4;
-  scene.add(streamFlow);
   /* o lago do topo do planalto: agua clara e rasa, areia na margem */
-  var highWater=new THREE.Mesh(new THREE.CircleGeometry(1,44),
-    new THREE.MeshPhongMaterial({map:lakeTex,color:0xcfeaff,emissive:0x1a5a7e,
-      emissiveIntensity:0.45,shininess:200,specular:0xffe2b0,transparent:true,opacity:0.93}));
+  var highWater=new THREE.Mesh(discGeometry(14,44),
+    new THREE.MeshPhongMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,
+      emissiveIntensity:0.4,shininess:220,specular:0xffe2b0,transparent:true,opacity:0.9,vertexColors:true}));
   highWater.rotation.x=-Math.PI/2;
   highWater.scale.set(HIGH_LAKE.rx*1.04,HIGH_LAKE.rz*1.04,1);
   highWater.position.set(HIGH_LAKE.x,HIGH_LAKE.y,HIGH_LAKE.z);
@@ -3719,11 +3935,14 @@ var skyFlock=new THREE.Group(),skyBirds=[];
       HIGH_LAKE.z+Math.sin(hpa)*HIGH_LAKE.rz*hpr);
     scene.add(hpad);
   }
-  var lipMat=new THREE.MeshBasicMaterial({color:0xeaf9ff,transparent:true,opacity:0.95,depthWrite:false});
-  for(var lp=0;lp<8;lp++){
-    var lip=new THREE.Mesh(new THREE.SphereGeometry(rand(0.42,0.72),8,6),lipMat);
-    lip.scale.y=0.55;
-    lip.position.set(FALL_X-3.2+lp*0.92+rand(-0.15,0.15),HIGH_LAKE.y-0.18+rand(-0.1,0.1),FALL_Z-0.4);
+  /* espuma do labio: disquinhos achatados e translucidos colados
+     na dobra da agua, nada de bolas de algodao brancas */
+  var lipMat=fallMat({color:0xdff4ff,transparent:true,opacity:0.55,depthWrite:false});
+  vistaAnim.lipMat=lipMat;
+  for(var lp=0;lp<15;lp++){
+    var lip=new THREE.Mesh(new THREE.SphereGeometry(rand(0.3,0.55),10,7),lipMat);
+    lip.scale.set(rand(1.1,1.7),0.3,rand(0.8,1.2));
+    lip.position.set(FALL_X-3.4+lp*0.49+rand(-0.16,0.16),HIGH_LAKE.y-0.3+rand(-0.08,0.08),FALL_Z-0.55+rand(-0.35,0.35));
     lip.renderOrder=5;scene.add(lip);
   }
   /* pedras emoldurando: face quente do sol e face fria da sombra,
@@ -3760,10 +3979,10 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   /* patamares: a agua bate, espuma e continua (nada de folha unica) */
   [[11.2,17.5,2.6],[15.6,10.5,2.1],[12.4,4.6,1.7]].forEach(function(ld,idx){
     fallRock(ld[0],ld[1],FALL_Z+0.9,ld[2],idx%2?rockWarm:rockWet,true);
-    for(var fb2=0;fb2<7;fb2++){
-      var puff=new THREE.Mesh(new THREE.SphereGeometry(rand(0.34,0.62),8,6),lipMat);
-      puff.scale.y=0.5;
-      puff.position.set(ld[0]+rand(-ld[2]*0.8,ld[2]*0.8),ld[1]+ld[2]*0.55,FALL_Z+1.15+rand(-0.3,0.5));
+    for(var fb2=0;fb2<9;fb2++){
+      var puff=new THREE.Mesh(new THREE.SphereGeometry(rand(0.24,0.44),10,7),lipMat);
+      puff.scale.set(rand(1.1,1.6),0.32,1);
+      puff.position.set(ld[0]+rand(-ld[2]*0.8,ld[2]*0.8),ld[1]+ld[2]*0.5,FALL_Z+1.15+rand(-0.3,0.5));
       puff.renderOrder=5;scene.add(puff);
     }
   });
@@ -3824,10 +4043,10 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   fg2.fillStyle=foamFade;fg2.fillRect(0,0,256,256);
   fg2.globalCompositeOperation='source-over';
   var foamTex=new THREE.CanvasTexture(foamCanvas);
-  foamTex.magFilter=THREE.NearestFilter;
+  foamTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in foamTex&&THREE.SRGBColorSpace)foamTex.colorSpace=THREE.SRGBColorSpace;
   var foam=new THREE.Mesh(new THREE.CircleGeometry(5.8,28),
-    new THREE.MeshBasicMaterial({map:foamTex,transparent:true,opacity:0.92,depthWrite:false}));
+    fallMat({map:foamTex,transparent:true,opacity:0.92,depthWrite:false}));
   foam.rotation.x=-Math.PI/2;foam.scale.set(1.3,0.68,1);
   foam.position.set(FALL_X,WATER_Y+0.17,-62.3);foam.renderOrder=6;
   scene.add(foam);vistaAnim.foam=foam;
@@ -5346,6 +5565,14 @@ var pile=new THREE.Group();pile.visible=false;scene.add(pile);
   }
 })();
 
+/* estrelinhas girando sobre o arbusto desacordado */
+var faintStars=new THREE.Group();faintStars.visible=false;scene.add(faintStars);
+for(var fs=0;fs<5;fs++){
+  var star=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffe28a,
+    transparent:true,opacity:0.95,depthWrite:false,blending:THREE.AdditiveBlending}));
+  star.scale.set(0.55,0.55,1);faintStars.add(star);
+}
+
 /* ---------- folhas vivas: enxame que voa, explosões e ambiente ---------- */
 /* redemoinho bem cheio: centenas de folhas em funil, estreito embaixo
    e largo em cima, com espiral subindo pelo corpo dele */
@@ -5436,7 +5663,8 @@ var player={
   speed:0,grounded:true,peakY:SPAWN.y,walkPhase:0,squash:0,popT:1
 };
 player.facing=Math.PI-0.1; /* olhando a trilha, o lago e a cachoeira */
-var state='normal'; /* normal | pile | fly | leafFall */
+var state='normal'; /* normal | pile | fly | leafFall | faint (arbusto desacordado) */
+var faintT=0;
 var autoDescend=false,pileAutoReturn=0,sporesGot=0,won=false;
 var velXZ=new THREE.Vector2(0,0),prevVelXZ=new THREE.Vector2(0,0);
 /* estado na agua: profundidade, quanto esta nadando/vadeando e os
@@ -5480,6 +5708,8 @@ function updateUI(){
   }
   else if(state==='fly'){jumpLabel.textContent='Subir';leafLabel.textContent='Descer';windLabel.textContent='Voltar';
   }
+  else if(state==='faint'){jumpLabel.textContent='Zzz';leafLabel.textContent='Zzz';windLabel.textContent='Zzz';
+  }
   else{jumpLabel.textContent='Flutuar';leafLabel.textContent='Folhas';windLabel.textContent='Voar';
   }
 }
@@ -5500,12 +5730,13 @@ function reform(msg){
   heroCenter(_c);spawnBurst(_c,170,1.9,3.6,1.0);
   rustle(0.13,0.7,1500);chime(587);
   state='normal';autoDescend=false;pileAutoReturn=0;
-  hero.visible=true;pile.visible=false;swarm.visible=false;
+  hero.visible=true;pile.visible=false;swarm.visible=false;faintStars.visible=false;
   player.popT=0;player.peakY=player.pos.y;
   if(msg)toast(msg);
   updateUI();
 }
 function doJump(){
+  if(state==='faint')return; /* desacordado nao pula */
   initAudio();
   if(state==='normal'){
     if(player.swimming){
@@ -5534,6 +5765,7 @@ function doJump(){
   /* em voo, segurar o botão sobe (ver held) */
 }
 function doLeaf(){
+  if(state==='faint')return;
   initAudio();
   if(state==='normal'){
     if(!player.grounded){toast('No ar ele já é quase folha... pouse ou aperte Ventania.');return;}
@@ -5547,6 +5779,7 @@ function doLeaf(){
   }
 }
 function doWind(){
+  if(state==='faint')return;
   initAudio();
   if(state==='fly'){
     reform('A ventania passou e ele se juntou no ar. Cuidado com a queda!');
@@ -5566,6 +5799,7 @@ var gustMats=[0xd9bd45,0xebd45e,0xc99a36].map(function(c){
   return new THREE.MeshStandardMaterial({color:c,map:leafTex,side:THREE.DoubleSide,roughness:0.85,emissive:0x8a6a1a,emissiveIntensity:0.35});
 });
 function doGust(){
+  if(state==='faint')return;
   initAudio();
   if(state!=='normal'){toast('Para atirar a rajada ele precisa estar juntinho, em forma de elfo.');return;}
   if(gustCd>0)return;
@@ -5666,11 +5900,24 @@ function damagePlayer(amount,fromX,fromZ){
   if(playerHP<=0)respawnPlayer();
   return true;
 }
-/* respawn sem frustrar: as folhas se juntam de novo na clareira,
-   vida cheia, esporos guardados e os bichos acalmam */
+/* sem vida, ele nao some de uma vez: desmaia e vira um arbusto
+   desacordado no lugar, com estrelinhas girando, boiando se for
+   na agua e sendo arrastado pela correnteza. Depois as folhas
+   se juntam de novo na clareira, vida cheia e bichos calmos. */
 function respawnPlayer(){
-  if(respawning)return;
-  respawning=true;
+  if(state!=='faint'){
+    state='faint';faintT=3.8;respawning=true;
+    hero.visible=false;pile.visible=true;swarm.visible=false;faintStars.visible=true;
+    pile.position.copy(player.pos);
+    velXZ.x=0;velXZ.y=0;player.speed=0;player.vy=0;player.swimming=false;
+    heroCenter(_c);spawnBurst(_c,150,2.4,2.6,0.9);
+    rustle(0.18,0.7,800);thud(0.1);
+    showBuildMsg('Ele desmaiou... virou um arbusto desacordado. As folhas vão se juntar de novo na clareira.',4400);
+    updateUI();
+    return;
+  }
+  if(faintT>0)return;
+  faintStars.visible=false;
   heroCenter(_c);spawnBurst(_c,240,3.2,3.8,1.0);
   rustle(0.2,1.0,1100);chime(392);
   fadeVeil.style.opacity='1';
@@ -5680,7 +5927,7 @@ function respawnPlayer(){
     player.facing=Math.PI-0.1;camYaw=-0.1;camPitch=0.2;
     velXZ.x=0;velXZ.y=0;
     if(state!=='normal')reform();
-    hero.visible=true;pile.visible=false;swarm.visible=false;state='normal';
+    hero.visible=true;pile.visible=false;swarm.visible=false;faintStars.visible=false;state='normal';
     player.popT=0;
     playerHP=playerMaxHP;invulnT=3;energia=Math.max(energia,70);updateHealthHUD();updateSurvivalHUD();updateUI();
     calmPredators();
@@ -7077,12 +7324,19 @@ function zooCloneModel(a){
   if(a.species==='urso'&&a.jaw)a.jaw.position.y=-0.32;
   if(a.species==='lobo'&&a.jaw)a.jaw.position.y=-0.17;
   if(a.species==='jacare'&&a.jaw)a.jaw.position.y=-0.14;
-  var wingSaved=(a.wings||[]).map(function(w){return w.rotation.z;});
-  if(a.wings&&a.wings.length>=2){a.wings[0].rotation.z=0.28;a.wings[1].rotation.z=-0.28;}
+  /* passarinho, borboleta e morcego guardam o pivo da asa direto;
+     a coruja guarda {m:asa,sd:lado} (a animacao dela usa esse
+     formato), entao normaliza antes de mexer na rotacao: sem isso
+     w.rotation e undefined e a galeria quebrava na coruja */
+  var wingObjs=(a.wings||[]).map(function(w){
+    return w?(w.rotation?w:w.m):null;
+  }).filter(function(w){return w&&w.rotation;});
+  var wingSaved=wingObjs.map(function(w){return w.rotation.z;});
+  if(wingObjs.length>=2){wingObjs[0].rotation.z=0.28;wingObjs[1].rotation.z=-0.28;}
   var clone=a.g.clone(true);
   saved.forEach(function(sv){sv.obj.rotation.set(sv.x,sv.y,sv.z);});
   if(a.jaw&&jawY!==null)a.jaw.position.y=jawY;
-  (a.wings||[]).forEach(function(w,i){w.rotation.z=wingSaved[i];});
+  wingObjs.forEach(function(w,i){w.rotation.z=wingSaved[i];});
   var junk=[];
   clone.traverse(function(o){
     o.visible=true;
@@ -7882,15 +8136,25 @@ function setRow(name,on,label){
   row.querySelector('.pill').textContent=label;
 }
 var fx={shadows:true,glow:true,fog:true,sound:true,pixel:false,ink:true,music:true};
+document.getElementById('btnTechClose').addEventListener('click',function(){
+  document.getElementById('techPanel').classList.remove('open');
+});
 fxPanel.addEventListener('click',function(e){
   var row=e.target.closest('[data-fx]');if(!row)return;
   var name=row.getAttribute('data-fx');initAudio();
   if(name==='hide'){fxPanel.classList.remove('open');return;}
   if(name==='rain'){if(typeof startRain==='function')startRain();fxPanel.classList.remove('open');return;}
   if(name==='camera'){toggleFirstPerson();return;}
+  if(name==='tech'){
+    fxPanel.classList.remove('open');
+    document.getElementById('techPanel').classList.add('open');
+    return;
+  }
   if(name==='restart'){resetGame();fxPanel.classList.remove('open');toast('De volta à clareira, com os esporos esperando.');return;}
   if(name==='quality'){
     qualityHigh=!qualityHigh;onResize();
+    if('environmentIntensity' in scene)
+      scene.environmentIntensity=qualityHigh?0.28:0.14;
     sun.shadow.mapSize.set(qualityHigh?1536:1024,qualityHigh?1536:1024);
     if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
     setRow('quality',qualityHigh,qualityHigh?'alta':'leve');
@@ -7905,6 +8169,7 @@ fxPanel.addEventListener('click',function(e){
   }
   if(name==='glow'){
     glowGroup.visible=fx.glow;pollen.visible=fx.glow;
+    if(postMat)postMat.uniforms.uBloom.value=fx.glow?1:0; /* bloom junto do brilho */
     setRow('glow',fx.glow,fx.glow?'ligado':'desligado');
   }
   if(name==='fog'){
@@ -8029,6 +8294,23 @@ function updatePlayer(dt){
       var drag=Math.exp(-(0.7+1.5*swimK)*dt);
       velXZ.x*=drag;velXZ.y*=drag;
     }
+    /* correnteza puxando: no canal ela leva para a queda, no poco
+       ela joga para o lago. Nadando pega mais que vadeando. */
+    var cur=currentAt(player.pos.x,player.pos.y,player.pos.z);
+    if(cur&&(depth>0.12||player.pos.y>23)&&(player.grounded||player.swimming)){
+      var grip=player.swimming?2.1:5.2;
+      velXZ.x+=cur.x*cur.k*grip*dt;
+      velXZ.y+=cur.z*cur.k*grip*dt;
+      if(inp.mag<0.15&&Math.hypot(velXZ.x,velXZ.y)>1.1)
+        player.facing=angleLerp(player.facing,Math.atan2(velXZ.x,velXZ.y),1-Math.exp(-3.2*dt));
+      if(cur.k>0.55&&elapsed>currentMsgT){
+        currentMsgT=elapsed+16;
+        showBuildMsg(player.pos.y>23
+          ?'A correnteza tá puxando ele para a cachoeira!'
+          :'A correnteza da queda tá empurrando ele para o lago.',3400);
+      }
+      if(depth>0.3&&Math.random()<dt*2.6)spawnRipple(player.pos.x,player.pos.z,0.7);
+    }
     tryMove(velXZ.x*dt,velXZ.y*dt);
     player.speed=Math.hypot(velXZ.x,velXZ.y);
     if(firstPerson){
@@ -8130,11 +8412,41 @@ function updatePlayer(dt){
       }
     }
   }
+  else if(state==='faint'){
+    /* arbusto desacordado: respira devagarinho, estrelinhas
+       girando, boia e a correnteza arrasta ate acordar */
+    velXZ.x=0;velXZ.y=0;player.speed=0;
+    faintT-=dt;
+    var faintDepth=waterDepthAt(player.pos.x,player.pos.z);
+    waterState.depth=faintDepth;waterState.swim=0;waterState.wade=0;player.swimming=false;
+    var faintCur=currentAt(player.pos.x,player.pos.y,player.pos.z);
+    if(faintCur&&(faintDepth>0.2||player.pos.y>23))
+      tryMove(faintCur.x*faintCur.k*dt*0.85,faintCur.z*faintCur.k*dt*0.85);
+    faintDepth=waterDepthAt(player.pos.x,player.pos.z);
+    player.pos.y=faintDepth>0.45
+      ? WATER_Y-0.18+waveHeightAt(player.pos.x,player.pos.z)*0.8
+      : groundAt(player.pos.x,player.pos.z);
+    pile.position.copy(player.pos);
+    pile.rotation.z=Math.sin(elapsed*1.1)*0.03;
+    pile.scale.y=1+Math.sin(elapsed*1.1)*0.035; /* respiracao lenta */
+    faintStars.position.set(player.pos.x,player.pos.y+1.05,player.pos.z);
+    for(var fsi=0;fsi<faintStars.children.length;fsi++){
+      var fsa=elapsed*2.3+fsi/faintStars.children.length*Math.PI*2;
+      faintStars.children[fsi].position.set(Math.cos(fsa)*0.85,Math.sin(elapsed*3+fsi)*0.12,Math.sin(fsa)*0.85);
+    }
+    if(faintDepth>0.45&&Math.random()<dt*1.2)spawnRipple(player.pos.x,player.pos.z,0.7);
+    if(faintT<=0)respawnPlayer();
+  }
   else if(state==='pile'){
     velXZ.x*=0.8;velXZ.y*=0.8;player.speed=0;
     /* monte de folhas boia na superficie em vez de afundar no fundo */
     var pileDepth=waterDepthAt(player.pos.x,player.pos.z);
     waterState.depth=pileDepth;waterState.swim=0;waterState.wade=0;player.swimming=false;
+    /* a correnteza tambem arrasta o monte de folhas */
+    var pileCur=currentAt(player.pos.x,player.pos.y,player.pos.z);
+    if(pileCur&&(pileDepth>0.2||player.pos.y>23))
+      tryMove(pileCur.x*pileCur.k*dt*0.9,pileCur.z*pileCur.k*dt*0.9);
+    pileDepth=waterDepthAt(player.pos.x,player.pos.z);
     player.pos.y=pileDepth>0.45
       ? WATER_Y-0.18+waveHeightAt(player.pos.x,player.pos.z)*0.8
       : groundAt(player.pos.x,player.pos.z);
@@ -8866,6 +9178,10 @@ function updateDayCycle(dt){
   var nm=k<0.5?A.name:B.name;
   if(nm!==phaseName){
     phaseName=nm;
+    /* ambiente do ceu acompanha a fase: tarde rosada, noite escura,
+       dia azul, sem repintar a cada quadro */
+    if(typeof paintSkyEnv==='function')
+      paintSkyEnv(u.cTop.value,u.cMid.value,u.cHor.value,hemi.groundColor);
     if(phaseChip)phaseChip.innerHTML=(k<0.5?A.icon:B.icon)+' '+nm;
     if(started)toast(nm==='Noite'?'A noite caiu... os vagalumes acenderam na grama.':
       nm==='Dia'?'Amanheceu! O sol tomou a floresta.':'A tarde chegou, com aquele céu rosado.',3600);
@@ -8940,6 +9256,16 @@ function updateAmbient(dt){
   /* queda em camadas: filetes descem, nucleo mais rapido que a borda,
      fiozinhos laterais mais lentos (nada em velocidade unica) */
   var fallSpeed=reduced?0.3:1;
+  /* a agua que cai acompanha a luz do dia: de noite ela escurece
+     e azula junto com a cena, sem brilhar branca no escuro */
+  if(vistaAnim.fallMats){
+    var ftR=lerp(1,0.34,nightW),ftG=lerp(1,0.46,nightW),ftB=lerp(1,0.72,nightW);
+    vistaAnim.fallMats.forEach(function(m){
+      if(m===vistaAnim.lipMat)m.color.setRGB(ftR*0.87,ftG*0.96,ftB*1.0);
+      else m.color.setRGB(ftR,ftG,ftB);
+    });
+    if(vistaAnim.splash)vistaAnim.splash.material.color.setRGB(ftR*0.92,ftG*0.98,ftB);
+  }
   if(vistaAnim.fallTex)vistaAnim.fallTex.offset.y=(elapsed*0.52*fallSpeed)%1;
   if(vistaAnim.streamTex)vistaAnim.streamTex.offset.y=(elapsed*0.34*fallSpeed)%1;
   if(vistaAnim.fallTex2)vistaAnim.fallTex2.offset.y=(elapsed*0.98*fallSpeed)%1;
@@ -9625,7 +9951,7 @@ function makeWolf(x,z,tint,scale){
     homeX:x,homeZ:z,x:x,z:z,y:terrainH(x,z),tx:x,tz:z,heading:rand(0,6.28),state:'idle',t:rand(0.5,3),
     phase:rand(0,6.28),scale:scale,aggroR:9,chaseSpeed:5.3,walkSpeed:1.5,dmg:9,
     atkRange:1.75,atkCd:0,warnT:0,chaseT:0,fleeT:0,leash:26,wanderR:17,lungeT:0,
-    onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:rand(7,18),howlDelay:0};
+    onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:rand(35,85),howlDelay:0};
   animals.wolves.push(a);registerAnimal(a,'lobo','lobo',78,{barY:1.75,drop:2});
 }
 makeWolf(-30,28,0x8a8378,1.02);
@@ -9799,13 +10125,17 @@ function isNight(){return nightW>0.5;}
 function startHowl(p){
   if(!isNight()){p.howlDelay=0;return false;}
   p.state='howl';p.howlT=2.7;p.howlDelay=0;
-  p.howlCd=rand(16,34);
+  p.howlCd=rand(60,120); /* uivo raro: um a cada minuto ou dois */
   wolfHowlSound(Math.hypot(player.pos.x-p.x,player.pos.z-p.z));
+  /* so um da alcateia responde, e nem sempre */
+  var answer=null,answerD=38;
   animals.wolves.forEach(function(o){
-    if(o!==p&&(o.state==='idle'||o.state==='wander')&&o.howlDelay<=0&&
-       Math.hypot(o.x-p.x,o.z-p.z)<38&&Math.random()<0.65)
-      o.howlDelay=rand(0.9,2.2);
+    if(o!==p&&(o.state==='idle'||o.state==='wander')&&o.howlDelay<=0&&o.howlCd<=0){
+      var od=Math.hypot(o.x-p.x,o.z-p.z);
+      if(od<answerD){answerD=od;answer=o;}
+    }
   });
+  if(answer&&Math.random()<0.4)answer.howlDelay=rand(1.1,2.4);
   return true;
 }
 function predatorTarget(p){
@@ -9995,7 +10325,7 @@ function updatePredators(dt){
       if(!vulnerable||p.climbT>30||
          (!wp.climbing&&(p.chaseT<=0||distP>17||distHome>p.leash))){
         p.climbT=0;
-        if(p.kind==='wolf'&&dyP>3&&distP<7&&startHowl(p)){} /* ficou lá em cima: uiva pra ele (só à noite) */
+        if(p.kind==='wolf'&&dyP>3&&distP<7&&p.howlCd<=0&&startHowl(p)){} /* ficou lá em cima: uiva pra ele (só à noite) */
         else p.state='return';
       }
     }
@@ -11647,7 +11977,9 @@ function renderNotebook(){
     '<span class="noteName">Clima agora<small>na chuva, monte de folhas protege e recupera energia</small></span>'+
     '<span class="noteCount">'+clima+'</span></div>';
   noteHintEl.innerHTML='Sem pressa: <b>dar fruta</b> faz amizade e o bicho segue você um pouquinho. '+
-    'À noite a <b>coruja</b> pode pousar no chapéu. Na <b>casinha pronta</b> dá para dormir, '+
+    'Em algumas noites, bem raramente, a <b>coruja</b> pousa no chapéu: '+
+    'se correr, bater ou virar folhas, ela se assusta e vai embora. '+
+    'Na <b>casinha pronta</b> dá para dormir, '+
     'guardar fruta na cesta e descansar na fogueirinha da varanda.';
 }
 function closeNotebook(){
@@ -11836,8 +12168,24 @@ btnCozyEl.addEventListener('pointerdown',function(e){
   if(notePanelEl.classList.contains('open'))renderNotebook();
 });
 
-/* ----- coruja pousando no chapeu a noite ----- */
-var hatOwl={owl:null,mode:'idle',t:10,k:0,from:new THREE.Vector3()};
+/* ----- coruja pousando no chapeu a noite -----
+   Visita rara: nem toda noite ela vem (sorteio ao cair a noite),
+   no maximo uma vez por noite, e so pousa com ele calmo. Se ele
+   correr, bater com a espada, jogar a rajada ou virar folhas, ela
+   se assusta e voa de volta para o poste na hora. */
+var hatOwl={owl:null,mode:'idle',t:10,k:0,from:new THREE.Vector3(),
+  nightRolled:false,willCome:false};
+function owlStartled(){
+  /* correr (andar vai ate 5.6, correr ate 8.6), bater (swordT),
+     rajada de folhas (castT) ou virar folhas (state muda) */
+  return state!=='normal'||swordT>0||castT>0||player.speed>6.2;
+}
+function owlFlyHome(o,msg){
+  hatOwl.from.copy(o.g.position);hatOwl.k=0;hatOwl.mode='out';
+  hatOwl.willCome=false;hatOwl.nightRolled=true; /* uma visita por noite */
+  if(msg)showBuildMsg(msg,3600);
+  rustle(0.09,0.6,1300);
+}
 function hatTarget(out){
   return out.set(player.pos.x-Math.sin(player.facing)*0.1,
     player.pos.y+2.7,player.pos.z-Math.cos(player.facing)*0.1);
@@ -11857,10 +12205,20 @@ function updateHatOwl(dt){
     if(!hatOwl.owl)return;
   }
   var o=hatOwl.owl;
-  if(o.dead){if(o.hatMode)owlReturnPerch(o);hatOwl.mode='idle';hatOwl.t=20;return;}
+  if(o.dead){if(o.hatMode)owlReturnPerch(o);hatOwl.mode='idle';
+    hatOwl.willCome=false;hatOwl.t=20;return;}
   if(hatOwl.mode==='idle'){
+    /* sorteio da noite: so em algumas noites ela aparece, e uma
+       vez so; amanhecendo, o sorteio zera para a proxima noite */
+    if(nightW<0.35){hatOwl.nightRolled=false;hatOwl.willCome=false;}
+    else if(nightW>0.62&&!hatOwl.nightRolled){
+      hatOwl.nightRolled=true;
+      hatOwl.willCome=Math.random()<0.4;
+      hatOwl.t=rand(10,45); /* chega em algum momento da noite */
+    }
     hatOwl.t-=dt;
-    if(started&&nightW>0.62&&state==='normal'&&!insideHouse()&&hatOwl.t<=0){
+    if(started&&hatOwl.willCome&&nightW>0.62&&state==='normal'&&
+       !insideHouse()&&!owlStartled()&&hatOwl.t<=0){
       o.hatMode=true;
       scene.add(o.g);
       o.g.position.set(o.homeX,terrainH(o.homeX,o.homeZ)+2.66,o.homeZ);
@@ -11876,7 +12234,10 @@ function updateHatOwl(dt){
     var flap=flying?Math.sin(elapsed*10.5)*0.6:0;
     w.m.rotation.z=w.sd*(0.14+flap)+(flying?w.sd*0.35:0);
   });
-  if(hatOwl.mode==='in'){
+  if(hatOwl.mode==='in'&&owlStartled()){
+    /* assustou no caminho: nem pousa, da meia-volta */
+    owlFlyHome(o,'A coruja se assustou no caminho e voltou para o poste.');
+  }else if(hatOwl.mode==='in'){
     hatOwl.k+=dt/2.7;
     var k=clamp(hatOwl.k,0,1),e=k*k*(3-2*k);
     hatTarget(_hatT);
@@ -11894,9 +12255,10 @@ function updateHatOwl(dt){
     o.g.position.copy(_hatT);
     o.g.position.y+=Math.sin(elapsed*2.1)*0.02;
     o.g.rotation.y=player.facing+Math.sin(elapsed*0.5)*0.35;
-    if(hatOwl.t<=0||nightW<0.35||state!=='normal'||insideHouse()){
-      hatOwl.from.copy(o.g.position);hatOwl.k=0;hatOwl.mode='out';
-      showBuildMsg('A coruja se despediu e voltou para o poste dela.',3600);
+    if(owlStartled()){
+      owlFlyHome(o,'A coruja se assustou e voou de volta para o poste dela.');
+    }else if(hatOwl.t<=0||nightW<0.35||insideHouse()){
+      owlFlyHome(o,'A coruja se despediu e voltou para o poste dela.');
     }
   }else if(hatOwl.mode==='out'){
     hatOwl.k+=dt/2.5;
@@ -11906,7 +12268,9 @@ function updateHatOwl(dt){
     o.g.position.y+=Math.sin(k2*Math.PI)*2.0;
     o.g.rotation.y=angleLerp(o.g.rotation.y,o.perchYaw||0,1-Math.exp(-3*dt));
     if(hatOwl.k>=1){
-      owlReturnPerch(o);hatOwl.mode='idle';hatOwl.t=rand(40,75);
+      /* nightRolled continua ligado ate amanhecer: nada de voltar
+         na mesma noite, ela e rara */
+      owlReturnPerch(o);hatOwl.mode='idle';hatOwl.willCome=false;
     }
   }
 }
@@ -12190,6 +12554,7 @@ function resetCozy(){
   weather.mode='clear';weather.t=55;weather.rainK=0;weather.rainbowK=0;
   if(hatOwl.owl&&hatOwl.owl.hatMode)owlReturnPerch(hatOwl.owl);
   hatOwl.mode='idle';hatOwl.t=10;
+  hatOwl.nightRolled=false;hatOwl.willCome=false;
   closeNotebook();
 }
 
