@@ -20,7 +20,50 @@
     background:radial-gradient(ellipse at 50% 42%,transparent 62%,rgba(43,26,38,.2) 100%),
     linear-gradient(to bottom,rgba(255,170,145,.08),transparent 36%,rgba(28,58,38,.08))}
   #game canvas{display:block;width:100%;height:100%;touch-action:none}
-  body.pixel #game canvas{image-rendering:pixelated;image-rendering:crisp-edges}
+  /* Pixel art em tudo: jogo, carregamento, galeria, prévias, HUD,
+     botões, painéis e avisos. Raster amplia sem suavizar; a interface
+     perde o vidro borrado e ganha cantos, sombras e dither de pixel. */
+  body.pixel canvas,body.pixel img{image-rendering:pixelated;image-rendering:crisp-edges}
+  body.pixel svg{shape-rendering:crispEdges}
+  body.pixel::after{content:"";position:fixed;inset:0;z-index:60;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),
+      repeating-linear-gradient(90deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px)}
+  body.pixel #grade{background:repeating-linear-gradient(0deg,rgba(0,0,0,.045) 0 1px,transparent 1px 3px),
+      radial-gradient(ellipse at 50% 42%,transparent 62%,rgba(43,26,38,.2) 100%),
+      linear-gradient(to bottom,rgba(255,170,145,.08),transparent 36%,rgba(28,58,38,.08))}
+  body.pixel #veil{background-image:none}
+  body.pixel #veilArt{opacity:0}
+  body.pixel #veilArt.pixelReady{opacity:1}
+  body.pixel .chip,body.pixel #gameTitle,body.pixel #invBar,body.pixel #loadStatus,
+  body.pixel .fxRow .pill,body.pixel .zooChip,body.pixel #codeInput,body.pixel #codeBtn,
+  body.pixel #infiniteBadge,body.pixel #btnUnmark,body.pixel .bpBtn{
+    border-radius:6px;backdrop-filter:none;box-shadow:3px 3px 0 rgba(0,0,0,.42)}
+  body.pixel .roundBtn,body.pixel #btnFs,body.pixel .abBtn,body.pixel #btnBuild,
+  body.pixel #joyBase,body.pixel #joyKnob,body.pixel .zooNav,
+  body.pixel #btnZooClose,body.pixel #btnBuildClose,body.pixel .freeBtn{
+    border-radius:10px;backdrop-filter:none;box-shadow:3px 3px 0 rgba(0,0,0,.45)}
+  body.pixel #fsToast,body.pixel #fxPanel,body.pixel #buildPanel,body.pixel #zooPanel,
+  body.pixel #buildMsg,body.pixel #err{
+    border-radius:8px;backdrop-filter:none;box-shadow:5px 5px 0 rgba(0,0,0,.48);
+    background-image:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
+      repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px)}
+  body.pixel #btnPlay,body.pixel #btnContext{
+    border-radius:8px;box-shadow:4px 4px 0 rgba(0,0,0,.5),0 0 0 3px rgba(255,217,138,.16)}
+  body.pixel .loadBar,body.pixel #energyBar,body.pixel .bpBar{border-radius:4px}
+  body.pixel #loadFill,body.pixel #energyFill,body.pixel .bpBar i{border-radius:2px}
+  body.pixel #loadFill{transition:width .18s steps(14,end);
+    background:repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 2px,transparent 2px 12px),
+      linear-gradient(90deg,#4d8a42,#a8d86a 55%,#ffd98a)}
+  body.pixel #energyFill{transition:width .35s steps(12,end);
+    background:repeating-linear-gradient(90deg,rgba(0,0,0,.22) 0 2px,transparent 2px 10px),
+      linear-gradient(90deg,#4d8a42,#a8d86a 60%,#ffd98a)}
+  body.pixel #zooStage,body.pixel .bpPreview,body.pixel .bpIcon,body.pixel .freePiece{border-radius:8px}
+  body.pixel button,body.pixel input{text-shadow:1px 1px 0 rgba(0,0,0,.45)}
+  body.pixel button:focus-visible,body.pixel input:focus-visible{
+    outline:3px solid #ffd98a;outline-offset:2px;border-radius:4px}
+  body.pixel .abBtn,body.pixel .roundBtn,body.pixel #btnBuild,body.pixel .freeBtn{
+    transition:transform .08s steps(2,end)}
+  body.pixel #buildPanel::-webkit-scrollbar-thumb,body.pixel #zooPanel::-webkit-scrollbar-thumb{border-radius:0}
   .hud{position:fixed;z-index:5;pointer-events:none}
   /* right maior: abre espaco pro botaozinho de tela cheia no canto */
   #topbar{top:calc(env(safe-area-inset-top,0px) + 10px);left:12px;right:58px;display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -576,6 +619,43 @@
   layoutVeil();
   window.addEventListener('resize',layoutVeil);
   window.addEventListener('orientationchange',function(){setTimeout(layoutVeil,60);});
+  /* pixel art tambem na arte de carregamento: reduz a imagem do
+     Paulo para uma grade menor e amplia sem suavizar, em blocos */
+  var pixelArtTimer=0,pixelArtSeq=0;
+  function pixelateVeilArt(){
+    if(!document.body.classList.contains('pixel')){art.classList.add('pixelReady');return;}
+    var cfg=window.innerWidth>window.innerHeight?ART.horizontal:ART.vertical;
+    var seq=++pixelArtSeq;
+    var img=new Image();
+    img.onload=function(){
+      if(seq!==pixelArtSeq)return;
+      try{
+        var factor=window.innerWidth>window.innerHeight?1.9:2.35;
+        var tw=Math.max(160,Math.round(window.innerWidth/factor));
+        var th=Math.max(120,Math.round(window.innerHeight/factor));
+        var cv=document.createElement('canvas');cv.width=tw;cv.height=th;
+        var g=cv.getContext('2d');
+        g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';
+        var scale=Math.max(tw/img.naturalWidth,th/img.naturalHeight);
+        var dw=img.naturalWidth*scale,dh=img.naturalHeight*scale;
+        g.drawImage(img,(tw-dw)/2,(th-dh)/2,dw,dh);
+        var url=cv.toDataURL('image/png');
+        var source=document.querySelector('#veilPic source');
+        if(source)source.remove();
+        art.src=url;art.classList.add('pixelReady');
+        veil.style.backgroundImage='url("'+url+'")';
+        veil.style.backgroundSize='cover';
+        veil.style.backgroundPosition='center';
+      }catch(e){art.classList.add('pixelReady');}
+    };
+    img.onerror=function(){if(seq===pixelArtSeq)art.classList.add('pixelReady');};
+    img.src=cfg.src+'?v=lb33a';
+  }
+  pixelateVeilArt();
+  window.addEventListener('resize',function(){
+    clearTimeout(pixelArtTimer);pixelArtTimer=setTimeout(pixelateVeilArt,140);
+  });
+  window.addEventListener('orientationchange',function(){setTimeout(pixelateVeilArt,180);});
   var done={},shown=0,t0=performance.now(),last=t0,ready=false;
   var weights={engine:14,scene:35,texture:20,frames:20};
   window.__hlReady=false;
@@ -1019,6 +1099,36 @@ function applyRenderSize(){
   }
 }
 applyRenderSize();
+/* pixel art nas texturas tambem: mapa, relevo e brilho ampliam em
+   blocos; desligando o filtro, tudo volta a suavizar */
+function applyPixelTextures(){
+  var seen=[];
+  function setTex(tex){
+    if(!tex||!tex.isTexture||seen.indexOf(tex)>=0)return;
+    seen.push(tex);
+    tex.magFilter=pixelMode?THREE.NearestFilter:THREE.LinearFilter;
+    tex.needsUpdate=true;
+  }
+  var roots=[
+    typeof scene!=='undefined'?scene:null,
+    typeof fpScene!=='undefined'?fpScene:null,
+    typeof zooScene!=='undefined'?zooScene:null
+  ];
+  roots.forEach(function(root){
+    if(!root)return;
+    if(root.background&&root.background.isTexture)setTex(root.background);
+    root.traverse(function(o){
+      var mats=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+      mats.forEach(function(m){
+        ['map','bumpMap','normalMap','roughnessMap','metalnessMap','emissiveMap','alphaMap']
+          .forEach(function(k){setTex(m[k]);});
+        if(m.uniforms)Object.keys(m.uniforms).forEach(function(k){
+          if(m.uniforms[k])setTex(m.uniforms[k].value);
+        });
+      });
+    });
+  });
+}
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -1272,6 +1382,23 @@ function canvasTexture(size,draw){
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
   t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
   return t;
+}
+function makeCanvasTex(w,h,draw){
+  var cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  draw(cv.getContext('2d'),w,h);
+  var t=new THREE.CanvasTexture(cv);
+  if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
+}
+function noiseFill(g,w,h,base,cols,n,vertical){
+  g.fillStyle=base;g.fillRect(0,0,w,h);
+  for(var i=0;i<n;i++){
+    g.fillStyle=cols[Math.floor(Math.random()*cols.length)];
+    g.globalAlpha=rand(0.08,0.3);
+    if(vertical)g.fillRect(rand(0,w),rand(-20,h),rand(1.5,5),rand(24,110));
+    else{g.beginPath();g.ellipse(rand(0,w),rand(0,h),rand(3,22),rand(2,13),rand(0,3),0,6.3);g.fill();}
+  }
+  g.globalAlpha=1;
 }
 var barkTex=canvasTexture(256,function(g,S){
   g.fillStyle='#6b4a30';g.fillRect(0,0,S,S);
@@ -3857,12 +3984,76 @@ var leafTex=(function(){
 })();
 function leafMaterial(){return new THREE.MeshStandardMaterial({map:leafTex,side:THREE.DoubleSide,roughness:0.9,flatShading:true});}
 
+/* folha da roupa nova: dobra em V, textura mais rica e pontinha
+   balancando no shader. O cabelo continua com a folha do jogo,
+   igualzinho a mistura final aprovada no modelo separado. */
+var heroLeafGeo=leafGeo.clone();
+(function(){
+  var p=heroLeafGeo.attributes.position;
+  for(var i=0;i<p.count;i++)p.setZ(i,Math.abs(p.getX(i))*0.24);
+  heroLeafGeo.computeVertexNormals();
+})();
+var heroLeafGeoDown=heroLeafGeo.clone();heroLeafGeoDown.translate(0,0.5,0);
+/* textura de folha com veios (branca/cinza: a cor vem de cada instância) */
+var heroLeafTex=(function(){
+  var cv=document.createElement('canvas');cv.width=128;cv.height=152;
+  var g=cv.getContext('2d');
+  var gr=g.createLinearGradient(0,0,128,152);
+  gr.addColorStop(0,'#f4f4f4');gr.addColorStop(0.45,'#d8d8d8');
+  gr.addColorStop(0.8,'#b4b4b4');gr.addColorStop(1,'#8f8f8f');
+  g.fillStyle=gr;g.fillRect(0,0,128,152);
+  /* dobra central: um lado pega luz, o outro fica na sombra */
+  var fold=g.createLinearGradient(0,0,128,0);
+  fold.addColorStop(0,'rgba(0,0,0,0.34)');fold.addColorStop(0.42,'rgba(0,0,0,0.05)');
+  fold.addColorStop(0.5,'rgba(255,255,255,0.22)');fold.addColorStop(0.58,'rgba(0,0,0,0.12)');
+  fold.addColorStop(1,'rgba(0,0,0,0.42)');
+  g.fillStyle=fold;g.fillRect(0,0,128,152);
+  for(var i=0;i<700;i++){
+    g.fillStyle=Math.random()<0.55?'rgba(0,0,0,0.1)':'rgba(255,255,255,0.14)';
+    g.fillRect(rand(0,128),rand(0,152),rand(1,3),rand(1,3));
+  }
+  /* manchas de outono e desgaste nas bordas */
+  for(var sp3=0;sp3<26;sp3++){
+    g.fillStyle='rgba(90,60,20,0.16)';
+    g.beginPath();g.ellipse(rand(0,128),rand(0,152),rand(3,11),rand(2,7),rand(0,3),0,6.3);g.fill();
+  }
+  g.strokeStyle='rgba(255,255,255,0.92)';g.lineWidth=4.4;g.lineCap='round';
+  g.beginPath();g.moveTo(64,3);g.quadraticCurveTo(69,76,64,150);g.stroke();
+  g.lineWidth=2;
+  for(var y=22;y<136;y+=13)for(var d=-1;d<=1;d+=2){
+    g.strokeStyle='rgba(255,255,255,0.55)';
+    g.beginPath();g.moveTo(65,y+18);g.quadraticCurveTo(64+d*24,y+9,64+d*54,y-9);g.stroke();
+    g.strokeStyle='rgba(40,40,40,0.28)';
+    g.beginPath();g.moveTo(65,y+21);g.quadraticCurveTo(64+d*24,y+12,64+d*54,y-6);g.stroke();
+  }
+  g.strokeStyle='rgba(38,38,38,0.75)';g.lineWidth=8;g.strokeRect(0,0,128,152);
+  var t=new THREE.CanvasTexture(cv);return t;
+})();
+/* balanço na pontinha de cada folha (truque da versão do Claude):
+   a base fica presa e a ponta verga com o vento, por cima do
+   balanço inteiro que a animação já faz folha a folha */
+var heroLeafTime={value:0};
+function heroLeafMaterial(){
+  var m=new THREE.MeshStandardMaterial({map:heroLeafTex,bumpMap:heroLeafTex,bumpScale:0.35,
+    side:THREE.DoubleSide,roughness:0.82,flatShading:true,
+    emissive:0x1a2c10,emissiveIntensity:0.35});
+  m.onBeforeCompile=function(sd){
+    sd.uniforms.uLeafTime=heroLeafTime;
+    sd.vertexShader='uniform float uLeafTime;\n'+sd.vertexShader.replace(
+      '#include <begin_vertex>',
+      '#include <begin_vertex>\n#ifdef USE_INSTANCING\n'+
+      'transformed.z+=sin(uLeafTime*1.7+instanceMatrix[3][0]*3.0+instanceMatrix[3][1]*4.0)*0.045*position.y*position.y;\n#endif');
+  };
+  return m;
+}
+
 var hero=new THREE.Group();scene.add(hero);
 var heroBody=new THREE.Group();hero.add(heroBody);
 var cloakGroup,hatGroup,armL,armR,footL,footR,headGroup;
 var cloakLeaves=null,cloakLeafData=[],hatGlowMat=null,castT=0;
 var swordHand=null,slashGroup=null,slashArc=null;
 var hairLeaves=null,hairLeafData=[],sleeveLeafSets=[];
+var finalVine=null,heroFireflies=null;
 var _hairQ=new THREE.Quaternion(),_hairAxis=new THREE.Vector3();
 var cloakMesh=null,cloakBase=null,eyeMats=[],eyeParts=[],earGroups=[];
 /* tecido de folhas: energia do vento/movimento que sobe rápido e
@@ -3876,25 +4067,321 @@ var windPhase=0;
      e as maos pareciam de outro personagem) */
   var skin=new THREE.MeshStandardMaterial({color:0x79ba68,emissive:0x24451a,emissiveIntensity:0.3,roughness:0.7});
   var skinDark=new THREE.MeshStandardMaterial({color:0x5d9a52,emissive:0x1e3d16,emissiveIntensity:0.3,roughness:0.74});
+  /* casca de arvore marrom nas pernas e pes; os bracinhos sao da pele verde dele */
+  var barkTex=makeCanvasTex(128,256,function(g,w,h){
+    noiseFill(g,w,h,'#7a5636',['#5d4028','#8f6a42','#4a3018','#a07a4e'],1400,true);
+    g.strokeStyle='rgba(38,24,12,0.55)';g.lineWidth=2;
+    for(var i=0;i<26;i++){
+      var x=rand(0,w);g.beginPath();g.moveTo(x,0);
+      g.quadraticCurveTo(x+rand(-9,9),h/2,x+rand(-6,6),h);g.stroke();
+    }
+  });
+  var barkMat=new THREE.MeshStandardMaterial({map:barkTex,bumpMap:barkTex,bumpScale:0.4,emissive:0x2a1a0c,emissiveIntensity:0.18,roughness:0.95});
+  var barkDark=new THREE.MeshStandardMaterial({map:barkTex,color:0xb99f83,bumpMap:barkTex,bumpScale:0.4,emissive:0x201207,emissiveIntensity:0.18,roughness:0.97});
   /* dedo de verdade: duas falanges grossinhas com junta e ponta
      redonda, leve curvatura; nasce na origem e cresce no +Y */
-  function makeFinger(len,r){
+  function makeFinger(len,r,mat){mat=mat||skin;
     var g=new THREE.Group();
     var l1=len*0.58,l2=len*0.42;
-    var seg1=new THREE.Mesh(new THREE.CylinderGeometry(r*0.88,r,l1,9),skin);
+    var seg1=new THREE.Mesh(new THREE.CylinderGeometry(r*0.88,r,l1,9),mat);
     seg1.position.y=l1/2;seg1.castShadow=true;g.add(seg1);
-    var knuckle=new THREE.Mesh(new THREE.SphereGeometry(r*0.95,10,8),skin);
+    var knuckle=new THREE.Mesh(new THREE.SphereGeometry(r*0.95,10,8),mat);
     knuckle.position.y=l1;g.add(knuckle);
     var joint=new THREE.Group();joint.position.y=l1;joint.rotation.x=-0.42;g.add(joint);
-    var seg2=new THREE.Mesh(new THREE.CylinderGeometry(r*0.68,r*0.85,l2,9),skin);
+    var seg2=new THREE.Mesh(new THREE.CylinderGeometry(r*0.68,r*0.85,l2,9),mat);
     seg2.position.y=l2/2;seg2.castShadow=true;joint.add(seg2);
-    var tip=new THREE.Mesh(new THREE.SphereGeometry(r*0.7,10,8),skin);
+    var tip=new THREE.Mesh(new THREE.SphereGeometry(r*0.7,10,8),mat);
     tip.position.y=l2;tip.scale.y=1.25;joint.add(tip);
     return g;
   }
-  var GREENS=[0x27624a,0x32754c,0x41854c,0x55984c,0x6fae50,0x86bd57];
-  var GOLDS=[0xd9a83c,0xe8b93f,0xebd45e,0xc98a2e,0xe09a2e];
+  var GREENS=[0x1f5138,0x2a6242,0x35734a,0x478550,0x5f9a52,0x7ab35c];
+  var GOLDS=[0xc98f2e,0xd9a83c,0xe8b93f,0xecc95c,0xb57a26,0xe09a2e];
   function pick(arr){return arr[Math.floor(Math.random()*arr.length)];}
+  function heroLeafInstanced(list,parent){
+    var im=new THREE.InstancedMesh(heroLeafGeoDown,heroLeafMaterial(),list.length);
+    list.forEach(function(l,i){
+      if(l.ph===undefined)l.ph=rand(0,6.28);
+      l.ang=Math.atan2(l.x,l.z);l.rad=Math.hypot(l.x,l.z);
+      dummy.position.set(l.x,l.y,l.z);
+      dummy.rotation.set(l.rx,l.ry,l.rz,'YXZ');
+      dummy.scale.set(l.sx,l.sy,l.sx);dummy.updateMatrix();
+      im.setMatrixAt(i,dummy.matrix);
+      tmpColor.setHex(l.c);tmpColor.offsetHSL(0,0,rand(-0.04,0.04));
+      im.setColorAt(i,tmpColor);
+    });
+    im.castShadow=true;im.instanceMatrix.needsUpdate=true;
+    if(im.instanceColor)im.instanceColor.needsUpdate=true;
+    parent.add(im);return im;
+  }
+
+  /* manta de folhas até os pés, torso todo enxuto a pedido do Paulo:
+     sino escuro + camadas de folhas com veios rente ao corpo */
+  /* pivo da manta na altura do pescoco: o balanco gira a barra como
+     uma capa e a gola fica presa na cabeca (antes o pivo era nos pes
+     e o balanco de andar jogava o tronco para longe da cabeca) */
+  cloakGroup=new THREE.Group();cloakGroup.position.y=1.74;heroBody.add(cloakGroup);
+  var cloakInner=new THREE.Group();cloakInner.position.y=-1.74;cloakGroup.add(cloakInner);
+  var profile=[[0.58,0.04],[0.54,0.3],[0.46,0.75],[0.39,1.15],[0.35,1.45],[0.31,1.68],[0.23,1.86]]
+    .map(function(p){return new THREE.Vector2(p[0],p[1]);});
+  var cloakGeo=new THREE.LatheGeometry(profile,26);
+  var cp=cloakGeo.attributes.position;
+  for(var i=0;i<cp.count;i++){
+    var x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),a=Math.atan2(z,x);
+    var jag=1+0.05*Math.sin(a*9+y*3)+0.035*Math.sin(a*17-y*5);
+    cp.setX(i,x*jag);cp.setZ(i,z*jag);
+    if(y<0.12)cp.setY(i,y+0.05*Math.abs(Math.sin(a*7)));
+  }
+  cloakGeo.computeVertexNormals();
+  var cloakTex=makeCanvasTex(256,256,function(g,w,h){
+    noiseFill(g,w,h,'#22452f',['#18331f','#2c5a3a','#122818','#38684a'],1600,false);
+  });
+  cloakTex.repeat.set(4,2);
+  var cloak=new THREE.Mesh(cloakGeo,new THREE.MeshStandardMaterial({map:cloakTex,bumpMap:cloakTex,bumpScale:0.5,roughness:0.96,flatShading:true,side:THREE.DoubleSide}));
+  cloak.castShadow=true;cloak.receiveShadow=true;cloakInner.add(cloak);
+  cloakMesh=cloak;cloakBase=cloakGeo.attributes.position.array.slice();
+
+  function cloakRadius(y){
+    var pts=[[0.04,0.58],[0.3,0.54],[0.75,0.46],[1.15,0.39],[1.45,0.35],[1.68,0.31],[1.86,0.23]];
+    for(var i=1;i<pts.length;i++)if(y<=pts[i][0])
+      return lerp(pts[i-1][1],pts[i][1],(y-pts[i-1][0])/(pts[i][0]-pts[i-1][0]));
+    return 0.23;
+  }
+  /* fileiras sobrepostas como telhas, 6 verdes clareando para cima */
+  cloakLeafData=[];
+  for(var l=0;l<19;l++){
+    var ly=0.1+l*0.093,lr=cloakRadius(ly)+0.035;
+    var n=Math.max(15,Math.round(2*Math.PI*lr/0.17));
+    for(var j=0;j<n;j++){
+      var aa=(j+(l%2)*0.5)/n*Math.PI*2+rand(-0.05,0.05);
+      var ci=Math.min(5,Math.floor(l/4.2+rand(0,1.7)));
+      cloakLeafData.push({
+        x:Math.cos(aa)*lr,y:ly+rand(-0.025,0.025),z:Math.sin(aa)*lr,
+        rx:2.82+(ly/1.85)*0.34+rand(-0.17,0.17),ry:-aa+Math.PI/2+rand(-0.22,0.22),rz:rand(-0.3,0.3),
+        sx:rand(0.33,0.42),sy:rand(0.38,0.5)*(1.12-ly*0.16),
+        c:Math.random()<0.05?pick(GOLDS):GREENS[ci],ph:rand(0,6.28)
+      });
+    }
+  }
+  /* camada extra bem fechada na frente (peito e barriga), como na folha de
+     modelo: a manta cobre a frente toda, sem sino escuro aparecendo */
+  for(var fl=0;fl<20;fl++){
+    var fy=0.16+fl*0.086,fr=cloakRadius(fy)+0.06;
+    var fci=Math.min(5,Math.floor(fl/4.4+rand(0,1.4)));
+    for(var fj=-5;fj<=5;fj++){
+      var fa=Math.PI/2+fj*0.155+(fl%2)*0.077+rand(-0.035,0.035);
+      cloakLeafData.push({
+        x:Math.cos(fa)*fr,y:fy+rand(-0.02,0.02),z:Math.sin(fa)*fr,
+        rx:2.86+(fy/1.85)*0.3+rand(-0.13,0.13),ry:-fa+Math.PI/2+rand(-0.16,0.16),rz:rand(-0.24,0.24),
+        sx:rand(0.34,0.43),sy:rand(0.4,0.52)*(1.1-fy*0.14),
+        c:Math.random()<0.05?pick(GOLDS):GREENS[fci],ph:rand(0,6.28)
+      });
+    }
+  }
+  /* gola de folhas claras em volta do pescoço, igual à referência */
+  for(var co=0;co<24;co++){
+    var ca2=co/24*Math.PI*2+rand(-0.05,0.05);
+    cloakLeafData.push({
+      x:Math.cos(ca2)*0.27,y:1.88+rand(-0.02,0.03),z:Math.sin(ca2)*0.27,
+      rx:3.05+rand(-0.15,0.15),ry:-ca2+Math.PI/2+rand(-0.18,0.18),rz:rand(-0.25,0.25),
+      sx:rand(0.27,0.35),sy:rand(0.33,0.43),
+      c:Math.random()<0.25?pick(GOLDS):GREENS[4+Math.floor(Math.random()*2)],ph:rand(0,6.28)
+    });
+  }
+  /* folhinhas douradas salpicadas por cima da manta, como na
+     versão do Claude: pontinhos de outono no meio do verde */
+  for(var ac=0;ac<58;ac++){
+    var ay=rand(0.18,1.78),aa3=rand(0,Math.PI*2),ar=cloakRadius(ay)+0.08;
+    cloakLeafData.push({
+      x:Math.cos(aa3)*ar,y:ay,z:Math.sin(aa3)*ar,
+      rx:2.9+rand(-0.2,0.2),ry:-aa3+Math.PI/2+rand(-0.3,0.3),rz:rand(-0.4,0.4),
+      sx:rand(0.14,0.2),sy:rand(0.22,0.32),
+      c:pick(GOLDS),ph:rand(0,6.28)
+    });
+  }
+  /* gola grande de folhas nos ombros, a capinha do avatar */
+  for(var cp2=0;cp2<3;cp2++){
+    var cy2=1.8-cp2*0.15,cr2=cloakRadius(cy2)+0.09+cp2*0.03,cn=24+cp2*4;
+    for(var cj=0;cj<cn;cj++){
+      var ca4=(cj+(cp2%2)*0.5)/cn*Math.PI*2+rand(-0.04,0.04);
+      cloakLeafData.push({
+        x:Math.cos(ca4)*cr2,y:cy2+rand(-0.02,0.02),z:Math.sin(ca4)*cr2,
+        rx:2.78+cp2*0.1+rand(-0.12,0.12),ry:-ca4+Math.PI/2+rand(-0.16,0.16),rz:rand(-0.22,0.22),
+        sx:rand(0.33,0.42),sy:rand(0.4,0.52),
+        c:Math.random()<0.05?pick(GOLDS):GREENS[3+Math.floor(Math.random()*3)],ph:rand(0,6.28)
+      });
+    }
+  }
+  cloakLeaves=heroLeafInstanced(cloakLeafData,cloakInner);
+  /* folhas grandes aplicadas na saia da manta, como no avatar */
+  for(var ap=0;ap<9;ap++){
+    var aa5=Math.PI/2+rand(-1.15,1.15),ay5=rand(0.3,1.15),ar5=cloakRadius(ay5)+0.1;
+    var applique=new THREE.Mesh(heroLeafGeoDown,new THREE.MeshStandardMaterial({
+      map:heroLeafTex,side:THREE.DoubleSide,roughness:0.9,flatShading:true,
+      color:ap%3?0x7ab35c:0xe8c85a}));
+    applique.position.set(Math.cos(aa5)*ar5,ay5,Math.sin(aa5)*ar5);
+    applique.rotation.set(2.92+rand(-0.12,0.12),-aa5+Math.PI/2+rand(-0.2,0.2),rand(-0.25,0.25),'YXZ');
+    applique.scale.set(rand(0.3,0.38),rand(0.38,0.48),0.3);
+    applique.castShadow=true;cloakInner.add(applique);
+  }
+  /* cinto de corda trançada com bolsinhas de madeira, igual ao
+     avatar do Brumel (sem o pedaço diagonal da frente) */
+  var ropeTex=makeCanvasTex(128,32,function(g,w,h){
+    g.fillStyle='#a07a48';g.fillRect(0,0,w,h);
+    g.lineWidth=7;
+    for(var i=-2;i<10;i++){
+      g.strokeStyle=i%2?'rgba(90,62,30,0.75)':'rgba(196,158,102,0.8)';
+      g.beginPath();g.moveTo(i*16,h+4);g.lineTo(i*16+18,-4);g.stroke();
+    }
+  });
+  ropeTex.repeat.set(10,1);
+  var ropeMat=new THREE.MeshStandardMaterial({map:ropeTex,roughness:1});
+  var ropeDark=new THREE.MeshStandardMaterial({map:ropeTex,color:0xcbb59a,roughness:1});
+  var beltGroup=new THREE.Group();
+  beltGroup.position.y=1.04;beltGroup.rotation.z=0.09;heroBody.add(beltGroup); /* cinto e bolsinha um pouquinho mais baixos */
+  var beltRing=new THREE.Mesh(new THREE.TorusGeometry(0.455,0.037,9,56),ropeMat);
+  beltRing.rotation.x=Math.PI/2;beltRing.scale.set(0.95,1.02,1);
+  beltRing.castShadow=true;beltGroup.add(beltRing);
+  for(var bd=0;bd<72;bd++){
+    var ba3=bd/72*Math.PI*2;
+    var bead=new THREE.Mesh(new THREE.SphereGeometry(0.038,8,6),bd%2?ropeDark:ropeMat);
+    bead.position.set(Math.cos(ba3)*0.437,(bd%2?0.018:-0.018),Math.sin(ba3)*0.47);
+    bead.scale.set(1,0.8,1);beltGroup.add(bead);
+  }
+  /* pedaco circulado removido a pedido do Paulo: sem corda diagonal, no e pontinhas na frente da cintura */
+  [[0.27,0.43,0.075],[0.38,0.35,0.085]].forEach(function(pouch){
+    var pouchBody=new THREE.Mesh(new THREE.CylinderGeometry(pouch[2]*0.85,pouch[2],0.26,11),
+      new THREE.MeshStandardMaterial({map:barkTex,color:0xd8b490,roughness:0.92}));
+    pouchBody.position.set(pouch[0],-0.1,pouch[1]);
+    pouchBody.rotation.z=-0.08;pouchBody.castShadow=true;beltGroup.add(pouchBody);
+    var pouchTie=new THREE.Mesh(new THREE.TorusGeometry(pouch[2]*0.92,0.02,7,18),ropeMat);
+    pouchTie.position.set(pouch[0]-0.01,0.0,pouch[1]);
+    pouchTie.rotation.x=Math.PI/2;beltGroup.add(pouchTie);
+    var pouchLid=new THREE.Mesh(new THREE.CylinderGeometry(pouch[2]*0.8,pouch[2]*0.85,0.07,11),
+      new THREE.MeshStandardMaterial({color:0x4f2c18,roughness:0.92}));
+    pouchLid.position.set(pouch[0]-0.012,0.05,pouch[1]);beltGroup.add(pouchLid);
+  });
+  /* corpinho de verdade sob a manta: tronco, barriga, quadril e
+     articulações ligando pescoço, braços e pernas. Quando o vento
+     levanta a roupinha, as perninhas nascem do quadril em vez de
+     ficarem voando soltas lá dentro. */
+  var bodyCore=new THREE.Group();heroBody.add(bodyCore);
+  var shortsMat=new THREE.MeshStandardMaterial({color:0x356f47,map:heroLeafTex,
+    roughness:0.94,flatShading:true});
+  function bodyPart(geo,mat,x,y,z,sx,sy,sz){
+    var part=new THREE.Mesh(geo,mat);
+    part.position.set(x,y,z);part.scale.set(sx,sy,sz);
+    part.castShadow=true;part.receiveShadow=true;bodyCore.add(part);
+    return part;
+  }
+  /* tronco afunilando do peito para a cintura, com barriguinha */
+  bodyPart(new THREE.CylinderGeometry(0.24,0.19,0.84,18),skin,
+    0,1.27,0.1,1.08,1,0.72);
+  bodyPart(new THREE.SphereGeometry(0.27,20,15),skin,
+    0,1.48,0.12,1.05,0.82,0.68);
+  bodyPart(new THREE.SphereGeometry(0.22,18,14),skin,
+    0,1.08,0.14,0.95,1.05,0.68);
+  /* colete de folhas na frente do peito, por baixo da manta */
+  bodyPart(new THREE.SphereGeometry(0.36,18,14),
+    new THREE.MeshStandardMaterial({color:0x3d7d4a,map:heroLeafTex,roughness:0.92,flatShading:true}),
+    0,1.22,0.16,0.72,1.1,0.4);
+  /* quadril e shortinho de folhas: é daqui que as pernas nascem */
+  bodyPart(new THREE.SphereGeometry(0.25,20,15),shortsMat,
+    0,0.88,0.18,1.12,0.72,0.78);
+  bodyPart(new THREE.CylinderGeometry(0.27,0.32,0.3,18),shortsMat,
+    0,0.9,0.17,1.05,1,0.78);
+  [-1,1].forEach(function(side){
+    /* junta do quadril bem no pivô de cada perna */
+    bodyPart(new THREE.SphereGeometry(0.13,16,12),shortsMat,
+      0.17*side,0.86,0.3,1,1.15,1);
+    /* ombro ligando o tronco ao braço */
+    bodyPart(new THREE.SphereGeometry(0.115,16,12),skin,
+      0.29*side,1.58,0.08,1.25,0.9,0.95);
+  });
+  /* costinhas com a coluna marcadinha sob a pele */
+  for(var spineY=1.02;spineY<=1.6;spineY+=0.09){
+    bodyPart(new THREE.SphereGeometry(0.045,10,8),skinDark,
+      0,spineY,-0.075,1,0.75,0.65);
+  }
+  /* braços longos de elfo: ombreira e manga de folhas, dedos */
+  function makeArm(side){
+    var g=new THREE.Group();g.position.set(0.4*side,1.58,0.08);
+    var pad=new THREE.Mesh(new THREE.SphereGeometry(0.16,12,9),
+      new THREE.MeshStandardMaterial({color:0x4d8f4a,roughness:0.94,flatShading:true}));
+    pad.scale.set(1.05,0.72,1.05);pad.position.y=0.03;pad.castShadow=true;g.add(pad);
+    var upper=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.064,0.52,9),skin);
+    upper.position.y=-0.24;upper.castShadow=true;g.add(upper);
+    var sleeve=new THREE.Mesh(new THREE.ConeGeometry(0.175,0.72,11,1,true),
+      new THREE.MeshStandardMaterial({color:0x356f47,roughness:0.95,side:THREE.DoubleSide,flatShading:true}));
+    sleeve.position.y=-0.25;sleeve.castShadow=true;g.add(sleeve);
+    var sleeveLeaves=[];
+    for(var s2=0;s2<44;s2++){
+      var sa=rand(0,Math.PI*2),st=s2/44;
+      sleeveLeaves.push({x:Math.cos(sa)*(0.07+st*0.09),y:0.08-st*0.6,z:Math.sin(sa)*(0.07+st*0.09),
+        rx:2.92+rand(-0.16,0.16),ry:-sa+Math.PI/2+rand(-0.18,0.18),rz:rand(-0.16,0.16),
+        sx:rand(0.19,0.26),sy:rand(0.3,0.44),c:pick(GREENS)});
+    }
+    sleeveLeafSets.push({mesh:heroLeafInstanced(sleeveLeaves,g),data:sleeveLeaves,side:side});
+    var fore=new THREE.Group();fore.position.y=-0.52;g.add(fore);
+    var foreMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.058,0.044,0.42,9),skin);
+    foreMesh.position.y=-0.19;foreMesh.castShadow=true;fore.add(foreMesh);
+    var hand=new THREE.Group();hand.position.y=-0.42;fore.add(hand);
+    var palm=new THREE.Mesh(new THREE.SphereGeometry(0.096,14,11),skin);
+    palm.scale.set(0.88,1.18,0.5);palm.castShadow=true;hand.add(palm);
+    /* monte do polegar, pra mao nao ser uma bolinha achatada */
+    var heel=new THREE.Mesh(new THREE.SphereGeometry(0.05,11,9),skin);
+    heel.position.set(0.045*side,-0.05,0.018);heel.scale.set(0.8,1.25,0.62);hand.add(heel);
+    /* palma virada para o corpo, como braco relaxado de verdade:
+       gira a mao de lado e o polegar vem para a frente sozinho */
+    hand.rotation.y=-side*(Math.PI/2-0.12);
+    /* dedos pendurados, comprimentos naturais (medio o maior),
+       levemente abertos e curvados pra dentro da palma */
+    var fingerLens=[0.175,0.2,0.19,0.15];
+    for(var f=0;f<4;f++){
+      var finger=makeFinger(fingerLens[f],0.0195-Math.abs(f-1.5)*0.0012,skin);
+      finger.position.set(-0.051+f*0.034,-0.085,0.008);
+      finger.rotation.set(Math.PI-0.16,0,(f-1.5)*-0.07);
+      hand.add(finger);
+    }
+    var thumb=makeFinger(0.135,0.022,skin);
+    thumb.position.set(0.062*side,-0.045,0.025);
+    thumb.rotation.set(Math.PI-0.55,0,side*0.72);
+    hand.add(thumb);
+    /* braços mais abertos, como na versão do Claude: as mangas de
+       folhas e as mãos aparecem em vez de sumirem atrás da manta */
+    fore.rotation.z=0.07*side;fore.rotation.x=-0.14;
+    g.rotation.z=0.5*side;g.userData.fore=fore;g.userData.hand=hand;
+    heroBody.add(g);return g;
+  }
+  armL=makeArm(-1);armR=makeArm(1);
+
+  /* pernas finas e pés pontudos espiando sob a manta */
+  function makeLeg(side){
+    var g=new THREE.Group();g.position.set(0.17*side,0.84,0.33);
+    var thigh=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.085,0.52,9),
+      new THREE.MeshStandardMaterial({color:0x6b4a2f,roughness:0.95}));
+    thigh.position.y=-0.26;thigh.castShadow=true;g.add(thigh);
+    var shinG=new THREE.Group();shinG.position.y=-0.52;g.add(shinG);
+    var shin=new THREE.Mesh(new THREE.CylinderGeometry(0.062,0.05,0.42,8),barkMat);
+    shin.position.y=-0.1;shin.castShadow=true;shinG.add(shin);
+    var foot=new THREE.Group();foot.position.y=-0.28;shinG.add(foot);
+    var sole=new THREE.Mesh(new THREE.ConeGeometry(0.105,0.54,10),barkMat);
+    sole.rotation.x=Math.PI/2.08;sole.position.set(0,-0.01,0.24);sole.scale.set(0.95,1,0.5);
+    sole.castShadow=true;foot.add(sole);
+    for(var t2=0;t2<3;t2++){
+      var toe=new THREE.Mesh(new THREE.ConeGeometry(0.024,0.13,6),barkDark);
+      toe.rotation.x=Math.PI/2.05;
+      toe.position.set(-0.05+t2*0.05,-0.025,0.53-Math.abs(t2-1)*0.03);
+      toe.scale.set(1,1,0.55);foot.add(toe);
+    }
+    g.userData.shin=shinG;
+    heroBody.add(g);return g;
+  }
+  footL=makeLeg(-1);footR=makeLeg(1);
+
+  /* rosto, cabelo e orelhas da mistura final: paleta e folha do
+     cabelo sao as do jogo, como no modelo aprovado */
+  GREENS=[0x27624a,0x32754c,0x41854c,0x55984c,0x6fae50,0x86bd57];
+  GOLDS=[0xd9a83c,0xe8b93f,0xebd45e,0xc98a2e,0xe09a2e];
   function leafInstanced(list,parent){
     var im=new THREE.InstancedMesh(leafGeoDown,leafMaterial(),list.length);
     list.forEach(function(l,i){
@@ -3911,150 +4398,6 @@ var windPhase=0;
     if(im.instanceColor)im.instanceColor.needsUpdate=true;
     parent.add(im);return im;
   }
-
-  /* manta enorme de folhas até os pés: sino escuro + camadas de folhas com veios */
-  /* pivo da manta na altura do pescoco: o balanco gira a barra como
-     uma capa e a gola fica presa na cabeca (antes o pivo era nos pes
-     e o balanco de andar jogava o tronco para longe da cabeca) */
-  cloakGroup=new THREE.Group();cloakGroup.position.y=1.74;heroBody.add(cloakGroup);
-  var cloakInner=new THREE.Group();cloakInner.position.y=-1.74;cloakGroup.add(cloakInner);
-  var profile=[[0.78,0.02],[0.72,0.3],[0.6,0.75],[0.5,1.15],[0.44,1.45],[0.38,1.68],[0.26,1.86]]
-    .map(function(p){return new THREE.Vector2(p[0],p[1]);});
-  var cloakGeo=new THREE.LatheGeometry(profile,26);
-  var cp=cloakGeo.attributes.position;
-  for(var i=0;i<cp.count;i++){
-    var x=cp.getX(i),y=cp.getY(i),z=cp.getZ(i),a=Math.atan2(z,x);
-    var jag=1+0.05*Math.sin(a*9+y*3)+0.035*Math.sin(a*17-y*5);
-    cp.setX(i,x*jag);cp.setZ(i,z*jag);
-    if(y<0.12)cp.setY(i,y+0.05*Math.abs(Math.sin(a*7)));
-  }
-  cloakGeo.computeVertexNormals();
-  var cloak=new THREE.Mesh(cloakGeo,new THREE.MeshStandardMaterial({color:0x2a5a3e,roughness:0.96,flatShading:true,side:THREE.DoubleSide}));
-  cloak.castShadow=true;cloak.receiveShadow=true;cloakInner.add(cloak);
-  cloakMesh=cloak;cloakBase=cloakGeo.attributes.position.array.slice();
-
-  function cloakRadius(y){
-    var pts=[[0.02,0.78],[0.3,0.72],[0.75,0.6],[1.15,0.5],[1.45,0.44],[1.68,0.38],[1.86,0.26]];
-    for(var i=1;i<pts.length;i++)if(y<=pts[i][0])
-      return lerp(pts[i-1][1],pts[i][1],(y-pts[i-1][0])/(pts[i][0]-pts[i-1][0]));
-    return 0.26;
-  }
-  /* fileiras sobrepostas como telhas, 6 verdes clareando para cima */
-  cloakLeafData=[];
-  for(var l=0;l<19;l++){
-    var ly=0.1+l*0.093,lr=cloakRadius(ly)+0.045;
-    var n=Math.max(15,Math.round(2*Math.PI*lr/0.17));
-    for(var j=0;j<n;j++){
-      var aa=(j+(l%2)*0.5)/n*Math.PI*2+rand(-0.05,0.05);
-      var ci=Math.min(5,Math.floor(l/4.2+rand(0,1.7)));
-      cloakLeafData.push({
-        x:Math.cos(aa)*lr,y:ly+rand(-0.025,0.025),z:Math.sin(aa)*lr,
-        rx:2.82+(ly/1.85)*0.34+rand(-0.17,0.17),ry:-aa+Math.PI/2+rand(-0.22,0.22),rz:rand(-0.3,0.3),
-        sx:rand(0.34,0.44),sy:rand(0.46,0.62)*(1.12-ly*0.16),
-        c:Math.random()<0.08?pick(GOLDS):GREENS[ci],ph:rand(0,6.28)
-      });
-    }
-  }
-  /* camada extra bem fechada na frente (peito e barriga), como na folha de
-     modelo: a manta cobre a frente toda, sem sino escuro aparecendo */
-  for(var fl=0;fl<20;fl++){
-    var fy=0.16+fl*0.086,fr=cloakRadius(fy)+0.1;
-    var fci=Math.min(5,Math.floor(fl/4.4+rand(0,1.4)));
-    for(var fj=-5;fj<=5;fj++){
-      var fa=Math.PI/2+fj*0.155+(fl%2)*0.077+rand(-0.035,0.035);
-      cloakLeafData.push({
-        x:Math.cos(fa)*fr,y:fy+rand(-0.02,0.02),z:Math.sin(fa)*fr,
-        rx:2.86+(fy/1.85)*0.3+rand(-0.13,0.13),ry:-fa+Math.PI/2+rand(-0.16,0.16),rz:rand(-0.24,0.24),
-        sx:rand(0.36,0.46),sy:rand(0.5,0.64)*(1.1-fy*0.14),
-        c:Math.random()<0.08?pick(GOLDS):GREENS[fci],ph:rand(0,6.28)
-      });
-    }
-  }
-  /* gola de folhas claras em volta do pescoço, igual à referência */
-  for(var co=0;co<24;co++){
-    var ca2=co/24*Math.PI*2+rand(-0.05,0.05);
-    cloakLeafData.push({
-      x:Math.cos(ca2)*0.32,y:1.88+rand(-0.02,0.03),z:Math.sin(ca2)*0.32,
-      rx:3.05+rand(-0.15,0.15),ry:-ca2+Math.PI/2+rand(-0.18,0.18),rz:rand(-0.25,0.25),
-      sx:rand(0.28,0.38),sy:rand(0.4,0.52),
-      c:Math.random()<0.25?pick(GOLDS):GREENS[4+Math.floor(Math.random()*2)],ph:rand(0,6.28)
-    });
-  }
-  cloakLeaves=leafInstanced(cloakLeafData,cloakInner);
-  /* peito sob a manta fechada (preenchimento, não aparece) */
-  var chest=new THREE.Mesh(new THREE.SphereGeometry(0.44,18,14),
-    new THREE.MeshStandardMaterial({color:0x3d7d4a,roughness:0.92,flatShading:true}));
-  chest.position.set(0,1.22,0.24);chest.scale.set(0.76,1.1,0.44);chest.castShadow=true;heroBody.add(chest);
-  /* braços longos de elfo: ombreira e manga de folhas, dedos */
-  function makeArm(side){
-    var g=new THREE.Group();g.position.set(0.46*side,1.58,0.1);
-    var pad=new THREE.Mesh(new THREE.SphereGeometry(0.19,12,9),
-      new THREE.MeshStandardMaterial({color:0x4d8f4a,roughness:0.94,flatShading:true}));
-    pad.scale.set(1.05,0.72,1.05);pad.position.y=0.03;pad.castShadow=true;g.add(pad);
-    var upper=new THREE.Mesh(new THREE.CylinderGeometry(0.085,0.064,0.52,9),skin);
-    upper.position.y=-0.24;upper.castShadow=true;g.add(upper);
-    var sleeve=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.55,11,1,true),
-      new THREE.MeshStandardMaterial({color:0x356f47,roughness:0.95,side:THREE.DoubleSide,flatShading:true}));
-    sleeve.position.y=-0.18;sleeve.castShadow=true;g.add(sleeve);
-    var sleeveLeaves=[];
-    for(var s2=0;s2<44;s2++){
-      var sa=rand(0,Math.PI*2),st=s2/44;
-      sleeveLeaves.push({x:Math.cos(sa)*(0.07+st*0.07),y:0.05-st*0.45,z:Math.sin(sa)*(0.07+st*0.07),
-        rx:2.92+rand(-0.16,0.16),ry:-sa+Math.PI/2+rand(-0.18,0.18),rz:rand(-0.16,0.16),
-        sx:rand(0.18,0.25),sy:rand(0.3,0.42),c:pick(GREENS)});
-    }
-    sleeveLeafSets.push({mesh:leafInstanced(sleeveLeaves,g),data:sleeveLeaves,side:side});
-    var fore=new THREE.Group();fore.position.y=-0.52;g.add(fore);
-    var foreMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.058,0.044,0.42,9),skin);
-    foreMesh.position.y=-0.19;foreMesh.castShadow=true;fore.add(foreMesh);
-    var hand=new THREE.Group();hand.position.y=-0.42;fore.add(hand);
-    var palm=new THREE.Mesh(new THREE.SphereGeometry(0.09,14,11),skin);
-    palm.scale.set(0.88,1.18,0.5);palm.castShadow=true;hand.add(palm);
-    /* monte do polegar, pra mao nao ser uma bolinha achatada */
-    var heel=new THREE.Mesh(new THREE.SphereGeometry(0.05,11,9),skin);
-    heel.position.set(0.045*side,-0.05,0.018);heel.scale.set(0.8,1.25,0.62);hand.add(heel);
-    /* dedos pendurados, comprimentos naturais (medio o maior),
-       levemente abertos e curvados pra dentro da palma */
-    var fingerLens=[0.165,0.19,0.18,0.14];
-    for(var f=0;f<4;f++){
-      var finger=makeFinger(fingerLens[f],0.0195-Math.abs(f-1.5)*0.0012);
-      finger.position.set(-0.051+f*0.034,-0.085,0.008);
-      finger.rotation.set(Math.PI-0.16,0,(f-1.5)*-0.07);
-      hand.add(finger);
-    }
-    var thumb=makeFinger(0.135,0.022);
-    thumb.position.set(0.062*side,-0.045,0.025);
-    thumb.rotation.set(Math.PI-0.55,0,side*0.72);
-    hand.add(thumb);
-    g.rotation.z=0.18*side;g.userData.fore=fore;g.userData.hand=hand;
-    heroBody.add(g);return g;
-  }
-  armL=makeArm(-1);armR=makeArm(1);
-
-  /* pernas finas e pés pontudos espiando sob a manta */
-  function makeLeg(side){
-    var g=new THREE.Group();g.position.set(0.21*side,0.84,0.3);
-    var thigh=new THREE.Mesh(new THREE.CylinderGeometry(0.105,0.085,0.52,9),
-      new THREE.MeshStandardMaterial({color:0x6b4a2f,roughness:0.95}));
-    thigh.position.y=-0.26;thigh.castShadow=true;g.add(thigh);
-    var shinG=new THREE.Group();shinG.position.y=-0.52;g.add(shinG);
-    var shin=new THREE.Mesh(new THREE.CylinderGeometry(0.062,0.05,0.42,8),skinDark);
-    shin.position.y=-0.1;shin.castShadow=true;shinG.add(shin);
-    var foot=new THREE.Group();foot.position.y=-0.28;shinG.add(foot);
-    var sole=new THREE.Mesh(new THREE.ConeGeometry(0.1,0.46,10),skinDark);
-    sole.rotation.x=Math.PI/2.08;sole.position.set(0,-0.01,0.2);sole.scale.set(0.95,1,0.5);
-    sole.castShadow=true;foot.add(sole);
-    for(var t2=0;t2<3;t2++){
-      var toe=new THREE.Mesh(new THREE.ConeGeometry(0.024,0.13,6),skinDark);
-      toe.rotation.x=Math.PI/2.05;
-      toe.position.set(-0.05+t2*0.05,-0.025,0.46-Math.abs(t2-1)*0.03);
-      toe.scale.set(1,1,0.55);foot.add(toe);
-    }
-    g.userData.shin=shinG;
-    heroBody.add(g);return g;
-  }
-  footL=makeLeg(-1);footR=makeLeg(1);
-
   /* cabeça de guardião: sério e sereno, sem bobo alegre e sem sinistro.
      Pele verde calma, sobrancelha firme, olhos brilhantes e atentos,
      boca reta; luz quente na frente para o chapéu não pesar no rosto */
@@ -4079,54 +4422,79 @@ var windPhase=0;
     earGroup.position.set(0.26*side,0.08,-0.03);
     headGroup.add(earGroup);
     earGroups.push({g:earGroup,side:side});
-    var earSegs=[[0.34,0.168,0.04],[0.3,0.128,0.16],[0.32,0.082,0.34]];
-    var epx=0,epy=0;
-    earSegs.forEach(function(es){
-      var edx=side*Math.cos(es[2]),edy=-Math.sin(es[2]);
-      var ear=new THREE.Mesh(new THREE.ConeGeometry(es[1],es[0],12),faceMat);
-      ear.position.set(epx+edx*es[0]/2,epy+edy*es[0]/2,0);
-      ear.rotation.z=-side*(Math.PI/2+es[2]);
-      ear.scale.set(1,1,0.62);ear.castShadow=false;earGroup.add(ear);
-      epx+=edx*es[0]*0.78;epy+=edy*es[0]*0.78;
-    });
-    var innerEar=new THREE.Mesh(new THREE.ConeGeometry(0.088,0.5,10),
-      new THREE.MeshStandardMaterial({color:0xd9a583,emissive:0x5d3520,emissiveIntensity:0.18,roughness:0.85}));
-    innerEar.position.set(0.24*side,-0.035,0.042);
-    innerEar.rotation.z=-side*(Math.PI/2+0.1);
-    innerEar.scale.set(1,1,0.42);earGroup.add(innerEar);
+    /* orelha num triângulo alongado só: um cone comprido e
+       achatado, ponta caindo de leve, sem emendas de trechos */
+    var ear=new THREE.Mesh(new THREE.ConeGeometry(0.165,0.88,12),faceMat);
+    ear.position.set(0.4*side,-0.045,0);
+    ear.rotation.z=-side*(Math.PI/2+0.13);
+    ear.scale.set(1,1,0.5);ear.castShadow=false;earGroup.add(ear);
     /* sobrancelha firme e reta, levemente inclinada para o centro:
        olhar de guardião atento, sem cara de mau */
     var brow=new THREE.Mesh(new THREE.SphereGeometry(0.1,14,9),
       new THREE.MeshStandardMaterial({color:0x4a3a20,roughness:0.9}));
-    brow.position.set(0.118*side,0.152,0.284);
+    brow.position.set(0.118*side,0.125,0.284); /* sobrancelha um tiquinho mais baixa */
     brow.scale.set(1.08,0.17,0.24);
     brow.rotation.z=side*0.15;brow.rotation.y=side*0.24;headGroup.add(brow);
     /* olho sereno e brilhante: menos redondo, pálpebra superior marcada,
        íris verde profunda e um só pontinho de luz */
+    /* olho numa peca so: branco, verde, preto e brilho colados
+       no mesmo grupo; o olhar pros lados e a piscadinha mexem
+       a peca toda junta, nada anda separado da parte branca */
+    var eyeGroup=new THREE.Group();
+    eyeGroup.position.set(0.116*side,0.032,0.268);headGroup.add(eyeGroup);
     var eye=new THREE.Mesh(new THREE.SphereGeometry(0.097,20,16),
       new THREE.MeshStandardMaterial({color:0xfdf6e8,emissive:0xffeec9,emissiveIntensity:0.42,roughness:0.24}));
-    eye.position.set(0.116*side,0.032,0.268);eye.scale.set(0.96,0.94,0.56);headGroup.add(eye);
-    var irisMat=new THREE.MeshStandardMaterial({color:0x1f7a58,emissive:0x0f4230,emissiveIntensity:0.55,roughness:0.25});
+    eye.scale.set(0.96,0.94,0.56);eyeGroup.add(eye);
+    var irisMat=new THREE.MeshStandardMaterial({color:0x27a06a,emissive:0x1a7a4a,emissiveIntensity:0.8,roughness:0.25,side:THREE.DoubleSide});
     eyeMats.push(irisMat);
-    var iris=new THREE.Mesh(new THREE.SphereGeometry(0.055,16,12),irisMat);
-    iris.position.set(0.116*side,0.032,0.314);iris.scale.set(1,1.05,0.46);headGroup.add(iris);
-    var pupil=new THREE.Mesh(new THREE.SphereGeometry(0.028,14,11),
-      new THREE.MeshStandardMaterial({color:0x16241a,roughness:0.3}));
-    pupil.position.set(0.116*side,0.032,0.337);pupil.scale.set(1,1.06,0.5);headGroup.add(pupil);
-    var glint=new THREE.Mesh(new THREE.SphereGeometry(0.013,8,6),
-      new THREE.MeshBasicMaterial({color:0xffffff}));
-    glint.position.set(0.116*side-0.019,0.072,0.352);headGroup.add(glint);
-    /* linha da pálpebra superior: fecha o olhar, deixa ele sério */
-    var lid=new THREE.Mesh(new THREE.TorusGeometry(0.09,0.011,7,20,Math.PI*0.92),
-      new THREE.MeshStandardMaterial({color:0x39512e,roughness:0.85}));
-    lid.position.set(0.116*side,0.036,0.3);
-    lid.rotation.z=0.13;lid.rotation.y=side*0.2;lid.scale.set(1,0.94,1);
+    /* iris e pupila como calotinhas na mesma curva do branco do
+       olho, um fiozinho a frente dele: a borda fica limpinha e o
+       verde nao entra no branco. Tamanho de volta ao de antes
+       (a correcao da borda tinha encolhido o verde e o Paulo nao
+       gostou). Verde e preto colados na branca, na peca toda. */
+    var iris=new THREE.Mesh(new THREE.SphereGeometry(0.099,24,12,0,Math.PI*2,0,0.72),irisMat);
+    iris.scale.set(0.96,0.56,0.94); /* escala girada junto: verde redondo, nao achatado */
+    iris.rotation.x=Math.PI/2;eyeGroup.add(iris);
+    var pupil=new THREE.Mesh(new THREE.SphereGeometry(0.101,20,10,0,Math.PI*2,0,0.32),
+      new THREE.MeshStandardMaterial({color:0x16241a,roughness:0.3,side:THREE.DoubleSide}));
+    pupil.scale.set(0.96,0.56,0.94);
+    pupil.rotation.x=Math.PI/2;eyeGroup.add(pupil);
+    /* pontinho de luz na pupila, como era antes */
+    var glint=new THREE.Mesh(new THREE.SphereGeometry(0.103,12,8,0,Math.PI*2,0,0.075),
+      new THREE.MeshStandardMaterial({color:0xffffff,emissive:0xffffff,emissiveIntensity:0.9,roughness:0.2,side:THREE.DoubleSide}));
+    glint.scale.set(0.96,0.56,0.94);
+    glint.rotation.order='YXZ';glint.rotation.x=Math.PI/2-0.17;glint.rotation.y=-0.15;eyeGroup.add(glint);
+    /* um pouquinho de pálpebra, sem exagero: calotinha da cor do
+       rosto no mesmo centro do olho, cobrindo o topo dele inteiro
+       também de lado, com a borda reta numa altura só, sem
+       ondulação para cima nos cantos; desce na piscadinha.
+       Um tiquinho maior a pedido do Paulo (0.354 -> 0.385), com o
+       cílio acompanhando a borda nova, sem cobrir a parte preta. */
+    var lidMat=faceMat.clone();lidMat.side=THREE.DoubleSide;
+    var lidCap=new THREE.Mesh(
+      new THREE.SphereGeometry(0.108,24,12,0,Math.PI*2,0,Math.PI*0.385),
+      lidMat);
+    lidCap.position.set(0.116*side,0.032,0.268);
+    lidCap.scale.set(0.98,0.96,0.68); /* calotinha a frente da iris/pupila, sem cobrir a parte preta */
+    headGroup.add(lidCap);
+    /* o cílio na beirada da pálpebra, por fora dela: fiozinho
+       escuro seguindo o anel da borda, na frente do olho */
+    var lashPts=[];
+    for(var la=-5;la<=5;la++){
+      var lang=la/5*1.45;
+      lashPts.push(new THREE.Vector3(
+        0.116*side+Math.sin(lang)*0.0989,
+        0.069,
+        0.268+Math.cos(lang)*0.0686));
+    }
+    var lid=new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lashPts),32,0.01,6),
+      new THREE.MeshStandardMaterial({color:0x2c4423,roughness:0.85}));
     headGroup.add(lid);
     /* pecinhas do olho guardadas para a piscadinha a cada 5s:
        tudo achata em volta do centro do olho, a pálpebra desce junto */
-    eyeParts.push({m:eye,sy:0.94,y:0.032},{m:iris,sy:1.05,y:0.032},
-      {m:pupil,sy:1.06,y:0.032},{m:glint,sy:1,y:0.072},
-      {m:lid,sy:0.94,y:0.036,lid:true});
+    eyeParts.push({m:eyeGroup,sy:1,y:0.032,gaze:true},
+      {m:lidCap,sy:0.96,y:0.032,lid:true},{m:lid,sy:1,y:0,lid:true,flat:true});
   });
   /* nariz discreto e definido, sem bolinha fofa */
   var nose=new THREE.Mesh(new THREE.SphereGeometry(0.04,14,11),
@@ -4173,18 +4541,34 @@ var windPhase=0;
      curta, tapa o vão entre a aba e a franja. */
   for(var fr2=0;fr2<17;fr2++){
     var fa2=-0.88+fr2*(1.76/16),farc=Math.abs(fa2)/0.88,frad=0.415-farc*0.03;
-    hair.push({x:Math.sin(fa2)*frad,y:0.33-farc*0.02+rand(-0.006,0.006),z:Math.cos(fa2)*frad,
+    hair.push({x:Math.sin(fa2)*frad,y:0.328-farc*0.02+rand(-0.006,0.006),z:Math.cos(fa2)*frad,
       rx:2.98+rand(-0.07,0.07),ry:fa2+rand(-0.12,0.12),rz:rand(-0.16,0.16),
-      sx:rand(0.22,0.27),sy:(0.21-farc*0.035)*rand(0.95,1.03),
+      sx:rand(0.24,0.29),sy:(0.24-farc*0.035)*rand(0.95,1.03),
       c:Math.random()<0.2?pick(GREENS):pick(GOLDS),fringe:true});
   }
   for(var fr3=0;fr3<13;fr3++){
     var fa3=-0.8+fr3*(1.6/12),farc3=Math.abs(fa3)/0.8,frad3=0.36-farc3*0.02;
     hair.push({x:Math.sin(fa3)*frad3,y:0.35-farc3*0.015+rand(-0.006,0.006),z:Math.cos(fa3)*frad3,
       rx:2.9+rand(-0.09,0.09),ry:fa3+rand(-0.14,0.14),rz:rand(-0.2,0.2),
-      sx:rand(0.19,0.24),sy:(0.185-farc3*0.03)*rand(0.95,1.03),
+      sx:rand(0.22,0.27),sy:(0.225-farc3*0.03)*rand(0.95,1.03),
       c:Math.random()<0.15?pick(GREENS):pick(GOLDS),fringe:true});
   }
+  /* cabelo por baixo da franjinha, tapando o vao entre ela e a
+     cabeca: tres fileiras bem juntinhas atras da franja, inclinadas
+     para tras (rx maior que pi), com as pontas encostando na testa.
+     Sem elas a franja flutuava na frente e por baixo nao tinha nada.
+     A franja de baixo, perto do rosto, um tiquinho maior tambem. */
+  [[19,0.39,0.345,0.25,3.28],[17,0.36,0.34,0.26,3.38],[15,0.33,0.35,0.21,3.5]].forEach(function(row,ri){
+    var count=row[0];
+    for(var uf=0;uf<count;uf++){
+      var ua=-0.92+uf*(1.84/(count-1))+(ri%2)*0.045;
+      var uarc=Math.abs(ua)/0.92,urad=row[1]-uarc*0.025;
+      hair.push({x:Math.sin(ua)*urad,y:row[2]-uarc*0.018+rand(-0.005,0.005),z:Math.cos(ua)*urad,
+        rx:row[4]+rand(-0.06,0.06),ry:ua+rand(-0.1,0.1),rz:rand(-0.14,0.14),
+        sx:rand(0.22,0.29),sy:row[3]*(1-uarc*0.12)*rand(0.96,1.04),
+        c:Math.random()<0.12?pick(GREENS):pick(GOLDS),fringe:true});
+    }
+  });
   /* base curtinha de cabelo rente a cabeca: quando o vento levanta o
      cabelo comprido, fica esse pouquinho por baixo e nao aparece a
      cabeca pelada. E uma calotinha dourada escura colada no cranio
@@ -4203,7 +4587,7 @@ var windPhase=0;
       colArr[cv2*3]=cc.r;colArr[cv2*3+1]=cc.g;colArr[cv2*3+2]=cc.b;
     }
     scalpGeo.setAttribute('color',new THREE.BufferAttribute(colArr,3));
-    function hairlineY(dz){var f=clamp((dz+0.25)/0.95,0,1);return -0.58+f*1.08;}
+    function hairlineY(dz){var f=clamp((dz+0.25)/0.95,0,1);return -0.58+f*1.0;} /* frente mais baixa: a calotinha desce ate logo acima da sobrancelha e fecha o vao atras da franja */
     for(var ti=0;ti<idx.length;ti+=3){
       var cx=0,cy=0,cz=0;
       for(var vi2=0;vi2<3;vi2++){var vv=idx[ti+vi2];cx+=sp.getX(vv);cy+=sp.getY(vv);cz+=sp.getZ(vv);}
@@ -4222,7 +4606,7 @@ var windPhase=0;
       var ba=bi/count*Math.PI*2+theta*1.7+rand(-0.05,0.05);
       var bdx=Math.sin(theta)*Math.sin(ba),bdy=Math.cos(theta),bdz=Math.sin(theta)*Math.cos(ba);
       var bf=clamp((bdz+0.25)/0.95,0,1);
-      if(bdy<-0.58+bf*1.08+0.06)continue;
+      if(bdy<-0.58+bf*1.0+0.06)continue;
       hair.push({x:bdx*0.318,y:bdy*0.348,z:bdz*0.321,
         rx:2.55+theta*0.28+rand(-0.12,0.12),ry:ba+rand(-0.25,0.25),rz:rand(-0.25,0.25),
         sx:rand(0.15,0.21),sy:rand(0.15,0.23)*(1-bf*0.45),
@@ -4253,68 +4637,191 @@ var windPhase=0;
   hairLeaves=leafInstanced(hair,headGroup);
   hairLeaves.castShadow=false; /* cabelo não escurece o rosto */
 
+  /* tranca pendurada no cabelo do lado invertido, perto do
+     rosto e encostada nas mechas: nao nasce no chapeu, sai de
+     dentro do cabelo. Tres mechas cruzando uma sobre a outra,
+     que nem a tranca da referencia que o Paulo mandou, com a
+     mesma corda do cinto da cintura (mesma textura e materiais),
+     sem bolas, bem menor e mais fina, amarradinha no fim com a
+     pontinha solta. O pivo fica no topo, entao ela balanca de
+     leve com o vento sem soltar do cabelo. */
+  finalVine=new THREE.Group();
+  finalVine.position.set(-0.335,0.2,0.32); /* encostando no chapeu, perto do cabelo o suficiente */
+  headGroup.add(finalVine);
+  var vineRopeTex=makeCanvasTex(128,32,function(g,w,h){
+    g.fillStyle='#a07a48';g.fillRect(0,0,w,h);
+    g.lineWidth=7;
+    for(var i=-2;i<10;i++){
+      g.strokeStyle=i%2?'rgba(90,62,30,0.75)':'rgba(196,158,102,0.8)';
+      g.beginPath();g.moveTo(i*16,h+4);g.lineTo(i*16+18,-4);g.stroke();
+    }
+  });
+  vineRopeTex.repeat.set(10,1);
+  var vineRopeMat=new THREE.MeshStandardMaterial({map:vineRopeTex,roughness:1});
+  var vineRopeDark=new THREE.MeshStandardMaterial({map:vineRopeTex,color:0xcbb59a,roughness:1});
+  var vineCurve=new THREE.CatmullRomCurve3(
+    [[0,0,0],[-0.02,-0.13,0.02],[-0.005,-0.26,0.03],[-0.025,-0.39,0.025],
+     [-0.01,-0.52,0.03]]
+    .map(function(p){return new THREE.Vector3(p[0],p[1],p[2]);}));
+  var strandMats=[vineRopeMat,vineRopeDark,
+    new THREE.MeshStandardMaterial({map:vineRopeTex,color:0xe0c090,roughness:1})];
+  for(var vs=0;vs<3;vs++){
+    var strandPts=[];
+    for(var vp2=0;vp2<=40;vp2++){
+      var vt2=vp2/40,vc=vineCurve.getPoint(vt2);
+      var vAng=vt2*Math.PI*2*4.5+vs*Math.PI*2/3;
+      var vOff=0.016*(1-vt2*0.35);
+      strandPts.push(new THREE.Vector3(
+        vc.x+Math.cos(vAng)*vOff,vc.y,vc.z+Math.sin(vAng)*vOff));
+    }
+    var strand=new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(strandPts),72,0.0125,6),
+      strandMats[vs]);
+    strand.castShadow=true;finalVine.add(strand);
+  }
+  /* amarradinho no topo, dentro do cabelo, e no fim, que nem na
+     referencia, com a pontinha solta embaixo */
+  var vineTieTop=new THREE.Mesh(new THREE.CylinderGeometry(0.03,0.03,0.04,10),vineRopeDark);
+  vineTieTop.position.y=0.01;vineTieTop.rotation.z=0.15;finalVine.add(vineTieTop);
+  var vineEnd=vineCurve.getPoint(1);
+  var vineTie=new THREE.Mesh(new THREE.CylinderGeometry(0.026,0.026,0.035,10),vineRopeDark);
+  vineTie.position.copy(vineEnd);vineTie.rotation.z=0.15;finalVine.add(vineTie);
+  var vineTail=new THREE.Mesh(new THREE.ConeGeometry(0.02,0.11,8),vineRopeMat);
+  vineTail.position.set(vineEnd.x-0.008,vineEnd.y-0.07,vineEnd.z);
+  vineTail.rotation.x=Math.PI;vineTail.rotation.z=0.12;finalVine.add(vineTail);
+
   /* chapéu de cogumelo da referência: vermelho vivo, pintas brancas grandes,
      lamelas creme embaixo e brotinhos amarelos nascendo em cima */
-  hatGroup=new THREE.Group();hatGroup.position.y=0.25;hatGroup.rotation.z=0.07;hatGroup.rotation.x=-0.05;headGroup.add(hatGroup);
+  hatGroup=new THREE.Group();hatGroup.position.y=0.225;hatGroup.rotation.z=0.07;hatGroup.rotation.x=-0.05;headGroup.add(hatGroup);
   var capTex=(function(){
     var cv=document.createElement('canvas');cv.width=cv.height=256;
     var g2=cv.getContext('2d');
-    g2.fillStyle='#cf2f24';g2.fillRect(0,0,256,256);
-    for(var b2=0;b2<260;b2++){
-      g2.fillStyle=Math.random()<0.5?'rgba(160,40,30,0.18)':'rgba(240,130,95,0.2)';
-      g2.beginPath();g2.ellipse(rand(0,256),rand(0,256),rand(4,20),rand(3,12),rand(0,3),0,6.3);g2.fill();
+    g2.fillStyle='#a51f18';g2.fillRect(0,0,256,256);
+    for(var b2=0;b2<520;b2++){
+      g2.fillStyle=Math.random()<0.55?'rgba(122,24,18,0.2)':'rgba(232,110,80,0.16)';
+      g2.beginPath();g2.ellipse(rand(0,256),rand(0,256),rand(2,13),rand(2,8),rand(0,3),0,6.3);g2.fill();
+    }
+    for(var b3=0;b3<300;b3++){
+      g2.fillStyle='rgba(70,14,10,0.25)';
+      g2.fillRect(rand(0,256),rand(0,256),1.6,1.6);
     }
     var t=new THREE.CanvasTexture(cv);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;
   })();
-  var cap=new THREE.Mesh(new THREE.SphereGeometry(0.72,28,15,0,Math.PI*2,0,Math.PI/2),
-    new THREE.MeshStandardMaterial({map:capTex,color:0xffffff,roughness:0.42,metalness:0.04}));
-  cap.scale.y=0.82;cap.castShadow=false;hatGroup.add(cap);
-  var under=new THREE.Mesh(new THREE.CircleGeometry(0.7,28),
-    new THREE.MeshStandardMaterial({color:0xe3d0aa,roughness:0.92,side:THREE.DoubleSide}));
+  var cap=new THREE.Mesh(new THREE.SphereGeometry(0.7,32,18,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({map:capTex,roughnessMap:capTex,roughness:0.55,metalness:0.03}));
+  cap.scale.y=0.8;cap.castShadow=false;hatGroup.add(cap);
+  var under=new THREE.Mesh(new THREE.CircleGeometry(0.685,32),
+    new THREE.MeshStandardMaterial({color:0xdcc49c,roughness:0.92,side:THREE.DoubleSide}));
   under.rotation.x=Math.PI/2;under.position.y=0.004;hatGroup.add(under);
-  var gills=new THREE.InstancedMesh(new THREE.BoxGeometry(0.016,0.02,0.42),
-    new THREE.MeshStandardMaterial({color:0xb89a72,roughness:0.95}),48);
-  for(var gi=0;gi<48;gi++){
-    var ga=gi/48*Math.PI*2;
+  var gills=new THREE.InstancedMesh(new THREE.BoxGeometry(0.012,0.018,0.44),
+    new THREE.MeshStandardMaterial({color:0xc7a878,roughness:0.95}),64);
+  for(var gi=0;gi<64;gi++){
+    var ga=gi/64*Math.PI*2;
     dummy.position.set(Math.sin(ga)*0.44,-0.012,Math.cos(ga)*0.44);
     dummy.rotation.set(0,ga,0);dummy.scale.set(1,1,1);dummy.updateMatrix();
     gills.setMatrixAt(gi,dummy.matrix);
   }
   gills.instanceMatrix.needsUpdate=true;hatGroup.add(gills);
-  var rim=new THREE.Mesh(new THREE.TorusGeometry(0.72,0.036,8,42),
-    new THREE.MeshStandardMaterial({color:0xa83428,roughness:0.6}));
+  var rim=new THREE.Mesh(new THREE.TorusGeometry(0.7,0.032,8,48),
+    new THREE.MeshStandardMaterial({color:0x8f2a20,roughness:0.6}));
   rim.rotation.x=Math.PI/2;rim.castShadow=false;hatGroup.add(rim);
-  for(var s3=0;s3<17;s3++){
+  for(var s3=0;s3<15;s3++){
     var th=rand(0.18,1.35),ph=rand(0,Math.PI*2);
-    var spot=new THREE.Mesh(new THREE.SphereGeometry(rand(0.07,0.16),10,8),
-      new THREE.MeshStandardMaterial({color:0xfff6e8,roughness:0.62}));
-    spot.position.set(Math.sin(th)*Math.cos(ph)*0.72,Math.cos(th)*0.72*0.82,Math.sin(th)*Math.sin(ph)*0.72);
-    spot.scale.set(rand(0.8,1.35),0.3,rand(0.8,1.2));hatGroup.add(spot);
+    var spot=new THREE.Mesh(new THREE.SphereGeometry(rand(0.05,0.115),12,9),
+      new THREE.MeshStandardMaterial({color:0xf7ecd4,roughness:0.66}));
+    spot.position.set(Math.sin(th)*Math.cos(ph)*0.711,Math.cos(th)*0.7*0.8*1.015,Math.sin(th)*Math.sin(ph)*0.711);
+    /* pinta deitada na curva do chapéu, acompanhando a superfície
+       como na versão do Claude, em vez de achatada sempre para cima */
+    spot.scale.set(rand(0.85,1.3),rand(0.8,1.15),0.16);
+    spot.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),
+      new THREE.Vector3(spot.position.x,spot.position.y/0.64,spot.position.z).normalize());
+    hatGroup.add(spot);
   }
+  /* pontinhos miúdos creme e vermelhos salpicados no chapéu,
+     também da versão do Claude */
+  var speckles=new THREE.InstancedMesh(new THREE.SphereGeometry(1,7,5),
+    new THREE.MeshStandardMaterial({roughness:0.7}),80);
+  for(var sp2=0;sp2<80;sp2++){
+    var sth=rand(0.12,1.45),sph2=rand(0,Math.PI*2),sr=rand(0.01,0.026);
+    dummy.position.set(Math.sin(sth)*Math.cos(sph2)*0.705,
+      Math.cos(sth)*0.7*0.8*1.008,Math.sin(sth)*Math.sin(sph2)*0.705);
+    dummy.quaternion.setFromUnitVectors(new THREE.Vector3(0,0,1),
+      new THREE.Vector3(dummy.position.x,dummy.position.y/0.64,dummy.position.z).normalize());
+    dummy.scale.set(sr,sr,sr*0.22);dummy.updateMatrix();
+    speckles.setMatrixAt(sp2,dummy.matrix);
+    tmpColor.setHex(sp2%3?0xf0d9b5:0xb82f22);
+    speckles.setColorAt(sp2,tmpColor);
+  }
+  dummy.quaternion.identity();dummy.rotation.set(0,0,0);dummy.scale.set(1,1,1);
+  speckles.instanceMatrix.needsUpdate=true;
+  if(speckles.instanceColor)speckles.instanceColor.needsUpdate=true;
+  hatGroup.add(speckles);
   hatGlowMat=new THREE.MeshStandardMaterial({color:0xffe98a,emissive:0xffd94d,emissiveIntensity:0.9,roughness:0.45});
   /* brotinhos de caule fino com botão amarelo, como os da folha de modelo */
-  [[0.42,0.46,-0.1,0.34],[-0.5,0.4,0.12,0.26],[-0.24,0.48,-0.28,0.2]].forEach(function(m){
+  [[0.4,0.44,-0.1,0.26],[-0.48,0.38,0.12,0.2],[-0.22,0.46,-0.26,0.15]].forEach(function(m){
     var mg=new THREE.Group();mg.position.set(m[0],m[1],m[2]);
     mg.rotation.z=m[0]>0?-0.3:0.3;mg.rotation.x=m[2]>0?0.16:-0.16;hatGroup.add(mg);
-    var stem=new THREE.Mesh(new THREE.CylinderGeometry(0.011,0.02,m[3],6),
+    var stem=new THREE.Mesh(new THREE.CylinderGeometry(0.008,0.014,m[3],6),
       new THREE.MeshStandardMaterial({color:0x6f9a3d,roughness:0.85}));
     stem.position.y=m[3]/2;mg.add(stem);
-    var bud=new THREE.Mesh(new THREE.SphereGeometry(0.048,12,10),hatGlowMat);
-    bud.position.y=m[3]+0.035;bud.scale.set(0.85,1.3,0.85);mg.add(bud);
-    var budLeaf=new THREE.Mesh(leafGeo,new THREE.MeshStandardMaterial({color:0x7cb350,map:leafTex,side:THREE.DoubleSide,roughness:0.9}));
-    budLeaf.position.set(0.05,m[3]-0.04,0);budLeaf.scale.setScalar(0.2);budLeaf.rotation.z=-1.05;mg.add(budLeaf);
-    var mhalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffe98a,transparent:true,opacity:0.32,depthWrite:false,blending:THREE.AdditiveBlending}));
-    mhalo.position.y=m[3]+0.04;mhalo.scale.set(0.24,0.24,1);mg.add(mhalo);
+    var bud=new THREE.Mesh(new THREE.SphereGeometry(0.037,12,10),hatGlowMat);
+    bud.position.y=m[3]+0.028;bud.scale.set(0.85,1.25,0.85);mg.add(bud);
+    var budLeaf=new THREE.Mesh(heroLeafGeo,new THREE.MeshStandardMaterial({color:0x7cb350,map:heroLeafTex,side:THREE.DoubleSide,roughness:0.9}));
+    budLeaf.position.set(0.04,m[3]-0.04,0);budLeaf.scale.setScalar(0.16);budLeaf.rotation.z=-1.05;mg.add(budLeaf);
+    var mhalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffe98a,transparent:true,opacity:0.24,depthWrite:false,blending:THREE.AdditiveBlending}));
+    mhalo.position.y=m[3]+0.03;mhalo.scale.set(0.17,0.17,1);mg.add(mhalo);
   });
-  var sprout=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.024,0.3,5),
+  var sprout=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.018,0.22,5),
     new THREE.MeshStandardMaterial({color:0x6f9a3d,roughness:0.9}));
-  sprout.position.set(0.14,0.58,0.08);sprout.rotation.z=-0.35;hatGroup.add(sprout);
-  var sproutLeaf=new THREE.Mesh(leafGeo,new THREE.MeshStandardMaterial({color:0x9ab84a,map:leafTex,side:THREE.DoubleSide,roughness:0.9}));
-  sproutLeaf.position.set(0.25,0.72,0.08);sproutLeaf.scale.setScalar(0.34);sproutLeaf.rotation.z=-0.9;hatGroup.add(sproutLeaf);
+  sprout.position.set(0.14,0.54,0.08);sprout.rotation.z=-0.35;hatGroup.add(sprout);
+  var sproutLeaf=new THREE.Mesh(heroLeafGeo,new THREE.MeshStandardMaterial({color:0x9ab84a,map:heroLeafTex,side:THREE.DoubleSide,roughness:0.9}));
+  sproutLeaf.position.set(0.23,0.64,0.08);sproutLeaf.scale.setScalar(0.26);sproutLeaf.rotation.z=-0.9;hatGroup.add(sproutLeaf);
+  /* brotinho gêmeo do outro lado, o par simétrico da versão do Claude */
+  var sprout2=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.018,0.22,5),
+    new THREE.MeshStandardMaterial({color:0x6f9a3d,roughness:0.9}));
+  sprout2.position.set(-0.14,0.54,0.08);sprout2.rotation.z=0.35;hatGroup.add(sprout2);
+  var sproutLeaf2=new THREE.Mesh(heroLeafGeo,new THREE.MeshStandardMaterial({color:0x9ab84a,map:heroLeafTex,side:THREE.DoubleSide,roughness:0.9}));
+  sproutLeaf2.position.set(-0.23,0.64,0.08);sproutLeaf2.scale.setScalar(0.26);sproutLeaf2.rotation.z=0.9;hatGroup.add(sproutLeaf2);
+  /* anteninhas curvas com botão amarelo na ponta, as do Brumel */
+  [-1,1].forEach(function(side){
+    var antCurve=new THREE.CatmullRomCurve3([
+      new THREE.Vector3(side*0.3,0.44,-0.04),
+      new THREE.Vector3(side*0.42,0.68,-0.04),
+      new THREE.Vector3(side*0.49,0.86,-0.01),
+      new THREE.Vector3(side*0.4,0.95,0.03)]);
+    var antenna=new THREE.Mesh(new THREE.TubeGeometry(antCurve,20,0.011,6),
+      new THREE.MeshStandardMaterial({color:0x6f9a3d,roughness:0.85}));
+    hatGroup.add(antenna);
+    var antBud=new THREE.Mesh(new THREE.SphereGeometry(0.04,12,10),hatGlowMat);
+    antBud.position.set(side*0.4,0.98,0.03);antBud.scale.set(0.85,1.25,0.85);
+    hatGroup.add(antBud);
+    var antHalo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffe98a,
+      transparent:true,opacity:0.3,depthWrite:false,blending:THREE.AdditiveBlending}));
+    antHalo.position.copy(antBud.position);antHalo.scale.set(0.2,0.2,1);
+    hatGroup.add(antHalo);
+    var antLeaf=new THREE.Mesh(heroLeafGeo,new THREE.MeshStandardMaterial({color:0x7cb350,map:heroLeafTex,side:THREE.DoubleSide,roughness:0.9}));
+    antLeaf.position.set(side*0.46,0.74,0);antLeaf.scale.setScalar(0.16);
+    antLeaf.rotation.z=side*-1.1;hatGroup.add(antLeaf);
+  });
 
-  /* borda de luz quente do entardecer atrás dele */
+  /* borda de luz quente do entardecer atras dele, como no jogo */
   var rimLight=new THREE.PointLight(0xffd9a0,0.68,7);
   rimLight.position.set(0,3.1,-1.9);hero.add(rimLight);
+
+  /* vagalumes em volta dele, acompanhando o personagem */
+  var ffCount=20,ffPos=new Float32Array(ffCount*3);
+  for(var ff=0;ff<ffCount;ff++){
+    var ffa=rand(0,Math.PI*2),ffr=rand(0.95,2.15);
+    ffPos[ff*3]=Math.cos(ffa)*ffr;
+    ffPos[ff*3+1]=rand(0.35,2.75);
+    ffPos[ff*3+2]=Math.sin(ffa)*ffr;
+  }
+  var ffGeo=new THREE.BufferGeometry();
+  ffGeo.setAttribute('position',new THREE.BufferAttribute(ffPos,3));
+  heroFireflies=new THREE.Points(ffGeo,new THREE.PointsMaterial({map:glowTex,color:0xffd98a,
+    size:0.11,transparent:true,opacity:0.72,depthWrite:false,blending:THREE.AdditiveBlending}));
+  heroFireflies.frustumCulled=false;
+  hero.add(heroFireflies);
 })();
 
 
@@ -4374,8 +4881,10 @@ var windPhase=0;
     return g;
   }
   swordHand=makeSword();
-  swordHand.position.set(0,-0.06,0.03);
-  swordHand.rotation.x=2.97; /* lamina apontada para a frente dele */
+  swordHand.position.set(0.03,-0.06,0.004);
+  swordHand.rotation.order='YXZ';
+  swordHand.rotation.y=Math.PI/2-0.12; /* compensa a mao nova virada de lado */
+  swordHand.rotation.x=2.97; /* lamina apontada para a frente dele, como antes */
   swordHand.visible=false;
   armR.userData.hand.add(swordHand);
   /* sem espada nas costas: ela só aparece na mão ao atacar,
@@ -5685,8 +6194,8 @@ function housePreviewHTML(def){
   return housePreviewSVG(def.id);
 }
 function renderHousePreview(def){
-  var W=600,H=300;
-  var r=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true});
+  var W=pixelMode?240:600,H=pixelMode?120:300;
+  var r=new THREE.WebGLRenderer({antialias:!pixelMode,alpha:true,preserveDrawingBuffer:true});
   r.setSize(W,H);r.setPixelRatio(1);
   r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;
   r.toneMapping=THREE.ACESFilmicToneMapping;r.toneMappingExposure=1.3;
@@ -6432,8 +6941,8 @@ function zooCloneModel(a){
 }
 function zooInit(){
   if(zooReady)return;zooReady=true;
-  zooRenderer=new THREE.WebGLRenderer({canvas:zooCanvasEl,antialias:true,alpha:true});
-  zooRenderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+  zooRenderer=new THREE.WebGLRenderer({canvas:zooCanvasEl,antialias:!pixelMode,alpha:true});
+  zooRenderer.setPixelRatio(pixelMode?1:Math.min(window.devicePixelRatio||1,2));
   zooRenderer.shadowMap.enabled=true;
   zooRenderer.shadowMap.type=THREE.PCFSoftShadowMap;
   zooRenderer.toneMapping=THREE.ACESFilmicToneMapping;
@@ -6473,7 +6982,9 @@ function zooResize(){
   if(!zooRenderer)return;
   var w=zooCanvasEl.parentElement.clientWidth||320;
   var h=Math.round(w*(window.innerHeight<560?0.5:0.72));
-  zooRenderer.setSize(w,h,false);
+  var scale=pixelMode?Math.max(basePixelSize(),Math.sqrt(w*h/pixelBudget())):1;
+  zooRenderer.setSize(Math.ceil(w/scale),Math.ceil(h/scale),false);
+  zooCanvasEl.style.width='100%';
   zooCanvasEl.style.height=h+'px';
   zooCam.aspect=w/h;zooCam.updateProjectionMatrix();
 }
@@ -7245,8 +7756,15 @@ fxPanel.addEventListener('click',function(e){
     pixelMode=fx.pixel;
     document.body.classList.toggle('pixel',pixelMode);
     applyRenderSize();
+    applyPixelTextures();
+    if(zooRenderer){
+      zooRenderer.setPixelRatio(pixelMode?1:Math.min(window.devicePixelRatio||1,2));
+      zooResize();
+    }
+    housePreviewCache={};
+    if(buildPanelEl.classList.contains('open'))renderBuildPanel();
     setRow('pixel',fx.pixel,fx.pixel?'ligado':'desligado');
-    toast(fx.pixel?'Pixel art ligado, igual à imagem conceito.':'Pixel art desligado: imagem lisa.');
+    toast(fx.pixel?'Pixel art em tudo ligado.':'Pixel art desligado: imagem lisa.');
   }
   if(name==='ink'){
     if(postMat)postMat.uniforms.inkAmt.value=fx.ink?1:0;
@@ -7540,6 +8058,7 @@ function updatePlayer(dt){
 
 /* animação do personagem */
 function animateHero(dt){
+  heroLeafTime.value=elapsed*(reduced?0.4:1.5);
   if(!hero.visible)return;
   /* no alto o vento sopra mais forte e um pouquinho mais rapido */
   windPhase+=dt*(1+altWind.k*0.4+(gustT>0?0.25:0))*(reduced?0.7:1);
@@ -7833,21 +8352,25 @@ function animateHero(dt){
     cpos.needsUpdate=true;
   }
   for(var ei=0;ei<eyeMats.length;ei++)
-    eyeMats[ei].emissiveIntensity=0.55+Math.sin(elapsed*1.8)*0.12;
+    eyeMats[ei].emissiveIntensity=0.72+Math.sin(elapsed*1.8)*0.1; /* verde brilhando um tiquinho */
   /* piscadinha a cada 5s: fecha rapidinho, segura um instante e abre */
   var blinkPhase=elapsed%5,blinkK=0;
   if(blinkPhase>4.72){
     var bp=(blinkPhase-4.72)/0.28; /* 0..1 dentro da piscada */
     blinkK=bp<0.36?smooth(0,1,bp/0.36):1-smooth(0,1,(bp-0.36)/0.64);
   }
+  /* olhar pros lados mexendo a peca toda: branco, verde, preto e
+     brilho colados no mesmo grupo, nada anda separado da branca */
+  var gaze=reduced?0:Math.tanh(2.1*Math.sin(elapsed*0.52))*0.32;
   for(var bi=0;bi<eyeParts.length;bi++){
     var ep=eyeParts[bi];
-    if(ep.lid){ /* a linha da palpebra desce fechando o olho */
+    if(ep.lid){ /* palpebra e cilio descem fechando o olho */
       ep.m.position.y=ep.y-blinkK*0.075;
-      ep.m.scale.y=ep.sy*(1-blinkK*0.55);
-    }else{ /* olho, iris, pupila e brilho achatam no centro do olho */
+      if(!ep.flat)ep.m.scale.y=ep.sy*(1-blinkK*0.55);
+    }else{ /* a peca inteira achata no centro e olha pros lados junta */
       ep.m.position.y=0.032+(ep.y-0.032)*(1-blinkK*0.92);
       ep.m.scale.y=ep.sy*(1-blinkK*0.92);
+      if(ep.gaze)ep.m.rotation.y=gaze;
     }
   }
   /* orelhas vivas: balancinho macio com a brisa e o passo, e de vez
@@ -7868,11 +8391,22 @@ function animateHero(dt){
       +earTwitch*0.45)*(reduced?0.45:1);
   }
   if(hatGlowMat)hatGlowMat.emissiveIntensity=0.95+Math.sin(elapsed*2.4+1.2)*0.3;
+  if(finalVine){ /* tranca balancando pelo topo, presa no cabelo */
+    var vineAmp=clamp(0.65+stream*0.45,0.65,1.25)*(reduced?0.45:1);
+    finalVine.rotation.z=Math.sin(elapsed*1.15)*0.045*vineAmp+dirX*stream*0.08;
+    finalVine.rotation.x=Math.sin(elapsed*0.9+0.7)*0.03*vineAmp-dirZ*stream*0.06;
+  }
+  if(heroFireflies){ /* vagalumes girando devagar em volta dele */
+    heroFireflies.rotation.y-=dt*(reduced?0.08:0.22);
+    heroFireflies.position.y=Math.sin(elapsed*0.7+2)*0.08;
+    heroFireflies.material.opacity=0.58+Math.sin(elapsed*2.1)*0.2;
+    heroFireflies.visible=!(typeof camBlend!=='undefined'&&camBlend>0.55&&state==='normal');
+  }
   if(castT>0)castT-=dt;
   if(swordT>0)swordT-=dt;
   /* chapeu e cabeca retos: so um balancinho leve acompanhando o
      vento, sem inclinar junto com a roupa (quem voa e o cabelo) */
-  hatGroup.position.y=0.25+Math.sin(wp*2-0.9)*0.014*speedN+cloth.z*0.02;
+  hatGroup.position.y=0.225+Math.sin(wp*2-0.9)*0.014*speedN+cloth.z*0.02; /* altura do chapeu novo */
   hatGroup.rotation.z=0.07+hatLag.x*0.7+cloth.x*0.12+dirX*swayGroup*0.05
     +Math.sin(elapsed*1.18-0.7)*0.014*(0.5+stream);
   hatGroup.rotation.x=-0.05+cloth.z*0.14-dirZ*swayGroup*0.05
@@ -10646,6 +11180,7 @@ function updateNewAnimals(dt){
 }
 
 
+applyPixelTextures();
 hero.position.copy(player.pos);
 hero.rotation.y=player.facing;
 camPos.set(player.pos.x-Math.sin(camYaw)*-6,player.pos.y+3.4,player.pos.z+7);
