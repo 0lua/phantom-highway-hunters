@@ -10369,67 +10369,2537 @@ function aMesh(geo,mat,x,y,z,parent,shadow){
   var m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);
   if(shadow)m.castShadow=true;parent.add(m);return m;
 }
-function makeDeer(x,z,scale,tint,antlers){
-  var g=new THREE.Group(),fur=animalMat(tint);
-  var body=aMesh(new THREE.SphereGeometry(0.55,14,10),fur,0,1.05,0,g,true);
-  body.scale.set(0.78,0.82,1.25);
-  var belly=aMesh(new THREE.SphereGeometry(0.5,12,9),MAT_CREAM,0,0.9,0.03,g);
-  belly.scale.set(0.64,0.58,1.05);
-  [-1,1].forEach(function(sd){
-    [[1.22,-0.34],[1.1,-0.05],[1.24,0.24]].forEach(function(sp){
-      var spot=aMesh(new THREE.SphereGeometry(0.075,8,6),MAT_CREAM,0.4*sd,sp[0],sp[1],g);
-      spot.scale.set(0.32,0.85,1.15);
-    });
-  });
-  var stripe=aMesh(new THREE.SphereGeometry(0.5,12,8),animalMat(0x7a5228),0,1.4,-0.06,g);
-  stripe.scale.set(0.34,0.3,1.18);
-  var chestPatch=aMesh(new THREE.SphereGeometry(0.2,10,8),MAT_CREAM,0,1.16,0.52,g);
-  chestPatch.scale.set(0.72,1.05,0.62);
-  [-1,1].forEach(function(sd){
-    var haunch=aMesh(new THREE.SphereGeometry(0.3,11,8),fur,0.27*sd,1.0,-0.44,g,true);
-    haunch.scale.set(0.6,0.98,1.08);
-  });
-  var ears=[];
-  var neck=new THREE.Group();neck.position.set(0,1.3,0.56);g.add(neck);
-  var neckMesh=aMesh(new THREE.CylinderGeometry(0.13,0.18,0.58,9),fur,0,0.2,0.1,neck,true);
-  neckMesh.rotation.x=0.55;
-  var head=new THREE.Group();head.position.set(0,0.46,0.3);neck.add(head);
-  var skull=aMesh(new THREE.SphereGeometry(0.21,13,10),fur,0,0,0,head,true);
-  skull.scale.set(0.8,0.92,1.05);
-  var muzzle=aMesh(new THREE.SphereGeometry(0.13,10,8),MAT_CREAM,0,-0.07,0.2,head);
-  muzzle.scale.set(0.75,0.7,1.15);
-  aMesh(new THREE.SphereGeometry(0.045,8,6),MAT_DARK,0,-0.03,0.34,head);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.04,8,6),MAT_DARK,0.135*sd,0.06,0.13,head);
-    eyeShine(head,0.15*sd,0.085,0.165,0.013);
-    var ear=aMesh(new THREE.ConeGeometry(0.09,0.3,8),fur,0.22*sd,0.15,-0.03,head);
-    ear.rotation.z=sd*-1.05;ear.scale.set(1,1,0.45);ears.push(ear);
-    var earIn=aMesh(new THREE.ConeGeometry(0.05,0.19,7),MAT_PINK,0.24*sd,0.16,0.005,head);
-    earIn.rotation.z=sd*-1.05;earIn.scale.set(1,1,0.35);
-    if(antlers){
-      var beam=aMesh(new THREE.CylinderGeometry(0.016,0.03,0.46,6),MAT_ANTLER,0.14*sd,0.36,-0.05,head);
-      beam.rotation.z=sd*-0.38;beam.rotation.x=-0.28;
-      var tine=aMesh(new THREE.CylinderGeometry(0.01,0.02,0.26,6),MAT_ANTLER,0.22*sd,0.42,0.02,head);
-      tine.rotation.z=sd*-0.95;tine.rotation.x=0.25;
-      var tine2=aMesh(new THREE.CylinderGeometry(0.008,0.016,0.2,6),MAT_ANTLER,0.19*sd,0.52,-0.12,head);
-      tine2.rotation.z=sd*-0.5;tine2.rotation.x=-0.55;
-      var tine3=aMesh(new THREE.CylinderGeometry(0.007,0.014,0.17,6),MAT_ANTLER,0.26*sd,0.56,-0.06,head);
-      tine3.rotation.z=sd*-0.85;tine3.rotation.x=-0.2;
+
+/* ============================================================
+   Bichinhos novos aprovados pelo Paulo no pacote de avaliacao
+   (animais-little-bush), substituindo os modelos antigos do
+   jogo: corpo esculpido numa peca lisa, sem forma geometrica
+   empilhada, textura solida e olhos bem na superficie.
+   Os construtores A_build* sao os mesmos do pacote; os
+   adaptadores A_wrap/A_legs/A_wings ligam as pecas novas nas
+   animacoes que o jogo ja tinha (pastar, uivar, voar, nadar).
+   ============================================================ */
+function A_canvasTex(size,draw){
+  var c=document.createElement("canvas"); c.width=c.height=size;
+  draw(c.getContext("2d"),size);
+  var t=new THREE.CanvasTexture(c);
+  t.colorSpace=THREE.SRGBColorSpace;
+  t.wrapS=t.wrapT=THREE.RepeatWrapping;
+  t.anisotropy=4;
+  return t;
+}
+function A_shade(hex,amt){
+  var n=parseInt(hex.slice(1),16);
+  var r=Math.max(0,Math.min(255,(n>>16)+amt)),
+      g=Math.max(0,Math.min(255,((n>>8)&255)+amt)),
+      b=Math.max(0,Math.min(255,(n&255)+amt));
+  return "rgb("+r+","+g+","+b+")";
+}
+var A_seed=7;
+function A_rnd(){ A_seed=(A_seed*16807)%2147483647; return (A_seed-1)/2147483646; }
+function A_furTex(base,opts){
+  opts=opts||{}; A_seed=opts.seed||11;
+  return A_canvasTex(256,function(x,s){
+    x.fillStyle=base; x.fillRect(0,0,s,s);
+    for(var i=0;i<90;i++){
+      var cx=A_rnd()*s, cy=A_rnd()*s, r=18+A_rnd()*46;
+      var g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0,A_rnd()>0.5?A_shade(base,16):A_shade(base,-16));
+      g.addColorStop(1,"rgba(0,0,0,0)");
+      x.globalAlpha=0.20; x.fillStyle=g;
+      x.beginPath(); x.arc(cx,cy,r,0,7); x.fill();
+    }
+    x.lineCap="round";
+    for(var j=0;j<3200;j++){
+      var px=A_rnd()*s, py=A_rnd()*s, len=4+A_rnd()*6, ang=Math.PI/2+(A_rnd()-0.5)*0.45;
+      x.strokeStyle=A_rnd()>0.5?A_shade(base,20):A_shade(base,-20);
+      x.globalAlpha=0.07+A_rnd()*0.11; x.lineWidth=0.9;
+      x.beginPath(); x.moveTo(px,py);
+      x.lineTo(px+Math.cos(ang)*len,py+Math.sin(ang)*len); x.stroke();
+    }
+    x.globalAlpha=1;
+    if(opts.spots){
+      x.fillStyle=opts.spots;
+      for(var k=0;k<(opts.spotCount||42);k++){
+        x.globalAlpha=0.5+A_rnd()*0.4;
+        x.beginPath();
+        x.ellipse(A_rnd()*s,A_rnd()*s,3.5+A_rnd()*5,2.5+A_rnd()*4,A_rnd()*3,0,7);
+        x.fill();
+      }
+      x.globalAlpha=1;
+    }
+    if(opts.stripes){
+      x.strokeStyle=opts.stripes; x.lineCap="round";
+      for(var m=0;m<9;m++){
+        x.globalAlpha=0.32; x.lineWidth=5+A_rnd()*5;
+        var sx=(m/9)*s+A_rnd()*10;
+        x.beginPath(); x.moveTo(sx,-6);
+        x.bezierCurveTo(sx+14,s*0.33,sx-14,s*0.66,sx+8,s+6); x.stroke();
+      }
+      x.globalAlpha=1;
     }
   });
-  var legs=[];
-  [[-0.24,0.38],[0.24,0.38],[-0.24,-0.4],[0.24,-0.4]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.84,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.06,0.04,0.84,7),fur,0,-0.42,0,leg);
-    aMesh(new THREE.BoxGeometry(0.09,0.07,0.13),MAT_DARK,0,-0.83,0.03,leg);
-    legs.push(leg);
+}
+function A_scaleTex(base,line){
+  A_seed=23;
+  return A_canvasTex(256,function(x,s){
+    x.fillStyle=base; x.fillRect(0,0,s,s);
+    var r=17;
+    for(var row=0;row<s/r+2;row++)for(var col=0;col<s/r+2;col++){
+      var cx=col*r*1.6+(row%2?r*0.8:0), cy=row*r*0.95;
+      x.fillStyle=A_shade(base,Math.round((A_rnd()-0.5)*34));
+      x.strokeStyle=line; x.lineWidth=2.4;
+      x.beginPath(); x.arc(cx,cy,r,0.15*Math.PI,0.85*Math.PI); x.closePath();
+      x.fill(); x.stroke();
+    }
   });
-  var tail=aMesh(new THREE.ConeGeometry(0.11,0.34,8),MAT_CREAM,0,1.2,-0.7,g);
-  tail.rotation.x=Math.PI*0.88;
-  g.scale.setScalar(scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,neck:neck,legs:legs,tail:tail,ears:ears,head:head,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
+}
+function A_featherTex(base,line){
+  A_seed=31;
+  return A_canvasTex(256,function(x,s){
+    x.fillStyle=base; x.fillRect(0,0,s,s);
+    var w=34, h=46;
+    for(var row=-1;row<s/(h*0.62)+1;row++)
+      for(var col=-1;col<s/(w*0.82)+1;col++){
+        var cx=col*w*0.82+(row%2?w*0.41:0), cy=row*h*0.62;
+        x.fillStyle=A_shade(base,Math.round((A_rnd()-0.5)*24));
+        x.strokeStyle=line; x.lineWidth=1.6;
+        x.beginPath();
+        x.moveTo(cx,cy);
+        x.bezierCurveTo(cx+w*0.52,cy+h*0.18,cx+w*0.46,cy+h*0.72,cx,cy+h);
+        x.bezierCurveTo(cx-w*0.46,cy+h*0.72,cx-w*0.52,cy+h*0.18,cx,cy);
+        x.closePath(); x.fill(); x.stroke();
+        x.globalAlpha=0.4; x.strokeStyle=line; x.lineWidth=1.3;
+        x.beginPath(); x.moveTo(cx,cy+3); x.lineTo(cx,cy+h-3); x.stroke();
+        x.globalAlpha=0.22; x.lineWidth=1;
+        for(var b=1;b<=4;b++){
+          var by=cy+h*b/5, bw=w*0.34*Math.sin(Math.PI*b/5.4);
+          x.beginPath();
+          x.moveTo(cx,by); x.lineTo(cx-bw,by+h*0.14);
+          x.moveTo(cx,by); x.lineTo(cx+bw,by+h*0.14);
+          x.stroke();
+        }
+        x.globalAlpha=1;
+      }
+  });
+}
+function A_shellTex(base,line){
+  A_seed=41;
+  return A_canvasTex(256,function(x,s){
+    x.fillStyle=base; x.fillRect(0,0,s,s);
+    var r=30;
+    for(var row=0;row<6;row++)for(var col=0;col<6;col++){
+      var cx=col*r*1.55+(row%2?r*0.78:0), cy=row*r*1.32;
+      x.fillStyle=A_shade(base,Math.round((A_rnd()-0.5)*30));
+      x.strokeStyle=line; x.lineWidth=4;
+      x.beginPath();
+      for(var k=0;k<6;k++){
+        var a=Math.PI/3*k+Math.PI/6;
+        var px=cx+Math.cos(a)*r*0.92, py=cy+Math.sin(a)*r*0.92;
+        if(k===0)x.moveTo(px,py); else x.lineTo(px,py);
+      }
+      x.closePath(); x.fill(); x.stroke();
+      x.globalAlpha=0.35; x.fillStyle=A_shade(base,34);
+      x.beginPath(); x.arc(cx,cy,r*0.34,0,7); x.fill(); x.globalAlpha=1;
+    }
+  });
+}
+function A_grassTex(){
+  A_seed=53;
+  return A_canvasTex(512,function(x,s){
+    x.fillStyle="#63954a"; x.fillRect(0,0,s,s);
+    for(var i=0;i<140;i++){
+      var cx=A_rnd()*s, cy=A_rnd()*s, r=20+A_rnd()*60;
+      var g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+      g.addColorStop(0,A_rnd()>0.5?"#6da352":"#4e7d3a"); g.addColorStop(1,"rgba(0,0,0,0)");
+      x.globalAlpha=0.28; x.fillStyle=g;
+      x.beginPath(); x.arc(cx,cy,r,0,7); x.fill();
+    }
+    x.lineCap="round";
+    for(var j=0;j<2600;j++){
+      var px=A_rnd()*s, py=A_rnd()*s, len=4+A_rnd()*7;
+      x.strokeStyle=["#6fa354","#598c42","#7cb25e","#63954a"][Math.floor(A_rnd()*4)];
+      x.globalAlpha=0.16+A_rnd()*0.24; x.lineWidth=2.4;
+      x.beginPath(); x.moveTo(px,py);
+      x.quadraticCurveTo(px+(A_rnd()-0.5)*4,py-len*0.6,px+(A_rnd()-0.5)*7,py-len);
+      x.stroke();
+    }
+    x.globalAlpha=1;
+  });
+}
+
+/* ============ materiais e peças lisas ============ */
+function A_mat(color,opts){
+  opts=opts||{};
+  var m=new THREE.MeshStandardMaterial({
+    color:color, roughness:opts.rough!==undefined?opts.rough:0.88,
+    metalness:0, map:opts.map||null,
+    emissive:opts.emissive||0x000000, emissiveIntensity:opts.ei||1,
+    transparent:!!opts.transparent, opacity:opts.opacity!==undefined?opts.opacity:1,
+    side:opts.double?THREE.DoubleSide:THREE.FrontSide
+  });
+  m.userData.base=new THREE.Color(color);
+  m.userData.tone=opts.tone!==false;
+  return m;
+}
+function A_furMat(base,opts){
+  opts=opts||{};
+  var m=A_mat(0xffffff,{map:A_furTex(base,opts),rough:0.94});
+  m.userData.base=new THREE.Color(0xffffff);
+  m.userData.furBase=base;
+  return m;
+}
+function A_ell(parent,material,x,y,z,rx,ry,rz){
+  var m=new THREE.Mesh(new THREE.SphereGeometry(1,20,14),material);
+  m.position.set(x,y,z); m.scale.set(rx,ry,rz);
+  m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+function A_cap(parent,material,x,y,z,r,len){
+  var m=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,5,10),material);
+  m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+function A_drop(parent,material,x,y,z,len,r,flat){
+  var pts=[];
+  for(var i=0;i<=14;i++){
+    var t=i/14;
+    var rr=r*Math.sin(Math.PI*Math.pow(t,0.72))*(1-t*0.25);
+    pts.push(new THREE.Vector2(Math.max(rr,0.001),t*len));
+  }
+  var m=new THREE.Mesh(new THREE.LatheGeometry(pts,12),material);
+  m.position.set(x,y,z); m.scale.z=flat||1;
+  m.castShadow=true;
+  parent.add(m); return m;
+}
+function A_taperedTube(parent,material,points,r0,r1){
+  var curve=new THREE.CatmullRomCurve3(points.map(function(p){
+    return new THREE.Vector3(p[0],p[1],p[2]);
+  }));
+  var segs=16, radial=8, frames=curve.computeFrenetFrames(segs,false);
+  var pos=[],norm=[],idx=[],uv=[];
+  for(var i=0;i<=segs;i++){
+    var t=i/segs, p=curve.getPointAt(t);
+    var r=r0+(r1-r0)*t;
+    var N=frames.normals[i], B=frames.binormals[i];
+    for(var j=0;j<=radial;j++){
+      var a=j/radial*Math.PI*2;
+      var nx=Math.cos(a)*N.x+Math.sin(a)*B.x;
+      var ny=Math.cos(a)*N.y+Math.sin(a)*B.y;
+      var nz=Math.cos(a)*N.z+Math.sin(a)*B.z;
+      pos.push(p.x+nx*r,p.y+ny*r,p.z+nz*r);
+      norm.push(nx,ny,nz); uv.push(j/radial,t*3);
+    }
+  }
+  for(var a2=0;a2<segs;a2++)for(var b2=0;b2<radial;b2++){
+    var q=a2*(radial+1)+b2;
+    idx.push(q,q+radial+1,q+1, q+1,q+radial+1,q+radial+2);
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  g.setAttribute("normal",new THREE.Float32BufferAttribute(norm,3));
+  g.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  g.setIndex(idx);
+  var m=new THREE.Mesh(g,material);
+  m.castShadow=true;
+  parent.add(m); return m;
+}
+var A_eyeDark=A_mat(0x241a12,{rough:0.18,tone:false});
+var A_eyeWhite=A_mat(0xffffff,{rough:0.25,tone:false});
+var A_noseMat=A_mat(0x3a2620,{rough:0.35,tone:false});
+function A_eye(parent,x,y,z,r,iris){
+  var g=new THREE.Group(); g.position.set(x,y,z); parent.add(g);
+  if(iris){
+    A_ell(g,A_eyeWhite,0,0,0,r,r*1.08,r*0.62);
+    A_ell(g,A_mat(iris,{rough:0.25,tone:false}),0,0,r*0.42,r*0.62,r*0.68,r*0.4);
+    A_ell(g,A_eyeDark,0,0,r*0.66,r*0.34,r*0.4,r*0.26);
+  }else{
+    A_ell(g,A_eyeDark,0,0,0,r,r*1.12,r*0.8);
+  }
+  var hl=A_ell(g,A_mat(0xffffff,{rough:0.1,tone:false,emissive:0xffffff,ei:0.55}),
+    r*0.34,r*0.4,r*0.72,r*0.3,r*0.3,r*0.18);
+  hl.castShadow=false;
+  g.userData.isEye=true;
+  return g;
+}
+function A_blush(parent,x,y,z,r){
+  var m=A_ell(parent,A_mat(0xf2a08c,{rough:1,tone:false,transparent:true,opacity:0.5}),
+    x,y,z,r,r*0.62,r*0.3);
+  m.castShadow=false; return m;
+}
+function A_glowSprite(color,size,opacity){
+  var tex=A_canvasTex(128,function(x,s){
+    var g=x.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+    g.addColorStop(0,"rgba(255,255,255,1)");
+    g.addColorStop(0.35,"rgba(255,255,255,0.55)");
+    g.addColorStop(1,"rgba(255,255,255,0)");
+    x.fillStyle=g; x.fillRect(0,0,s,s);
+  });
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({
+    map:tex,color:color,transparent:true,opacity:opacity,
+    depthWrite:false,fog:false}));
+  sp.scale.set(size,size,1);
+  return sp;
+}
+function A_baseColorOf(m){
+  if(m&&m.userData&&m.userData.furBase)
+    return new THREE.Color(m.userData.furBase);
+  if(m&&m.userData&&m.userData.base)return m.userData.base.clone();
+  return new THREE.Color(0xffffff);
+}
+function A_tintRatio(target,base){
+  function ch(t,b){ return Math.max(0,Math.min(3,t/Math.max(b,0.02))); }
+  return new THREE.Color(ch(target.r,base.r),
+    ch(target.g,base.g),ch(target.b,base.b));
+}
+/* paleta de tons pra peca esculpida com a textura original:
+   manto um tiquinho mais escuro, lateral na cor, barriga
+   virando pra cor da barriga sem perder pintinhas/listras */
+function A_tintPal(fur,belly){
+  var top=new THREE.Color(0.93,0.93,0.93);
+  var side=new THREE.Color(1,1,1);
+  var under=belly?A_tintRatio(A_baseColorOf(belly),A_baseColorOf(fur))
+    :new THREE.Color(1.03,1.03,1.03);
+  return [top,side,under];
+}
+function A_tintPalHex(furHex,bellyHex){
+  return [new THREE.Color(0.93,0.93,0.93),new THREE.Color(1,1,1),
+    bellyHex?A_tintRatio(new THREE.Color(bellyHex),
+      new THREE.Color(furHex)):new THREE.Color(1.03,1.03,1.03)];
+}
+var A_PAL_FLAT=[new THREE.Color(0.95,0.95,0.95),
+  new THREE.Color(1,1,1),new THREE.Color(1.02,1.02,1.02)];
+function A_sculptVersion(m){
+  var c=m.clone();
+  c.vertexColors=true;
+  c.userData={base:m.userData.base?m.userData.base.clone()
+      :new THREE.Color(0xffffff),
+    tone:m.userData.tone,furBase:m.userData.furBase};
+  return c;
+}
+/* peca esculpida a partir de estacoes [x,y,z,raioX,raioY],
+   com a paleta de tons por cima da textura do material */
+function A_sculptPiece(parent,material,pal,stations,opts){
+  return A_sculpt(parent,A_sculptVersion(material),
+    stations.map(function(s){
+      return [s[0],s[1],s[2],s[3],s[4],pal[0],pal[1],pal[2]];
+    }),opts);
+}
+function A_quadruped(o){
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=o.bodyY; g.add(body);
+  var fur=o.fur, belly=o.belly||fur;
+  var pal=A_tintPal(fur,o.belly);
+  var Rx=o.bodyRx, Ry=o.bodyRy, Rz=o.bodyRz;
+  var chest=o.chest||0.96, chestRy=o.chestRy||1, waist=o.waist||1;
+  A_sculptPiece(body,fur,pal,[
+    [0,Ry*0.02,-Rz*1.04,0.02,0.02],
+    [0,0,-Rz*0.88,Rx*0.72,Ry*0.78],
+    [0,0,-Rz*0.55,Rx*0.97,Ry*1.0],
+    [0,Ry*0.02,-Rz*0.15,Rx*waist,Ry*1.02],
+    [0,Ry*(o.hump?0.2:0.06),Rz*0.3,Rx*chest,
+      Ry*(o.hump?1.14:1.0)*chestRy],
+    [0,Ry*0.12,Rz*0.62,Rx*chest*0.94,Ry*0.94*chestRy],
+    [0,Ry*0.2,Rz*0.88,Rx*0.68,Ry*0.76],
+    [0,Ry*0.3,Rz*1.06,Rx*0.42,Ry*0.52]
+  ],{uvLen:3});
+
+  /* pescoco + cabeca, pecas lisas encaixadas */
+  var neck=new THREE.Group();
+  neck.position.set(0,o.bodyRy*0.42,o.bodyRz*0.86);
+  neck.rotation.x=o.neckTilt!==undefined?o.neckTilt:-0.35;
+  body.add(neck);
+  var neckTop=o.neckLen*(o.neckFrac||1);
+  A_sculptPiece(neck,fur,pal,[
+    [0,-o.neckR*0.95,-o.neckR*0.3,o.neckR*1.28,o.neckR*1.38],
+    [0,neckTop*0.3,0,o.neckR*1.06,o.neckR*1.14],
+    [0,neckTop*0.72,0,o.neckR*0.94,o.neckR*1.0],
+    [0,neckTop+o.headR*0.32,o.headR*0.08,o.headR*0.66,o.headR*0.7]
+  ],{uvLen:1.6});
+  var head=new THREE.Group();
+  head.position.set(0,o.neckLen+o.headR*0.55,o.headR*0.28);
+  head.rotation.x=-(o.neckTilt!==undefined?o.neckTilt:-0.35)*0.82;
+  neck.add(head);
+  var R=o.headR;
+  A_sculptPiece(head,fur,pal,[
+    [0,-R*0.05,-R*1.02,0.02,0.02],
+    [0,0,-R*0.62,R*0.86,R*0.92],
+    [0,0,-R*0.1,R*0.96,R*1.0],
+    [0,-R*0.04,R*0.42,R*0.88,R*0.9],
+    [0,-R*0.14,R*0.78,R*0.66,R*0.68],
+    [0,-R*0.24,R*1.04,R*0.4,R*0.42]
+  ],{uvLen:2});
+  /* focinho afinando ate o nariz, na cor dele */
+  var muzzle=new THREE.Group();
+  muzzle.position.set(0,-o.headR*0.3,o.headR*0.78); head.add(muzzle);
+  var mw=o.muzzleW, ml=o.muzzleLen;
+  A_sculptPiece(muzzle,o.muzzleMat||belly,A_PAL_FLAT,[
+    [0,R*0.08,-R*0.38,mw*1.08,mw*0.98],
+    [0,0,0,mw,mw*0.86],
+    [0,-mw*0.04,ml*0.55,mw*0.82,mw*0.7],
+    [0,0,ml*0.92,mw*0.5,mw*0.46],
+    [0,mw*0.06,ml*1.06,0.02,0.02]
+  ],{uvLen:1.2});
+  if(o.nose!==null)
+    A_ell(muzzle,o.noseMat||A_noseMat,0,mw*0.24,ml*0.94,
+      mw*0.42,mw*0.32,mw*0.36);
+  if(o.mouth!==false){
+    var mo=A_taperedTube(muzzle,A_mat(0x5a3a30,{rough:0.7,tone:false}),
+      [[-mw*0.36,-mw*0.4,ml*0.78],
+       [0,-mw*0.52,ml*0.9],
+       [mw*0.36,-mw*0.4,ml*0.78]],0.012,0.012);
+    mo.castShadow=false;
+  }
+  /* olhos bem na superficie, virados pra fora */
+  var eyes=[
+    A_eye(head,-R*0.56,R*0.18,R*0.72,o.eyeR,o.iris),
+    A_eye(head, R*0.56,R*0.18,R*0.72,o.eyeR,o.iris)
+  ];
+  eyes.forEach(function(e,i){ e.rotation.y=(i?1:-1)*0.5; });
+  if(o.blush){
+    A_blush(head,-R*0.8,-R*0.28,R*0.58,R*0.24);
+    A_blush(head, R*0.8,-R*0.28,R*0.58,R*0.24);
+  }
+  /* orelhas desenhadas, que nem as do lobo e do urso */
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ear=new THREE.Group();
+    ear.position.set(side*R*0.6,R*0.74,-R*0.06);
+    head.add(ear);
+    var innerMat=o.innerEar||belly;
+    if(o.earStyle==="round"){
+      var ro=A_plume(null,ear,fur,o.earSize*1.7,o.earSize*1.9,0.055);
+      ro.rotation.z=side*-0.3;
+      var ri=A_plume(null,ear,innerMat,o.earSize*1.05,o.earSize*1.15,0.04);
+      ri.position.set(side*-0.01,o.earSize*0.28,0.04);
+      ri.rotation.z=side*-0.3;
+    }else if(o.earStyle==="pointy"){
+      var po=A_plume(null,ear,fur,o.earSize*2.05,o.earSize*1.2,0.05,0,true);
+      po.rotation.set(-0.12,side*0.16,side*-0.2);
+      var pi=A_plume(null,ear,innerMat,o.earSize*1.35,o.earSize*0.72,0.035,0,true);
+      pi.position.set(side*-0.008,o.earSize*0.26,0.038);
+      pi.rotation.set(-0.12,side*0.16,side*-0.2);
+    }else if(o.earStyle==="floppy"){
+      var fo=A_plume(null,ear,fur,o.earSize*2.2,o.earSize*1.15,0.05);
+      fo.rotation.z=side*2.55;
+    }else if(o.earStyle==="long"){
+      var lo=A_plume(null,ear,fur,o.earSize*3.2,o.earSize*1.05,0.05);
+      lo.rotation.z=side*-0.13;
+      var li=A_plume(null,ear,innerMat,o.earSize*2.45,o.earSize*0.62,0.035);
+      li.position.set(side*-0.008,o.earSize*0.3,0.04);
+      li.rotation.z=side*-0.13;
+    }
+    ear.userData.baseZ=ear.rotation.z;
+    ear.userData.baseX=ear.rotation.x;
+    ears.push(ear);
+  });
+  /* pernas esculpidas: ombro/quadril -> joelho -> patinha */
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    hip.position.set(side*o.bodyRx*0.56,-o.bodyRy*0.5,
+      front?o.bodyRz*0.58:-o.bodyRz*0.6);
+    body.add(hip);
+    var legLen=o.legLen*(front?(o.frontLegMul||1):(o.hindLegMul||1));
+    var upperLen=legLen*0.52, lowerLen=legLen*0.5, lr=o.legR;
+    A_sculptPiece(hip,fur,pal,[
+      [0,upperLen*0.3,front?0:-lr*0.35,lr*1.3,lr*1.55],
+      [0,-upperLen*0.35,front?0:-lr*0.2,lr*1.18,lr*1.38],
+      [0,-upperLen,0,lr*0.92,lr*1.02]
+    ],{segs:24,uvLen:1.3});
+    var knee=new THREE.Group(); knee.position.y=-upperLen; hip.add(knee);
+    A_sculptPiece(knee,o.legMat||fur,A_PAL_FLAT,[
+      [0,lowerLen*0.16,0,lr*0.98,lr*1.06],
+      [0,-lowerLen*0.45,lr*0.08,lr*0.86,lr*0.94],
+      [0,-lowerLen+lr*0.55,lr*0.28,lr*0.88,lr*0.98]
+    ],{segs:20,uvLen:1.1});
+    A_ell(knee,o.pawMat||fur,0,-lowerLen+lr*0.34,lr*0.45,
+      lr*0.98,lr*0.62,lr*1.32);
+    if(o.hoof){
+      A_ell(knee,o.hoof,0,-lowerLen+lr*0.32,lr*0.5,
+        lr*0.92,lr*0.66,lr*1.1);
+    }
+    if(o.toes){
+      [-0.55,0,0.55].forEach(function(tx){
+        A_ell(knee,o.pawMat||fur,tx*lr,-lowerLen+lr*0.3,lr*1.72,
+          lr*0.34,lr*0.3,lr*0.42).castShadow=false;
+      });
+    }
+    legs.push({hip:hip,knee:knee,front:front,side:side,
+      phase:(front?(side>0?0:Math.PI):(side>0?Math.PI:0))});
+  });
+  return {group:g,body:body,head:head,neck:neck,muzzle:muzzle,
+    legs:legs,ears:ears,eyes:eyes,tail:null,wings:[],extra:{}};
+}
+function A_addTail(parts,material,points,r0,r1,tipMat,tipScale){
+  var tail=new THREE.Group();
+  tail.position.set(points[0][0],points[0][1],points[0][2]);
+  parts.body.add(tail);
+  var rel=points.map(function(p){
+    return [p[0]-points[0][0],p[1]-points[0][1],p[2]-points[0][2]];
+  });
+  /* base do rabo nasce dentro do corpo, sem peça solta */
+  rel=[[0,0,0.24]].concat(rel);
+  A_taperedTube(tail,material,rel,r0,r1);
+  if(tipMat){
+    var last=rel[rel.length-1];
+    A_ell(tail,tipMat,last[0],last[1],last[2],
+      r1*(tipScale||1.7),r1*(tipScale||1.7),r1*(tipScale||1.7)*1.25);
+  }
+  parts.tail=tail;
+  return tail;
+}
+function A_antlers(head,material,size,spread,bend){
+  /* bend = o quanto a galhada curva pra trás conforme sobe */
+  bend=bend||0;
+  [-1,1].forEach(function(side){
+    var base=[side*size*0.34,size*0.82,-size*0.12];
+    A_taperedTube(head,material,[
+      base,
+      [side*size*spread,size*1.55,-size*(0.34+bend*0.45)],
+      [side*size*(spread+0.34),size*2.35,-size*(0.5+bend)],
+      [side*size*(spread+0.3),size*3.05,-size*(0.42+bend*1.35)]
+    ],size*0.13,size*0.045);
+    A_taperedTube(head,material,[
+      [side*size*spread*0.92,size*1.42,-size*(0.3+bend*0.4)],
+      [side*size*(spread+0.1),size*1.95,size*(0.28-bend*0.35)]
+    ],size*0.085,size*0.035);
+    A_taperedTube(head,material,[
+      [side*size*(spread+0.3),size*2.25,-size*(0.48+bend*0.95)],
+      [side*size*(spread+0.62),size*2.8,-size*(0.06+bend*0.8)]
+    ],size*0.075,size*0.03);
+    A_taperedTube(head,material,[
+      [side*size*(spread+0.32),size*2.72,-size*(0.46+bend*1.2)],
+      [side*size*(spread+0.08),size*3.3,-size*(0.02+bend*1.1)]
+    ],size*0.06,size*0.026);
+  });
+}
+
+function A_mooseAntlers(head,material){
+  /* galhada grande, aberta e ramificada, com o desenho dos galhos
+     e espaços vazios entre as pontas — nada de pá fechada */
+  [-1,1].forEach(function(side){
+    function branch(pts,r0,r1){
+      A_taperedTube(head,material,pts.map(function(p){
+        return [side*p[0],p[1],p[2]];
+      }),r0,r1);
+    }
+    /* haste principal subindo e curvando pra trás */
+    branch([[0.1,0.2,-0.02],[0.3,0.38,-0.08],[0.52,0.62,-0.16],
+            [0.66,0.92,-0.24],[0.7,1.24,-0.28]],0.055,0.02);
+    /* galho de fora, abrindo a galhada */
+    branch([[0.52,0.62,-0.16],[0.78,0.78,-0.2],[0.96,1.04,-0.24]],
+      0.04,0.016);
+    /* ponta da testa, virada pra frente */
+    branch([[0.24,0.34,-0.02],[0.34,0.48,0.16],[0.36,0.67,0.24]],
+      0.04,0.014);
+    /* pontas subindo dos galhos */
+    branch([[0.38,0.5,-0.12],[0.33,0.8,-0.1]],0.036,0.013);
+    branch([[0.44,0.52,-0.14],[0.69,0.59,-0.16]],0.034,0.013);
+    branch([[0.58,0.74,-0.19],[0.62,1.06,-0.2]],0.034,0.013);
+    branch([[0.68,1.05,-0.26],[0.57,1.36,-0.28]],0.03,0.012);
+    branch([[0.82,0.86,-0.22],[0.93,1.16,-0.24]],0.03,0.012);
+    branch([[0.92,0.98,-0.24],[1.09,1.18,-0.26]],0.028,0.011);
+  });
+}
+
+
+/* ============ os bichinhos ============ */
+function A_buildAlbino(){
+  var fur=A_furMat("#f7f3ea",{seed:201,spots:"#ffffff",spotCount:26});
+  fur.emissive=new THREE.Color(0xfff6e0); fur.emissiveIntensity=0.34;
+  var belly=A_mat(0xffffff,{rough:0.9,emissive:0xfff6e0,ei:0.3});
+  var p=A_quadruped({
+    fur:fur,belly:null,bodyY:1.08,bodyRx:0.27,bodyRy:0.35,bodyRz:0.68,
+    neckLen:0.46,neckR:0.19,neckTilt:0.28,headR:0.25,
+    muzzleW:0.13,muzzleLen:0.3,eyeR:0.052,iris:0x9fd4e8,
+    earStyle:"pointy",earSize:0.13,innerEar:A_mat(0xf3d9d4,{rough:0.9}),
+    chest:1.42,chestRy:1.25,waist:0.87,neckFrac:0.5,
+    legLen:0.78,legR:0.1,frontLegMul:1.22,hindLegMul:0.98,
+    hoof:A_mat(0xd9c9a8,{rough:0.5})
+  });
+  /* tronco um pouco na vertical, imponente: o peito sobe, a parte
+     de trás fica mais baixa e as patas compensam a inclinação do
+     corpo, pra ficarem retinhas e firmes no chão */
+  p.extra.baseLean=-0.22;
+  p.legs.forEach(function(l){
+    l.hip.position.x=l.side*0.19;
+    l.hip.position.z=l.front?0.42:-0.46;
+    l.baseX=0.22;
+  });
+  /* pescoço em duas articulações: a base dobra junto do peito e a
+     parte de cima dobra junto da cabeça, então ele curva suave em
+     vez de girar como um bastão rígido com a cabeça torcendo no topo.
+     YXZ faz o olhar pro lado dobrar o pescoço pro lado, sem torcer */
+  p.neck.rotation.order="YXZ";
+  /* pescoço nascendo do peito e inclinado pra frente, não pra trás */
+  p.neck.position.set(0,0.12,0.52);
+  var upperNeck=new THREE.Group();
+  upperNeck.position.set(0,0.28,0);
+  upperNeck.rotation.order="YXZ";
+  p.neck.add(upperNeck);
+  p.neck.remove(p.head);
+  p.head.position.y-=0.28;
+  p.head.rotation.order="YXZ";
+  p.head.rotation.x=-0.3;
+  upperNeck.add(p.head);
+  /* parte de cima do pescoço esculpida, afinando da base pra
+     cabeça e escondendo a junta quando ele dobra */
+  A_sculptPiece(upperNeck,fur,A_PAL_FLAT,[
+    [0,-0.16,-0.01,0.2,0.225],
+    [0,0.08,0,0.178,0.205],
+    [0,0.27,0.04,0.15,0.17],
+    [0,0.4,0.07,0.12,0.14]
+  ],{uvLen:1.4});
+  p.extra.deer=true;
+  p.extra.baseScale=1.22;
+  p.extra.upperNeck=upperNeck;
+  p.extra.neckBaseX=p.neck.rotation.x;
+  p.extra.headBaseX=p.head.rotation.x;
+  p.extra.anim={time:0,phase:0,move:0,run:0,look:0,lookTarget:0,
+    lookPitch:0,lookPitchTarget:0,nextLook:2.8,lookIndex:0};
+  /* o tronco esculpido já vem com o peitoral bem grande e mais
+     largo na frente, a cintura afinando antes das patas
+     traseiras e a garupa arredondada atrás (chest/waist) */
+  A_mooseAntlers(p.head,A_mat(0xe9dfc8,
+    {rough:0.55,emissive:0xfff2d0,ei:0.22,double:true}));
+  A_addTail(p,fur,[[0,0.12,-0.66],[0,0.2,-0.8],[0,0.12,-0.88]],0.075,0.045,belly,1.4);
+  var glow=A_glowSprite(0xfff3d0,3.4,0.34); glow.position.y=1.35; p.group.add(glow);
+  p.extra.glow=glow;
+  /* pontinhos de luz ao redor */
+  p.extra.motes=[];
+  A_seed=211;
+  for(var i=0;i<16;i++){
+    var m=A_glowSprite(0xfff0c0,0.16,0.8);
+    m.userData={a:A_rnd()*Math.PI*2,r:0.7+A_rnd()*0.9,h:0.4+A_rnd()*1.7,s:0.4+A_rnd()*0.7};
+    p.group.add(m); p.extra.motes.push(m);
+  }
+  return p;
+}
+/* Corpo esculpido numa peca so: uma espinha curva com o raio
+   mudando ao longo dela (garupa, cintura, peito, pescoco,
+   focinho), secao oval e cor pintada no vertice (manto em
+   cima, lateral no meio, barriga embaixo). Nada de bola
+   sobre bola com emenda aparecendo.
+   station = [x,y,z, raioX, raioY, corTopo, corLado, corBarriga] */
+function A_sculptMat(base,seedVal,feather){
+  var m=A_mat(0xffffff,{map:feather
+    ?A_featherTex("#f4f4f4","#cfcfcf")
+    :A_furTex("#f2f2f2",{seed:seedVal}),rough:0.92});
+  m.vertexColors=true;
+  return m;
+}
+function A_smooth01(a,b,v){
+  var t=Math.max(0,Math.min(1,(v-a)/(b-a)));
+  return t*t*(3-2*t);
+}
+function A_catmull(p0,p1,p2,p3,t){
+  var t2=t*t,t3=t2*t;
+  return 0.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t2
+    +(-p0+3*p1-3*p2+p3)*t3);
+}
+function A_sculpt(parent,material,stations,opts){
+  opts=opts||{};
+  var segs=opts.segs||36, radial=opts.radial||20;
+  var curve=new THREE.CatmullRomCurve3(stations.map(function(s){
+    return new THREE.Vector3(s[0],s[1],s[2]);
+  }),false,"catmullrom",0.5);
+  var cols=stations.map(function(s){
+    return [new THREE.Color(s[5]),new THREE.Color(s[6]),
+      new THREE.Color(s[7])];
+  });
+  function stationAt(u){
+    var f=u*(stations.length-1);
+    var i=Math.min(stations.length-2,Math.floor(f));
+    var t=f-i;
+    function pick(idx,comp){
+      var a=stations[Math.max(0,i-1)][comp],
+          b=stations[i][comp], c=stations[i+1][comp],
+          d=stations[Math.min(stations.length-1,i+2)][comp];
+      return A_catmull(a,b,c,d,t);
+    }
+    var pal=[0,1,2].map(function(k){
+      return cols[i][k].clone().lerp(cols[i+1][k],t);
+    });
+    return {rx:Math.max(0.008,pick(0,3)),ry:Math.max(0.008,pick(0,4)),
+      pal:pal};
+  }
+  var pos=[],col=[],uv=[],idx=[];
+  var X=new THREE.Vector3(1,0,0);
+  for(var i=0;i<=segs;i++){
+    var u=i/segs;
+    var c=curve.getPoint(u);
+    var tan=curve.getTangent(u).normalize();
+    var yAxis=new THREE.Vector3().crossVectors(tan,X);
+    if(yAxis.lengthSq()<0.01)yAxis.set(0,0,1);
+    yAxis.normalize();
+    var xAxis=new THREE.Vector3().crossVectors(yAxis,tan).normalize();
+    var st=stationAt(u);
+    for(var j=0;j<=radial;j++){
+      var a=j/radial*Math.PI*2;
+      var ca=Math.cos(a), sa=Math.sin(a);
+      var dir=new THREE.Vector3()
+        .addScaledVector(xAxis,ca).addScaledVector(yAxis,sa);
+      pos.push(c.x+xAxis.x*ca*st.rx+yAxis.x*sa*st.ry,
+               c.y+xAxis.y*ca*st.rx+yAxis.y*sa*st.ry,
+               c.z+xAxis.z*ca*st.rx+yAxis.z*sa*st.ry);
+      var v=dir.y;
+      var cc=st.pal[2].clone().lerp(st.pal[1],A_smooth01(-0.55,0.05,v));
+      cc.lerp(st.pal[0],A_smooth01(0.3,0.9,v));
+      if(opts.breast){
+        var bf=A_smooth01(0.15,0.75,dir.z)
+          *(1-A_smooth01(0.25,0.75,dir.y))*opts.breast;
+        cc.lerp(st.pal[2],bf);
+      }
+      col.push(cc.r,cc.g,cc.b);
+      uv.push(j/radial*2,u*(opts.uvLen||4));
+    }
+  }
+  for(var a2=0;a2<segs;a2++)for(var b2=0;b2<radial;b2++){
+    var q=a2*(radial+1)+b2;
+    /* ordem que deixa a face pra fora: invertida, o corpo
+       ficava meio transparente, vendo o lado de dentro */
+    idx.push(q,q+1,q+radial+1, q+1,q+radial+2,q+radial+1);
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+  geo.setAttribute("color",new THREE.Float32BufferAttribute(col,3));
+  geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));
+  geo.setIndex(idx);
+  geo.computeVertexNormals();
+  var mesh=new THREE.Mesh(geo,material);
+  mesh.castShadow=true; mesh.receiveShadow=true;
+  parent.add(mesh);
+  return mesh;
+}
+/* Pena / mecha larga desenhada em curva e extrudada com a
+   borda arredondada: base na origem, ponta em +Y. */
+function A_plume(holder,parent,material,len,wid,thick,amp,pointy){
+  var s=new THREE.Shape();
+  s.moveTo(0,0);
+  if(pointy){
+    s.bezierCurveTo(wid*0.55,len*0.08,wid*0.42,len*0.55,0,len);
+    s.bezierCurveTo(-wid*0.42,len*0.55,-wid*0.55,len*0.08,0,0);
+  }else{
+    s.bezierCurveTo(wid*0.62,len*0.12,wid*0.58,len*0.62,0,len);
+    s.bezierCurveTo(-wid*0.58,len*0.62,-wid*0.62,len*0.12,0,0);
+  }
+  var geo=new THREE.ExtrudeGeometry(s,{
+    depth:thick,bevelEnabled:true,bevelThickness:thick*0.55,
+    bevelSize:Math.min(wid*0.16,thick*0.8),bevelSegments:1,
+    curveSegments:12});
+  geo.translate(0,0,-thick/2);
+  var mesh=new THREE.Mesh(geo,material);
+  mesh.castShadow=true;
+  parent.add(mesh);
+  if(holder)A_registerSwayMesh(holder,mesh,amp||0.05);
+  return mesh;
+}
+function A_pawToes(parent,material,clawMat,y,z,spread,size){
+  [-1.5,-0.5,0.5,1.5].forEach(function(i){
+    A_ell(parent,material,i*spread,y,z,size,size*0.78,size*1.25)
+      .castShadow=false;
+    var claw=A_drop(parent,clawMat,i*spread,y+size*0.18,z+size*0.9,
+      size*1.7,size*0.42,0.7);
+    claw.rotation.x=1.85;
+    claw.castShadow=false;
+  });
+}
+function A_buildBear(){
+  /* urso esculpido: tronco, corcova, pescoco e cabeca em
+     pecas lisas de perfil de urso de verdade, focinho claro
+     pintado na propria peca, pernas grossas e patonas */
+  var fur=A_sculptMat("#7a5636",223);
+  var dark=A_furMat("#7d5836",{seed:231});
+  var clawMat=A_mat(0x3a2c20,{rough:0.45,tone:false});
+  var holder={extra:{}};
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0; g.add(body);
+  var TOP=0x96703f,SIDE=0xa87f52,BELLY=0xb98d58;
+  A_sculpt(body,fur,[
+    [0,0.86,-0.98,0.02,0.02,TOP,SIDE,BELLY],
+    [0,0.85,-0.88,0.34,0.37,TOP,SIDE,BELLY],
+    [0,0.87,-0.62,0.5,0.47,TOP,SIDE,BELLY],
+    [0,0.89,-0.3,0.53,0.5,TOP,SIDE,BELLY],
+    [0,0.91,0.02,0.54,0.51,TOP,SIDE,BELLY],
+    [0,0.95,0.32,0.52,0.51,0x93703f,SIDE,BELLY],
+    [0,0.93,0.56,0.45,0.46,TOP,SIDE,BELLY],
+    [0,0.91,0.76,0.37,0.38,TOP,SIDE,BELLY],
+    [0,0.9,0.92,0.3,0.32,TOP,SIDE,BELLY]
+  ],{uvLen:3});
+  /* cabeca na articulacao do pescoco, focinho clareando
+     na propria peca */
+  var head=new THREE.Group(); head.position.set(0,0.91,0.84); body.add(head);
+  var TAN=0xd3ab77;
+  A_sculpt(head,fur,[
+    [0,0,-0.2,0.26,0.3,TOP,SIDE,BELLY],
+    [0,0.01,0.02,0.3,0.31,TOP,SIDE,0xb98d58],
+    [0,0.02,0.18,0.275,0.28,TOP,0xa87f52,0xc49a68],
+    [0,0,0.3,0.21,0.22,0xa87f52,0xb98d58,TAN],
+    [0,-0.02,0.42,0.165,0.17,TAN,TAN,TAN],
+    [0,-0.03,0.52,0.125,0.13,TAN,TAN,TAN],
+    [0,-0.03,0.58,0.02,0.02,TAN,TAN,TAN]
+  ],{uvLen:2.4});
+  A_ell(head,A_noseMat,0,0.01,0.54,0.09,0.062,0.055);
+  var mouth=A_taperedTube(head,A_mat(0x4a3226,{rough:0.7,tone:false}),
+    [[-0.065,-0.13,0.47],[0,-0.155,0.51],[0.065,-0.13,0.47]],
+    0.011,0.011);
+  mouth.castShadow=false;
+  /* olhos bem na superficie da cabeca esculpida, grandes e
+     virados pra fora, pra nao sumirem dentro da peca */
+  var eyes=[A_eye(head,-0.185,0.12,0.24,0.056),
+            A_eye(head, 0.185,0.12,0.24,0.056)];
+  eyes.forEach(function(e,i){ e.rotation.y=(i?1:-1)*0.55; });
+  /* orelhas redondinhas desenhadas, com dentro claro */
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ear=new THREE.Group();
+    ear.position.set(side*0.2,0.23,0.02);
+    head.add(ear);
+    var outer=A_plume(null,ear,dark,0.17,0.24,0.06);
+    outer.rotation.z=side*-0.35;
+    var inner=A_plume(null,ear,A_mat(0xb98d58,{rough:0.9}),0.1,0.13,0.04);
+    inner.position.set(side*-0.015,0.035,0.045);
+    inner.rotation.z=side*-0.35;
+    ear.userData.baseZ=0; ear.userData.baseX=0;
+    ears.push(ear);
+  });
+  /* pernas grossas esculpidas, patonas com garras */
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    hip.position.set(side*(front?0.3:0.34),front?0.6:0.64,
+      front?0.42:-0.52);
+    body.add(hip);
+    if(front){
+      A_sculpt(hip,fur,[
+        [0,0.12,0,0.21,0.22,SIDE,SIDE,BELLY],
+        [0,-0.08,0.01,0.19,0.2,SIDE,SIDE,BELLY],
+        [0,-0.26,0.02,0.16,0.17,0x8a653e,0x93703f,BELLY]
+      ],{segs:24,uvLen:1.4});
+    }else{
+      A_sculpt(hip,fur,[
+        [0,0.14,-0.06,0.23,0.27,SIDE,SIDE,BELLY],
+        [side*0.02,-0.06,0.04,0.21,0.25,SIDE,SIDE,BELLY],
+        [0,-0.28,0.08,0.16,0.18,0x8a653e,0x93703f,BELLY]
+      ],{segs:24,uvLen:1.4});
+    }
+    var knee=new THREE.Group();
+    knee.position.set(0,front?-0.28:-0.3,front?0.02:0.08);
+    hip.add(knee);
+    A_sculpt(knee,fur,[
+      [0,0.04,0,0.155,0.165,0x8a653e,0x93703f,BELLY],
+      [0,-0.12,0.01,0.145,0.155,0x7d5836,0x86603a,BELLY],
+      [0,-0.24,0.04,0.15,0.14,0x7d5836,0x86603a,BELLY]
+    ],{segs:20,uvLen:1.1});
+    A_ell(knee,dark,0,-0.26,front?0.1:0.13,0.16,0.085,front?0.21:0.26);
+    A_pawToes(knee,dark,clawMat,-0.28,front?0.27:0.34,0.08,0.055);
+    legs.push({hip:hip,knee:knee,front:front,side:side,
+      phase:(front?(side>0?0:Math.PI):(side>0?Math.PI:0))});
+  });
+  var tail=new THREE.Group();
+  tail.position.set(0,0.94,-0.92);
+  body.add(tail);
+  A_sculpt(tail,fur,[
+    [0,0,0.08,0.12,0.12,TOP,SIDE,BELLY],
+    [0,-0.03,-0.08,0.135,0.135,TOP,SIDE,BELLY],
+    [0,-0.12,-0.2,0.02,0.02,TOP,SIDE,BELLY]
+  ],{segs:20,uvLen:1});
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:ears,eyes:eyes,tail:tail,wings:[],
+    extra:{sway:holder.extra.sway,legAmp:0.6}};
+}
+function A_buildWolf(){
+  /* lobo esculpido: peito fundo, cintura fina, pescoco e
+     cabeca em cunha numa peca lisa, juba de mechas largas,
+     pernas compridas e cauda grossa esculpida */
+  var fur=A_sculptMat("#7c8794",233);
+  var dark=A_furMat("#5d6874",{seed:241});
+  var light=A_furMat("#aeb6bf",{seed:239});
+  var clawMat=A_mat(0x2c3138,{rough:0.5,tone:false});
+  var holder={extra:{}};
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0; g.add(body);
+  var TOP=0x6b7681,SIDE=0x99a5b1,BELLY=0xdde2e7;
+  A_sculpt(body,fur,[
+    [0,0.88,-0.82,0.02,0.02,TOP,SIDE,BELLY],
+    [0,0.88,-0.72,0.23,0.27,TOP,SIDE,BELLY],
+    [0,0.89,-0.5,0.29,0.32,TOP,SIDE,BELLY],
+    [0,0.9,-0.2,0.27,0.31,TOP,SIDE,BELLY],
+    [0,0.87,0.1,0.28,0.34,TOP,SIDE,BELLY],
+    [0,0.89,0.36,0.29,0.35,TOP,SIDE,BELLY],
+    [0,0.95,0.56,0.28,0.34,TOP,SIDE,BELLY],
+    [0,1.01,0.72,0.235,0.28,TOP,SIDE,BELLY],
+    [0,1.05,0.84,0.19,0.23,TOP,SIDE,BELLY]
+  ],{uvLen:3});
+  /* cabeca em cunha, focinho clareando na propria peca */
+  var head=new THREE.Group(); head.position.set(0,1.05,0.78); body.add(head);
+  A_sculpt(head,fur,[
+    [0,0,-0.16,0.17,0.21,TOP,SIDE,BELLY],
+    [0,0.02,0.02,0.225,0.24,TOP,SIDE,BELLY],
+    [0,0.03,0.18,0.185,0.2,TOP,0x99a5b1,BELLY],
+    [0,0.01,0.32,0.15,0.16,0xa3aeb9,0xbcc3cb,0xdde2e7],
+    [0,-0.01,0.44,0.105,0.115,0xb0bac3,0xc9d0d7,0xdde2e7],
+    [0,-0.025,0.54,0.075,0.085,0xc9d0d7,0xd3d9df,0xe4e8ec],
+    [0,-0.03,0.61,0.02,0.02,0xd3d9df,0xd3d9df,0xe4e8ec]
+  ],{uvLen:2.4});
+  A_ell(head,A_noseMat,0,0,0.58,0.062,0.048,0.05);
+  var mouth=A_taperedTube(head,A_mat(0x3a3230,{rough:0.7,tone:false}),
+    [[-0.05,-0.11,0.48],[0,-0.13,0.52],[0.05,-0.11,0.48]],
+    0.009,0.009);
+  mouth.castShadow=false;
+  /* olhos bem na superficie da cabeca esculpida, grandes e
+     virados pra fora, pra nao sumirem dentro da peca */
+  var eyes=[A_eye(head,-0.135,0.095,0.22,0.053,0xd88a2e),
+            A_eye(head, 0.135,0.095,0.22,0.053,0xd88a2e)];
+  eyes.forEach(function(e,i){ e.rotation.y=(i?1:-1)*0.55; });
+  [-1,1].forEach(function(side){
+    var brow=A_ell(head,dark,side*0.13,0.175,0.21,0.08,0.026,0.04);
+    brow.rotation.z=side*0.36;
+    brow.rotation.y=side*-0.2;
+  });
+  /* orelhas triangulares desenhadas, em pe */
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ear=new THREE.Group();
+    ear.position.set(side*0.13,0.2,0.0);
+    head.add(ear);
+    var outer=A_plume(null,ear,dark,0.26,0.17,0.055,0,true);
+    outer.rotation.set(-0.16,side*0.18,side*-0.2);
+    var inner=A_plume(null,ear,A_mat(0xc9a49a,{rough:0.9}),0.17,0.1,0.04,0,true);
+    inner.position.set(side*-0.008,0.03,0.04);
+    inner.rotation.set(-0.16,side*0.18,side*-0.2);
+    ear.userData.baseZ=0; ear.userData.baseX=0;
+    ears.push(ear);
+  });
+  /* pernas compridas e secas esculpidas */
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    hip.position.set(side*(front?0.17:0.2),front?0.62:0.68,
+      front?0.38:-0.5);
+    body.add(hip);
+    if(front){
+      A_sculpt(hip,fur,[
+        [0,0.14,0,0.13,0.15,SIDE,SIDE,BELLY],
+        [0,-0.1,0.01,0.105,0.12,SIDE,SIDE,BELLY],
+        [0,-0.3,0.02,0.085,0.095,0x99a5b1,0xa3aeb9,BELLY]
+      ],{segs:24,uvLen:1.6});
+    }else{
+      A_sculpt(hip,fur,[
+        [0,0.16,-0.08,0.16,0.22,TOP,SIDE,BELLY],
+        [side*0.02,-0.08,0.06,0.15,0.2,SIDE,SIDE,BELLY],
+        [0,-0.32,0.12,0.095,0.11,SIDE,0xa3aeb9,BELLY]
+      ],{segs:24,uvLen:1.6});
+    }
+    var knee=new THREE.Group();
+    knee.position.set(0,front?-0.32:-0.34,front?0.02:0.12);
+    hip.add(knee);
+    if(front){
+      A_sculpt(knee,fur,[
+        [0,0.04,0,0.082,0.09,0xa3aeb9,0xb0bac3,BELLY],
+        [0,-0.14,0.01,0.068,0.075,0xb0bac3,0xc2c9d1,BELLY],
+        [0,-0.26,0.03,0.07,0.07,0xc2c9d1,0xbcc3cb,BELLY]
+      ],{segs:20,uvLen:1.2});
+    }else{
+      A_sculpt(knee,fur,[
+        [0,0.04,0,0.09,0.1,SIDE,0xa3aeb9,BELLY],
+        [0,-0.12,-0.1,0.068,0.075,0xb0bac3,0xc2c9d1,BELLY],
+        [0,-0.26,-0.08,0.07,0.07,0xc2c9d1,0xbcc3cb,BELLY]
+      ],{segs:20,uvLen:1.2});
+    }
+    A_ell(knee,light,0,-0.26,front?0.08:0.0,0.085,0.05,0.14);
+    A_pawToes(knee,light,clawMat,-0.275,front?0.19:0.11,0.045,0.032);
+    legs.push({hip:hip,knee:knee,front:front,side:side,
+      phase:(front?(side>0?0:Math.PI):(side>0?Math.PI:0))});
+  });
+  /* cauda grossa esculpida, caindo atras, ponta clara */
+  var tail=new THREE.Group();
+  tail.position.set(0,0.94,-0.74);
+  body.add(tail);
+  A_sculpt(tail,fur,[
+    [0,0,0.12,0.13,0.14,TOP,SIDE,BELLY],
+    [0,-0.08,-0.16,0.195,0.205,TOP,SIDE,BELLY],
+    [0,-0.28,-0.42,0.185,0.195,TOP,0xa3aeb9,BELLY],
+    [0,-0.48,-0.62,0.13,0.14,0x99a5b1,0xb0bac3,BELLY],
+    [0,-0.6,-0.74,0.02,0.02,0xb0bac3,0xc9d0d7,BELLY]
+  ],{uvLen:2.6});
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:ears,eyes:eyes,tail:tail,wings:[],
+    extra:{sway:holder.extra.sway,tailWag:0.3}};
+}
+function A_buildDeer(){
+  var fur=A_furMat("#b07a45",{seed:251,spots:"#f3e2c2",spotCount:52});
+  var belly=A_furMat("#f0dfc0",{seed:257});
+  var p=A_quadruped({
+    fur:fur,belly:belly,bodyY:0.94,bodyRx:0.33,bodyRy:0.36,bodyRz:0.6,
+    neckLen:0.38,neckR:0.16,neckTilt:-0.48,headR:0.26,
+    muzzleW:0.125,muzzleLen:0.28,eyeR:0.055,iris:0x6b4423,
+    earStyle:"pointy",earSize:0.14,innerEar:A_mat(0xf0c8b8,{rough:0.9}),
+    legLen:0.7,legR:0.08,hoof:A_mat(0x5a4230,{rough:0.5}),blush:true
+  });
+  A_antlers(p.head,A_mat(0xc9a876,{rough:0.6}),0.26,0.55);
+  A_addTail(p,fur,[[0,0.18,-0.58],[0,0.28,-0.72],[0,0.2,-0.8]],0.07,0.045,belly,1.4);
+  return p;
+}
+function A_buildFox(){
+  var fur=A_furMat("#d97b36",{seed:263});
+  var belly=A_furMat("#fdf3e3",{seed:269});
+  var dark=A_mat(0x4a3428,{rough:0.9});
+  var p=A_quadruped({
+    fur:fur,belly:belly,bodyY:0.62,bodyRx:0.28,bodyRy:0.3,bodyRz:0.54,
+    neckLen:0.18,neckR:0.17,neckTilt:0.3,headR:0.26,
+    muzzleW:0.1,muzzleLen:0.36,muzzleMat:belly,
+    eyeR:0.048,iris:0xb86a1e,
+    earStyle:"pointy",earSize:0.17,innerEar:A_mat(0x5a4034,{rough:0.9}),
+    legLen:0.44,legR:0.075,legMat:dark,pawMat:dark
+  });
+  /* raposa menorzinha, de cabeça baixa */
+  p.extra.baseScale=0.68;
+  p.head.rotation.x=-0.38;
+  /* cabeça triangular, sem bochecha redonda: focinho em cunha
+     afinando até o nariz e lados retos das orelhas até a ponta */
+  p.head.scale.set(0.92,0.95,1.1);
+  A_sculptPiece(p.head,fur,A_PAL_FLAT,[
+    [0,-0.04,-0.02,0.17,0.15],
+    [0,-0.06,0.2,0.135,0.115],
+    [0,-0.08,0.4,0.08,0.07],
+    [0,-0.09,0.53,0.02,0.02]
+  ],{uvLen:1.2});
+  A_sculptPiece(p.head,belly,A_PAL_FLAT,[
+    [0,-0.14,0.02,0.11,0.08],
+    [0,-0.15,0.24,0.085,0.06],
+    [0,-0.15,0.44,0.04,0.03],
+    [0,-0.15,0.52,0.02,0.02]
+  ],{uvLen:1.2});
+  /* bochechas cada uma pra um lado, pecas lisas e achatadas
+     inclinadas pra lateral, na cor creme do focinho */
+  [-1,1].forEach(function(side){
+    var cheek=A_ell(p.head,belly,side*0.21,-0.1,0.02,0.2,0.11,0.16);
+    cheek.rotation.z=side*-0.42;
+    cheek.rotation.y=side*-0.2;
+  });
+  p.eyes.forEach(function(e){ e.scale.x=1.2; });
+  /* rabo bem grosso e macio, de UMA peca so e sem nenhum fio:
+     volume continuo que nasce enterrado no corpo, incha no
+     meio e fecha na ponta, com a ponta branca pintada na
+     propria peca e a textura fininha por cima */
+  var tail=new THREE.Group();
+  tail.position.set(0,0.14,-0.5);
+  p.body.add(tail);
+  p.tail=tail;
+  var tailCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-0.02,0.24),
+    new THREE.Vector3(0,0.02,-0.04),
+    new THREE.Vector3(0,0.14,-0.36),
+    new THREE.Vector3(0,0.28,-0.64),
+    new THREE.Vector3(0,0.38,-0.86)
+  ]);
+  var tailProfile=[[0,0.13],[0.12,0.22],[0.35,0.285],[0.55,0.28],
+    [0.75,0.235],[0.9,0.15],[1,0.02]];
+  function tailRadius(t){
+    for(var i=1;i<tailProfile.length;i++){
+      if(t<=tailProfile[i][0]){
+        var a=tailProfile[i-1], b=tailProfile[i];
+        var u=(t-a[0])/(b[0]-a[0]);
+        u=0.5-0.5*Math.cos(u*Math.PI);
+        return a[1]+(b[1]-a[1])*u;
+      }
+    }
+    return 0.02;
+  }
+  function tailFrame(t){
+    var c=tailCurve.getPointAt(t);
+    var tan=tailCurve.getTangentAt(t).normalize();
+    var side=new THREE.Vector3(1,0,0);
+    var norm=new THREE.Vector3(0,tan.z,-tan.y).normalize();
+    return {c:c,tan:tan,side:side,norm:norm};
+  }
+  var tSegs=72, tRadial=28, tPos=[], tUv=[], tCol=[], tIdx=[];
+  var orange=new THREE.Color(0xd97b36),
+      cream=new THREE.Color(0xfdf3e3), mixC=new THREE.Color();
+  for(var ti=0;ti<=tSegs;ti++){
+    var tt=ti/tSegs, fr=tailFrame(tt), tr=tailRadius(tt);
+    var tipMix=Math.min(1,Math.max(0,(tt-0.66)/0.18));
+    tipMix=tipMix*tipMix*(3-2*tipMix);
+    mixC.copy(orange).lerp(cream,tipMix);
+    for(var tj=0;tj<=tRadial;tj++){
+      var ta=tj/tRadial*Math.PI*2;
+      var ox=Math.cos(ta)*fr.side.x+Math.sin(ta)*fr.norm.x;
+      var oy=Math.cos(ta)*fr.side.y+Math.sin(ta)*fr.norm.y;
+      var oz=Math.cos(ta)*fr.side.z+Math.sin(ta)*fr.norm.z;
+      tPos.push(fr.c.x+ox*tr*0.94,fr.c.y+oy*tr,fr.c.z+oz*tr);
+      tUv.push(tj/tRadial*2,tt*3);
+      tCol.push(mixC.r,mixC.g,mixC.b);
+    }
+  }
+  for(var ta2=0;ta2<tSegs;ta2++)for(var tb2=0;tb2<tRadial;tb2++){
+    var tq=ta2*(tRadial+1)+tb2;
+    tIdx.push(tq,tq+tRadial+1,tq+1, tq+1,tq+tRadial+1,tq+tRadial+2);
+  }
+  var tailGeo=new THREE.BufferGeometry();
+  tailGeo.setAttribute("position",new THREE.Float32BufferAttribute(tPos,3));
+  tailGeo.setAttribute("uv",new THREE.Float32BufferAttribute(tUv,2));
+  tailGeo.setAttribute("color",new THREE.Float32BufferAttribute(tCol,3));
+  tailGeo.setIndex(tIdx);
+  tailGeo.computeVertexNormals();
+  var tailMat=A_furMat("#f4f4f4",{seed:263});
+  tailMat.vertexColors=true;
+  var tailCore=new THREE.Mesh(tailGeo,tailMat);
+  tailCore.castShadow=true; tailCore.receiveShadow=true;
+  tail.add(tailCore);
+  /* cobertura felpuda de pelinhos bem fininhos e juntinhos,
+     penteados na direcao da ponta branca, bem deitados */
+  var hairGeo=new THREE.ConeGeometry(0.032,1,5);
+  hairGeo.translate(0,0.5,0);
+  var hairRings=76, hairAround=34;
+  var hairs=new THREE.InstancedMesh(hairGeo,
+    A_mat(0xffffff,{rough:1}),hairRings*hairAround);
+  var hairShades=[0xd97b36,0xe08a42,0xd1732f]
+    .map(function(c){ return new THREE.Color(c); });
+  var tipShades=[0xfdf3e3,0xf7e8d2]
+    .map(function(c){ return new THREE.Color(c); });
+  var m4=new THREE.Matrix4(), basis=new THREE.Matrix4();
+  var xAxis=new THREE.Vector3(), yAxis=new THREE.Vector3(),
+      zAxis=new THREE.Vector3(), hPos=new THREE.Vector3(),
+      hCol=new THREE.Color();
+  A_seed=443;
+  var hi=0;
+  for(var ring=0;ring<hairRings;ring++){
+    var ht=0.02+(ring/(hairRings-1))*0.965;
+    var hfr=tailFrame(ht), hr=tailRadius(ht);
+    for(var ha=0;ha<hairAround;ha++){
+      var ang=(ha+(ring%2?0.5:0))/hairAround*Math.PI*2+(A_rnd()-0.5)*0.14;
+      var out=new THREE.Vector3(
+        Math.cos(ang)*hfr.side.x+Math.sin(ang)*hfr.norm.x,
+        Math.cos(ang)*hfr.side.y+Math.sin(ang)*hfr.norm.y,
+        Math.cos(ang)*hfr.side.z+Math.sin(ang)*hfr.norm.z);
+      yAxis.copy(hfr.tan).addScaledVector(out,0.34+A_rnd()*0.1)
+        .normalize();
+      xAxis.crossVectors(yAxis,out).normalize();
+      if(xAxis.lengthSq()<0.01)xAxis.copy(hfr.side);
+      zAxis.crossVectors(xAxis,yAxis).normalize();
+      var hLen=(0.19+0.1*Math.sin(Math.PI*Math.min(1,ht*1.1)))
+        *(0.88+A_rnd()*0.3);
+      if(ht>0.88)hLen*=1-(ht-0.88)/0.12*0.5;
+      basis.makeBasis(
+        xAxis.multiplyScalar(1.25+A_rnd()*0.4),
+        yAxis.multiplyScalar(hLen),
+        zAxis.multiplyScalar(0.45));
+      hPos.copy(hfr.c).addScaledVector(out,hr*0.62);
+      hPos.x*=0.94;
+      m4.copy(basis).setPosition(hPos);
+      hairs.setMatrixAt(hi,m4);
+      hCol.copy(hairShades[Math.floor(A_rnd()*hairShades.length)]);
+      var tipMix2=Math.min(1,Math.max(0,(ht-0.64)/0.18));
+      tipMix2=tipMix2*tipMix2*(3-2*tipMix2);
+      if(tipMix2>0)hCol.lerp(
+        tipShades[Math.floor(A_rnd()*tipShades.length)],tipMix2);
+      hairs.setColorAt(hi,hCol);
+      hi++;
+    }
+  }
+  hairs.instanceMatrix.needsUpdate=true;
+  if(hairs.instanceColor)hairs.instanceColor.needsUpdate=true;
+  hairs.castShadow=false;
+  tail.add(hairs);
+  A_registerSwayInstanced(p,hairs,0.15);
+  return p;
+}
+function A_buildRabbit(){
+  var fur=A_furMat("#cbb9a6",{seed:271});
+  var belly=A_furMat("#f7efe2",{seed:277});
+  /* pernas e pescoço bem curtinhos: corpo baixinho, pertinho
+     do chão, e a cabeça encaixada direto no tronco */
+  var p=A_quadruped({
+    fur:fur,belly:belly,bodyY:0.36,bodyRx:0.3,bodyRy:0.32,bodyRz:0.42,
+    neckLen:0.01,neckR:0.2,neckTilt:-0.3,headR:0.27,
+    muzzleW:0.13,muzzleLen:0.16,noseMat:A_mat(0xe88ca0,{rough:0.4,tone:false}),
+    eyeR:0.055,iris:0x7a4a3a,
+    earStyle:"long",earSize:0.23,innerEar:A_mat(0xf2b8c4,{rough:0.9}),
+    legLen:0.17,legR:0.085,pawMat:belly,blush:true
+  });
+  /* dentinhos */
+  A_ell(p.muzzle,A_eyeWhite,0,-0.1,0.14,0.045,0.055,0.03);
+  /* patinhas de trás compridas, acompanhando a perna curta */
+  p.legs.forEach(function(l){
+    if(!l.front) A_ell(l.knee,belly,0,-0.06,0.15,0.09,0.055,0.19);
+  });
+  /* rabo maior, bem redondo e macio: uma bolinha so, lisa,
+     igual bolinha de algodao, sem nenhum fio espetado */
+  var tail=new THREE.Group();
+  tail.position.set(0,0.12,-0.38);
+  p.body.add(tail);
+  p.tail=tail;
+  var pomR=0.2, pomC=new THREE.Vector3(0,0.02,-0.12);
+  A_ell(tail,belly,pomC.x,pomC.y,pomC.z,pomR,pomR,pomR);
+  var pomHairGeo=new THREE.ConeGeometry(0.03,1,5);
+  pomHairGeo.translate(0,0.5,0);
+  var pomCount=900;
+  var pomHairs=new THREE.InstancedMesh(pomHairGeo,
+    A_mat(0xffffff,{rough:1}),pomCount);
+  var pomShades=[0xf7efe2,0xfff8ec,0xf3e6d2]
+    .map(function(c){ return new THREE.Color(c); });
+  var pm4=new THREE.Matrix4(), pBasis=new THREE.Matrix4();
+  var px=new THREE.Vector3(), py=new THREE.Vector3(),
+      pz=new THREE.Vector3(), pPos=new THREE.Vector3(),
+      pDir=new THREE.Vector3();
+  A_seed=613;
+  for(var pi=0;pi<pomCount;pi++){
+    var pu=1-(pi+0.5)/pomCount*2;
+    var pr=Math.sqrt(Math.max(0,1-pu*pu));
+    var pAng=pi*2.399963+(A_rnd()-0.5)*0.2;
+    py.set(Math.cos(pAng)*pr,pu,Math.sin(pAng)*pr).normalize();
+    pDir.copy(py); pDir.z-=0.45; pDir.normalize();
+    px.set(-Math.sin(pAng),0,Math.cos(pAng));
+    if(px.lengthSq()<0.01)px.set(1,0,0);
+    px.normalize();
+    pz.crossVectors(px,pDir).normalize();
+    px.crossVectors(pDir,pz).normalize();
+    pBasis.makeBasis(
+      px.multiplyScalar(1.3+A_rnd()*0.4),
+      pDir.clone().multiplyScalar(0.12+A_rnd()*0.05),
+      pz.multiplyScalar(0.45));
+    pPos.copy(pomC).addScaledVector(py,pomR*0.68);
+    pm4.copy(pBasis).setPosition(pPos);
+    pomHairs.setMatrixAt(pi,pm4);
+    pomHairs.setColorAt(pi,pomShades[Math.floor(A_rnd()*pomShades.length)]);
+  }
+  pomHairs.instanceMatrix.needsUpdate=true;
+  if(pomHairs.instanceColor)pomHairs.instanceColor.needsUpdate=true;
+  pomHairs.castShadow=false;
+  tail.add(pomHairs);
+  A_registerSwayInstanced(p,pomHairs,0.1);
+  return p;
+}
+function A_buildSquirrel(){
+  var fur=A_furMat("#a85f33",{seed:281});
+  var belly=A_furMat("#f6e3c2",{seed:283});
+  var p=A_quadruped({
+    fur:fur,belly:belly,bodyY:0.42,bodyRx:0.24,bodyRy:0.27,bodyRz:0.36,
+    neckLen:0.05,neckR:0.16,neckTilt:-0.32,headR:0.24,
+    muzzleW:0.11,muzzleLen:0.15,eyeR:0.055,
+    earStyle:"pointy",earSize:0.1,innerEar:A_mat(0xf0c0a0,{rough:0.9}),
+    legLen:0.24,legR:0.07,pawMat:belly,blush:true
+  });
+  /* rabo bem robusto, curvado pra cima, feito de UMA peca so
+     e sem nenhum fio: volume continuo e liso ao longo da
+     curva, inchando no meio e afinando ate a ponta, com a
+     textura fininha pintada por cima */
+  var tailFur=A_furMat("#b06a38",{seed:293});
+  var tail=new THREE.Group();
+  tail.position.set(0,0.1,-0.32);
+  p.body.add(tail);
+  p.tail=tail;
+  var tailCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-0.02,0.24),
+    new THREE.Vector3(0,0.02,-0.04),
+    new THREE.Vector3(0,0.28,-0.30),
+    new THREE.Vector3(0,0.64,-0.36),
+    new THREE.Vector3(0,0.94,-0.20),
+    new THREE.Vector3(0,1.12,0.04),
+    new THREE.Vector3(0,1.20,0.18)
+  ]);
+  var tailProfile=[[0,0.12],[0.1,0.21],[0.28,0.3],[0.5,0.335],
+    [0.7,0.3],[0.86,0.21],[0.96,0.11],[1,0.015]];
+  function tailRadius(t){
+    for(var i=1;i<tailProfile.length;i++){
+      if(t<=tailProfile[i][0]){
+        var a=tailProfile[i-1], b=tailProfile[i];
+        var u=(t-a[0])/(b[0]-a[0]);
+        u=0.5-0.5*Math.cos(u*Math.PI);
+        return a[1]+(b[1]-a[1])*u;
+      }
+    }
+    return 0.015;
+  }
+  function tailFrame(t){
+    var c=tailCurve.getPointAt(t);
+    var tan=tailCurve.getTangentAt(t).normalize();
+    var side=new THREE.Vector3(1,0,0);
+    var norm=new THREE.Vector3(0,tan.z,-tan.y).normalize();
+    return {c:c,tan:tan,side:side,norm:norm};
+  }
+  var tSegs=72, tRadial=28, tPos=[], tUv=[], tIdx=[];
+  for(var ti=0;ti<=tSegs;ti++){
+    var tt=ti/tSegs, fr=tailFrame(tt), tr=tailRadius(tt);
+    for(var tj=0;tj<=tRadial;tj++){
+      var ta=tj/tRadial*Math.PI*2;
+      var ox=Math.cos(ta)*fr.side.x+Math.sin(ta)*fr.norm.x;
+      var oy=Math.cos(ta)*fr.side.y+Math.sin(ta)*fr.norm.y;
+      var oz=Math.cos(ta)*fr.side.z+Math.sin(ta)*fr.norm.z;
+      tPos.push(fr.c.x+ox*tr*0.94,fr.c.y+oy*tr,fr.c.z+oz*tr);
+      tUv.push(tj/tRadial*3,tt*4);
+    }
+  }
+  for(var ta2=0;ta2<tSegs;ta2++)for(var tb2=0;tb2<tRadial;tb2++){
+    var tq=ta2*(tRadial+1)+tb2;
+    tIdx.push(tq,tq+tRadial+1,tq+1, tq+1,tq+tRadial+1,tq+tRadial+2);
+  }
+  var tailGeo=new THREE.BufferGeometry();
+  tailGeo.setAttribute("position",new THREE.Float32BufferAttribute(tPos,3));
+  tailGeo.setAttribute("uv",new THREE.Float32BufferAttribute(tUv,2));
+  tailGeo.setIndex(tIdx);
+  tailGeo.computeVertexNormals();
+  var tailCore=new THREE.Mesh(tailGeo,tailFur);
+  tailCore.castShadow=true; tailCore.receiveShadow=true;
+  tail.add(tailCore);
+  /* cobertura felpuda de pelinhos bem fininhos e juntinhos,
+     penteados seguindo a curva ate a ponta, bem deitados */
+  var hairGeo=new THREE.ConeGeometry(0.03,1,5);
+  hairGeo.translate(0,0.5,0);
+  var hairRings=60, hairAround=30;
+  var hairs=new THREE.InstancedMesh(hairGeo,
+    A_mat(0xffffff,{rough:1}),hairRings*hairAround);
+  var hairShades=[0xa85f33,0xb96f3a,0xc47a42]
+    .map(function(c){ return new THREE.Color(c); });
+  var m4=new THREE.Matrix4(), basis=new THREE.Matrix4();
+  var xAxis=new THREE.Vector3(), yAxis=new THREE.Vector3(),
+      zAxis=new THREE.Vector3(), hPos=new THREE.Vector3();
+  A_seed=997;
+  var hi=0;
+  for(var ring=0;ring<hairRings;ring++){
+    var ht=0.025+(ring/(hairRings-1))*0.955;
+    var hfr=tailFrame(ht), hr=tailRadius(ht);
+    for(var ha=0;ha<hairAround;ha++){
+      var ang=(ha+(ring%2?0.5:0))/hairAround*Math.PI*2+(A_rnd()-0.5)*0.14;
+      var out=new THREE.Vector3(
+        Math.cos(ang)*hfr.side.x+Math.sin(ang)*hfr.norm.x,
+        Math.cos(ang)*hfr.side.y+Math.sin(ang)*hfr.norm.y,
+        Math.cos(ang)*hfr.side.z+Math.sin(ang)*hfr.norm.z);
+      yAxis.copy(hfr.tan).addScaledVector(out,0.24)
+        .normalize();
+      xAxis.crossVectors(yAxis,out).normalize();
+      if(xAxis.lengthSq()<0.01)xAxis.copy(hfr.side);
+      zAxis.crossVectors(xAxis,yAxis).normalize();
+      var hLen=(0.17+0.1*Math.sin(Math.PI*Math.min(1,ht*1.12)))
+        *(0.88+A_rnd()*0.3);
+      if(ht>0.86)hLen*=1-(ht-0.86)/0.14*0.55;
+      basis.makeBasis(
+        xAxis.multiplyScalar(1.3+A_rnd()*0.4),
+        yAxis.multiplyScalar(hLen),
+        zAxis.multiplyScalar(0.45));
+      hPos.copy(hfr.c).addScaledVector(out,hr*0.64);
+      hPos.x*=0.94;
+      m4.copy(basis).setPosition(hPos);
+      hairs.setMatrixAt(hi,m4);
+      hairs.setColorAt(hi,hairShades[Math.floor(A_rnd()*hairShades.length)]);
+      hi++;
+    }
+  }
+  hairs.instanceMatrix.needsUpdate=true;
+  if(hairs.instanceColor)hairs.instanceColor.needsUpdate=true;
+  hairs.castShadow=false;
+  tail.add(hairs);
+  A_registerSwayInstanced(p,hairs,0.13);
+  /* nozinha nas patinhas da frente */
+  var nut=new THREE.Group(); nut.position.set(0,-0.3,0.42); p.body.add(nut);
+  A_ell(nut,A_mat(0x8a5a30,{rough:0.7}),0,0,0,0.09,0.11,0.09);
+  A_ell(nut,A_mat(0x6b4423,{rough:0.85}),0,0.09,0,0.1,0.05,0.1);
+  A_drop(nut,A_mat(0x6b4423,{rough:0.85}),0,0.12,0,0.09,0.025,1);
+  p.extra.nut=nut;
+  return p;
+}
+function A_buildBoar(){
+  var fur=A_furMat("#6e5648",{seed:307,stripes:"#57433a"});
+  var belly=A_furMat("#8a7263",{seed:311});
+  var p=A_quadruped({
+    fur:fur,belly:belly,bodyY:0.66,bodyRx:0.42,bodyRy:0.42,bodyRz:0.6,
+    hump:true,neckLen:0.1,neckR:0.3,neckTilt:-0.22,headR:0.32,
+    muzzleW:0.17,muzzleLen:0.26,nose:null,mouth:false,
+    eyeR:0.042,earStyle:"pointy",earSize:0.11,
+    innerEar:A_mat(0xc9a08c,{rough:0.9}),
+    legLen:0.4,legR:0.11,hoof:A_mat(0x3f322b,{rough:0.55})
+  });
+  /* focinho de disco rosado */
+  var snout=A_ell(p.muzzle,A_mat(0xd99a8c,{rough:0.55}),0,-0.02,0.24,0.15,0.13,0.09);
+  A_ell(p.muzzle,A_mat(0xa86a5e,{rough:0.6,tone:false}),-0.055,0,0.315,0.032,0.045,0.025);
+  A_ell(p.muzzle,A_mat(0xa86a5e,{rough:0.6,tone:false}), 0.055,0,0.315,0.032,0.045,0.025);
+  /* presinhas curvadas */
+  [-1,1].forEach(function(side){
+    A_taperedTube(p.muzzle,A_mat(0xf3ead2,{rough:0.45,tone:false}),[
+      [side*0.15,-0.1,0.12],[side*0.2,-0.02,0.2],[side*0.19,0.09,0.24]
+    ],0.032,0.012);
+  });
+  /* crina felpuda penteada pra tras, colada nas costas: cada
+     mecha fina nasce enterrada na curva do dorso e deita pra
+     tras seguindo a inclinacao das costas naquele ponto */
+  function backY(z){
+    function dome(cy,ry,cz,rz){
+      var t=1-Math.pow((z-cz)/rz,2);
+      return t<=0?-1:cy+ry*Math.sqrt(t);
+    }
+    return Math.max(dome(0,0.42,0,0.6),
+      dome(0.042,0.386,0.252,0.396),
+      dome(0.26,0.26,0.252,0.3));
+  }
+  var maneMat=A_furMat("#4c3a30",{seed:307});
+  for(var i=0;i<13;i++){
+    var mz=0.48-i*0.088;
+    var slope=(backY(mz+0.03)-backY(mz-0.03))/0.06;
+    var mLen=0.15+0.09*Math.exp(-Math.pow((mz-0.2)/0.38,2));
+    [-0.08,0,0.08].forEach(function(mx){
+      var sideRow=mx!==0;
+      var spike=A_drop(p.body,maneMat,
+        mx+(i%2?0.012:-0.012),
+        backY(mz)-(sideRow?0.12:0.06),mz-(sideRow?0.03:0),
+        mLen*(sideRow?0.75:1),0.042,0.5);
+      spike.rotation.x=Math.atan2(-slope*0.7-0.95,1);
+      spike.rotation.z=mx*-1.6;
+      A_registerSwayMesh(p,spike,0.1);
+    });
+  }
+  A_addTail(p,fur,[[0,0.16,-0.58],[0.08,0.02,-0.76],[0.02,-0.14,-0.82]],0.045,0.03,
+    A_mat(0x4c3a30,{rough:0.95}),1.6);
+  return p;
+}
+function A_buildArmadillo(){
+  var skin=A_furMat("#b59a80",{seed:313});
+  var belly=A_furMat("#d8c2a4",{seed:317});
+  /* pernas bem curtinhas, corpo baixinho e cabeça baixa saindo
+     direto da carapaça, sem pescoço nenhum no meio */
+  var p=A_quadruped({
+    fur:skin,belly:belly,bodyY:0.39,bodyRx:0.36,bodyRy:0.34,bodyRz:0.52,
+    neckLen:0.01,neckR:0.17,neckTilt:-0.3,headR:0.21,
+    muzzleW:0.1,muzzleLen:0.26,eyeR:0.04,
+    earStyle:"pointy",earSize:0.12,innerEar:A_mat(0xe0b8a4,{rough:0.9}),
+    legLen:0.19,legR:0.085,pawMat:belly,toes:true
+  });
+  p.neck.position.set(0,-0.02,0.44);
+  /* carapaca lisa, sem anel nenhum ao redor */
+  var shellMat=A_furMat("#9a7c5c",{seed:313});
+  A_sculptPiece(p.body,shellMat,A_PAL_FLAT,[
+    [0,0.06,-0.6,0.02,0.02],
+    [0,0.09,-0.44,0.33,0.3],
+    [0,0.11,-0.1,0.4,0.36],
+    [0,0.1,0.24,0.37,0.33],
+    [0,0.06,0.48,0.24,0.22],
+    [0,0.02,0.58,0.02,0.02]
+  ],{uvLen:2.4});
+  A_addTail(p,skin,[[0,0.02,-0.5],[0,-0.08,-0.86],[0,-0.16,-1.12]],0.075,0.025);
+  return p;
+}
+
+function A_buildGator(){
+  var skin=A_mat(0xffffff,{map:A_scaleTex("#5f7d4a","#425c33"),rough:0.75});
+  var belly=A_mat(0xd8d9a8,{rough:0.85});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.34; g.add(body);
+  A_sculptPiece(body,skin,A_tintPalHex("#5f7d4a","#d8d9a8"),[
+    [0,-0.02,-0.8,0.02,0.02],
+    [0,0,-0.58,0.34,0.25],
+    [0,0,-0.15,0.42,0.3],
+    [0,0.01,0.35,0.4,0.29],
+    [0,0.03,0.72,0.32,0.24],
+    [0,0.05,0.92,0.2,0.16]
+  ],{uvLen:3});
+  /* cabeça larga e focinho comprido arredondado, numa peça só */
+  var head=new THREE.Group(); head.position.set(0,0.08,0.78); body.add(head);
+  A_sculptPiece(head,skin,A_tintPalHex("#5f7d4a","#d8d9a8"),[
+    [0,0,-0.36,0.2,0.16],
+    [0,0,-0.08,0.3,0.22],
+    [0,-0.03,0.24,0.28,0.18],
+    [0,-0.05,0.55,0.24,0.145],
+    [0,-0.05,0.8,0.17,0.11],
+    [0,-0.04,0.92,0.02,0.02]
+  ],{uvLen:2.2});
+  A_ell(head,A_mat(0x425c33,{rough:0.6,tone:false}),-0.09,0.1,0.78,0.04,0.03,0.04);
+  A_ell(head,A_mat(0x425c33,{rough:0.6,tone:false}), 0.09,0.1,0.78,0.04,0.03,0.04);
+  /* olhinhos saltados com pálpebra */
+  var eyes=[];
+  [-1,1].forEach(function(side){
+    A_ell(head,skin,side*0.17,0.2,0.08,0.1,0.09,0.1);
+    eyes.push(A_eye(head,side*0.17,0.26,0.12,0.055,0xd8a83d));
+  });
+  /* dentinhos aparecendo no sorriso */
+  for(var i=0;i<5;i++){
+    var tx=-0.16+i*0.08;
+    var tooth=A_drop(head,A_eyeWhite,tx,-0.13,0.72-Math.abs(i-2)*0.05,0.07,0.022,0.8);
+    tooth.rotation.x=Math.PI;
+  }
+  /* crista de escamas nas costas */
+  for(var c=0;c<8;c++){
+    var cz=0.55-c*0.19;
+    [-0.11,0.11].forEach(function(cx){
+      var sc=A_drop(body,A_mat(0x4c6b3a,{rough:0.8}),cx,0.26-Math.abs(c-3)*0.012,cz,0.13,0.05,0.55);
+      sc.rotation.x=-0.35;
+    });
+  }
+  /* perninhas curtas abertas */
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    hip.position.set(side*0.36,-0.14,front?0.48:-0.5);
+    body.add(hip);
+    var upper=A_cap(hip,skin,side*0.12,-0.08,0,0.11,0.16);
+    upper.rotation.z=side*0.9;
+    var knee=new THREE.Group(); knee.position.set(side*0.24,-0.16,0); hip.add(knee);
+    A_ell(knee,skin,side*0.03,-0.04,0.05,0.1,0.06,0.16);
+    [-0.06,0,0.06].forEach(function(tx){
+      A_ell(knee,belly,tx,-0.05,0.19,0.03,0.025,0.05).castShadow=false;
+    });
+    legs.push({hip:hip,knee:knee,front:front,side:side,
+      phase:(front?(side>0?0:Math.PI):(side>0?Math.PI:0))});
+  });
+  var p={group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:null,wings:[],extra:{}};
+  A_addTail(p,skin,[[0,0.02,-0.72],[0,-0.02,-1.3],[0.14,-0.04,-1.78]],0.24,0.05);
+  return p;
+}
+function A_buildTurtle(){
+  var skin=A_furMat("#7fae6b",{seed:331});
+  var belly=A_mat(0xf0e2b8,{rough:0.85});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.36; g.add(body);
+  A_sculptPiece(body,belly,A_PAL_FLAT,[
+    [0,-0.14,-0.58,0.02,0.02],
+    [0,-0.14,-0.36,0.4,0.18],
+    [0,-0.14,0.05,0.46,0.2],
+    [0,-0.13,0.42,0.38,0.17],
+    [0,-0.12,0.58,0.02,0.02]
+  ],{uvLen:2});
+  var shellMat=A_mat(0xffffff,{map:A_shellTex("#5d8a4c","#3f6334"),rough:0.65});
+  A_sculptPiece(body,shellMat,A_PAL_FLAT,[
+    [0,0.02,-0.66,0.02,0.02],
+    [0,0.06,-0.44,0.42,0.29],
+    [0,0.08,-0.05,0.52,0.36],
+    [0,0.07,0.34,0.47,0.32],
+    [0,0.03,0.58,0.3,0.21],
+    [0,0,0.68,0.02,0.02]
+  ],{uvLen:2.4});
+  var rimT=new THREE.Mesh(new THREE.TorusGeometry(0.56,0.055,14,44),
+    A_mat(0x8a6b42,{rough:0.7}));
+  rimT.rotation.x=Math.PI/2; rimT.position.y=-0.06; rimT.scale.set(0.95,1.14,1);
+  rimT.castShadow=true; body.add(rimT);
+  var head=new THREE.Group(); head.position.set(0,0.02,0.62); body.add(head);
+  A_sculptPiece(head,skin,A_tintPal(skin,belly),[
+    [0,-0.04,-0.08,0.13,0.12],
+    [0,0.01,0.12,0.145,0.14],
+    [0,0.07,0.3,0.19,0.18],
+    [0,0.08,0.46,0.15,0.145],
+    [0,0.07,0.56,0.02,0.02]
+  ],{uvLen:1.6});
+  /* cabecinha limpa, sem nada na boca */
+  var eyes=[A_eye(head,-0.11,0.16,0.46,0.045),A_eye(head,0.11,0.16,0.46,0.045)];
+  A_blush(head,-0.16,0.02,0.42,0.055); A_blush(head,0.16,0.02,0.42,0.055);
+  /* patas refeitas: perninhas firmes saindo debaixo do casco,
+     com coxa, canela, pezinho achatado, dedinhos e unhinhas.
+     As de trás são mais grossas, como tartaruga de verdade */
+  var clawMat=A_mat(0xf3ead2,{rough:0.5,tone:false});
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    hip.position.set(side*0.4,-0.08,front?0.36:-0.38);
+    body.add(hip);
+    /* ombro/coxa esculpido nascendo escondido embaixo da borda */
+    var thighR=front?0.125:0.15;
+    A_sculptPiece(hip,skin,A_PAL_FLAT,[
+      [side*0.02,0.08,0,thighR,thighR*1.1],
+      [side*0.05,-0.08,front?0:-0.01,thighR*0.92,thighR],
+      [side*0.08,-0.17,0.01,thighR*0.72,thighR*0.8]
+    ],{segs:20,uvLen:1});
+    var knee=new THREE.Group();
+    knee.position.set(side*0.09,-0.15,0.01);
+    hip.add(knee);
+    /* canela curtinha e grossa, esculpida */
+    var shinR=front?0.095:0.11;
+    A_sculptPiece(knee,skin,A_PAL_FLAT,[
+      [0,0.05,0,shinR,shinR*1.08],
+      [side*0.01,-0.06,0.01,shinR*0.92,shinR],
+      [side*0.02,-0.11,0.03,shinR*0.85,shinR*0.9]
+    ],{segs:20,uvLen:1});
+    /* pezinho achatado no chão, virado pra frente */
+    A_ell(knee,skin,side*0.02,-0.08,0.06,0.125,0.05,0.17);
+    /* dedinhos com unhinhas clarinhas */
+    [-0.07,0,0.07].forEach(function(tx){
+      A_ell(knee,skin,side*0.02+tx,-0.085,0.19,0.04,0.04,0.06);
+      A_ell(knee,clawMat,side*0.02+tx,-0.095,0.25,0.026,0.022,0.045);
+    });
+    legs.push({hip:hip,knee:knee,front:front,side:side,
+      phase:(front?(side>0?0:Math.PI):(side>0?Math.PI:0))});
+  });
+  var p={group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:null,wings:[],extra:{legAmp:0.55}};
+  A_addTail(p,skin,[[0,-0.08,-0.58],[0,-0.14,-0.76]],0.07,0.03);
+  return p;
+}
+function A_wingShape(parent,material,x,y,z,len,wid,side){
+  var wing=new THREE.Group(); wing.position.set(x,y,z); parent.add(wing);
+  /* asa de pena larga desenhada, que nem as do passarinho */
+  var main=A_plume(null,wing,material,len,wid*1.7,0.045);
+  /* ponta pra fora do corpo (com o sinal trocado ela sumia pra dentro) */
+  main.rotation.z=-side*Math.PI/2.15;
+  main.rotation.y=side*0.25;
+  return wing;
+}
+/* balanco dos pelos e das penas, que nem cabelo e roupa:
+   uma onda viaja pra tras pelos fios, com rajadas de vento
+   parado e bem mais movimento andando e correndo */
+function A_swayList(p){
+  if(!p.extra.sway)p.extra.sway={inst:[],mesh:[]};
+  return p.extra.sway;
+}
+function A_registerSwayMesh(p,mesh,amp){
+  /* a rotacao base e capturada no primeiro A_updateSway, depois
+     que quem criou a peca terminou de posicionar ela */
+  mesh.userData.swayBase=null;
+  mesh.userData.swayAmp=amp;
+  A_swayList(p).mesh.push(mesh);
+}
+function A_registerSwayInstanced(p,mesh,amp){
+  A_swayList(p).inst.push({mesh:mesh,amp:amp,
+    base:new Float32Array(mesh.instanceMatrix.array)});
+}
+var A_swayEuler=new THREE.Euler(), swayQuat=new THREE.Quaternion();
+function A_updateSway(p,t,move,run){
+  var sw=p.extra.sway; if(!sw)return;
+  var freq=2.3+move*3.2+run*3.4;
+  var strength=0.3+move*(0.8+run*0.9);
+  var gust=Math.max(0.25,0.7+0.35*Math.sin(t*0.7)
+    +0.22*Math.sin(t*1.7+1.3));
+  var k=strength*gust;
+  sw.mesh.forEach(function(m){
+    if(!m.userData.swayBase){
+      m.userData.swayBase=m.quaternion.clone();
+      m.userData.swayPhase=m.position.x*4+m.position.y*3
+        -m.position.z*5;
+    }
+    var ph=m.userData.swayPhase, a=m.userData.swayAmp*k;
+    A_swayEuler.set(Math.sin(t*freq+ph)*a,0,
+      Math.sin(t*freq*0.83+ph*1.7)*a*0.7);
+    swayQuat.setFromEuler(A_swayEuler);
+    m.quaternion.copy(m.userData.swayBase).multiply(swayQuat);
+  });
+  sw.inst.forEach(function(s){
+    var arr=s.mesh.instanceMatrix.array, base=s.base;
+    var n=base.length/16;
+    for(var i=0;i<n;i++){
+      var o=i*16;
+      var px=base[o+12], py=base[o+13], pz=base[o+14];
+      var ph=px*4+py*3-pz*5;
+      var tip=0.55+Math.min(1,Math.sqrt(px*px+py*py+pz*pz))*0.7;
+      var a=s.amp*k*tip;
+      var ax=Math.sin(t*freq+ph)*a;
+      var az=Math.sin(t*freq*0.83+ph*1.7)*a*0.7;
+      var cx=Math.cos(ax), sx=Math.sin(ax);
+      var cz=Math.cos(az), sz=Math.sin(az);
+      for(var c=0;c<3;c++){
+        var b0=base[o+c*4], b1=base[o+c*4+1], b2=base[o+c*4+2];
+        var y1=cx*b1-sx*b2, z1=sx*b1+cx*b2;
+        arr[o+c*4]=cz*b0-sz*y1;
+        arr[o+c*4+1]=sz*b0+cz*y1;
+        arr[o+c*4+2]=z1;
+        arr[o+c*4+3]=0;
+      }
+      arr[o+12]=px; arr[o+13]=py; arr[o+14]=pz; arr[o+15]=1;
+    }
+    s.mesh.instanceMatrix.needsUpdate=true;
+  });
+}
+/* cobertura de penas no corpo todo: peninhas achatadas e
+   largas em camadas sobrepostas, todas bem deitadas pra tras
+   (back = direcao do penteado), com a cor da barriga na
+   frente e sem cobrir o rosto quando faceCut corta a frente.
+   Pena achatada, nada de fio espetado feito pelo. */
+function A_featherCoat(parent,cx,cy,cz,rx,ry,rz,back,shades,bellyShades,
+    count,len,seedVal,faceCut,bellyY){
+  var geo=new THREE.ConeGeometry(0.05,1,7);
+  geo.translate(0,0.5,0);
+  var backV=new THREE.Vector3(back[0],back[1],back[2]).normalize();
+  var cols=shades.map(function(c){ return new THREE.Color(c); });
+  var bellyCols=bellyShades.map(function(c){ return new THREE.Color(c); });
+  var items=[];
+  A_seed=seedVal;
+  for(var i=0;i<count;i++){
+    var u=1-(i+0.5)/count*2;
+    var r=Math.sqrt(Math.max(0,1-u*u));
+    var ang=i*2.399963+(A_rnd()-0.5)*0.12;
+    var d=new THREE.Vector3(Math.cos(ang)*r,u,Math.sin(ang)*r);
+    if(d.z>faceCut)continue;
+    items.push(d);
+  }
+  var mesh=new THREE.InstancedMesh(geo,A_mat(0xffffff,{rough:0.94}),
+    items.length);
+  var m4=new THREE.Matrix4(), basis=new THREE.Matrix4();
+  var xA=new THREE.Vector3(), yA=new THREE.Vector3(),
+      zA=new THREE.Vector3(), pos=new THREE.Vector3(),
+      out=new THREE.Vector3();
+  items.forEach(function(d,idx){
+    out.set(d.x/rx,d.y/ry,d.z/rz).normalize();
+    yA.copy(backV).addScaledVector(out,0.14).normalize();
+    xA.crossVectors(yA,out);
+    if(xA.lengthSq()<0.01)xA.set(1,0,0);
+    xA.normalize();
+    zA.crossVectors(xA,yA).normalize();
+    var fl=len*(0.92+A_rnd()*0.18);
+    basis.makeBasis(
+      xA.multiplyScalar(2.4+A_rnd()*0.6),
+      yA.multiplyScalar(fl),
+      zA.multiplyScalar(0.2));
+    pos.set(cx+d.x*rx*0.92,cy+d.y*ry*0.92,cz+d.z*rz*0.92);
+    m4.copy(basis).setPosition(pos);
+    mesh.setMatrixAt(idx,m4);
+    var bellyZone=d.z>0.12&&d.y<bellyY;
+    var pal=bellyZone?bellyCols:cols;
+    mesh.setColorAt(idx,pal[Math.floor(A_rnd()*pal.length)]);
+  });
+  mesh.instanceMatrix.needsUpdate=true;
+  if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+  mesh.castShadow=false;
+  parent.add(mesh);
+  return mesh;
+}
+function A_buildDuck(){
+  var feather=A_mat(0xffffff,{map:A_featherTex("#f2ead8","#d8cbb0"),rough:0.9});
+  var wingMat=A_mat(0xffffff,{map:A_featherTex("#8a9a8c","#6b7d6e"),rough:0.9});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.52; g.add(body);
+  A_sculptPiece(body,feather,A_tintPalHex("#f2ead8","#ffffff"),[
+    [0,0.1,-0.52,0.02,0.02],
+    [0,0.05,-0.36,0.27,0.26],
+    [0,0,-0.05,0.34,0.32],
+    [0,0.04,0.28,0.31,0.3],
+    [0,0.14,0.48,0.22,0.23],
+    [0,0.22,0.58,0.02,0.02]
+  ],{uvLen:2.4});
+  /* peito marrom pintado na frente, peça lisa encaixada */
+  A_sculptPiece(body,A_mat(0x7d5a3a,{rough:0.9}),A_PAL_FLAT,[
+    [0,0.08,0.08,0.24,0.22],
+    [0,0.14,0.34,0.27,0.24],
+    [0,0.22,0.52,0.18,0.17],
+    [0,0.28,0.6,0.02,0.02]
+  ],{uvLen:1.4});
+  var head=new THREE.Group(); head.position.set(0,0.42,0.42); body.add(head);
+  var greenMat=A_mat(0x3f7d5c,{rough:0.85});
+  A_sculptPiece(head,greenMat,A_PAL_FLAT,[
+    [0,-0.34,-0.12,0.16,0.16],
+    [0,-0.16,-0.06,0.155,0.16],
+    [0,0.02,-0.02,0.2,0.21],
+    [0,0.06,0.1,0.21,0.22],
+    [0,0.05,0.24,0.15,0.16],
+    [0,0.03,0.32,0.02,0.02]
+  ],{uvLen:1.6});
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(0.16,0.035,12,30),A_eyeWhite);
+  ring.rotation.x=Math.PI/2.3; ring.position.set(0,-0.14,-0.04); head.add(ring);
+  /* bico achatado laranja */
+  A_sculptPiece(head,A_mat(0xf0a83d,{rough:0.5,tone:false}),A_PAL_FLAT,[
+    [0,-0.01,0.14,0.1,0.045],
+    [0,-0.02,0.3,0.13,0.055],
+    [0,-0.03,0.44,0.09,0.04],
+    [0,-0.03,0.5,0.02,0.02]
+  ],{uvLen:1});
+  A_sculptPiece(head,A_mat(0xd98c2a,{rough:0.5,tone:false}),A_PAL_FLAT,[
+    [0,-0.07,0.16,0.085,0.032],
+    [0,-0.075,0.3,0.11,0.04],
+    [0,-0.07,0.42,0.07,0.028],
+    [0,-0.07,0.47,0.02,0.02]
+  ],{uvLen:1});
+  var eyes=[A_eye(head,-0.13,0.12,0.16,0.042),A_eye(head,0.13,0.12,0.16,0.042)];
+  var wings=[
+    A_wingShape(body,wingMat,-0.3,0.12,0.05,0.52,0.17,-1),
+    A_wingShape(body,wingMat, 0.3,0.12,0.05,0.52,0.17, 1)
+  ];
+  var tail=new THREE.Group(); tail.position.set(0,0.14,-0.46); body.add(tail);
+  var tf=A_plume(null,tail,wingMat,0.38,0.24,0.045);
+  tf.rotation.x=-Math.PI/2.6;
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group(); hip.position.set(side*0.14,-0.28,0.05); body.add(hip);
+    A_cap(hip,A_mat(0xf0a83d,{rough:0.6,tone:false}),0,-0.1,0,0.035,0.12);
+    var knee=new THREE.Group(); knee.position.y=-0.2; hip.add(knee);
+    var foot=A_ell(knee,A_mat(0xf0a83d,{rough:0.6,tone:false}),0,-0.03,0.08,0.09,0.025,0.15);
+    legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:tail,wings:wings,extra:{}};
+}
+function A_buildFrog(){
+  var skin=A_furMat("#6db35c",{seed:337,spots:"#4c8a3e",spotCount:30});
+  var belly=A_mat(0xeef2c8,{rough:0.85});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.34; g.add(body);
+  A_sculptPiece(body,skin,A_tintPal(skin,belly),[
+    [0,-0.02,-0.46,0.02,0.02],
+    [0,0,-0.3,0.34,0.29],
+    [0,0.01,0.02,0.4,0.34],
+    [0,0.05,0.3,0.36,0.31],
+    [0,0.12,0.48,0.24,0.22],
+    [0,0.18,0.56,0.02,0.02]
+  ],{breast:0.85,uvLen:2.2});
+  var head=new THREE.Group(); head.position.set(0,0.24,0.22); body.add(head);
+  A_sculptPiece(head,skin,A_tintPal(skin,belly),[
+    [0,-0.02,-0.32,0.02,0.02],
+    [0,0,-0.16,0.3,0.21],
+    [0,0,0.06,0.34,0.24],
+    [0,-0.03,0.24,0.28,0.19],
+    [0,-0.06,0.36,0.02,0.02]
+  ],{breast:0.7,uvLen:1.8});
+  var eyes=[];
+  [-1,1].forEach(function(side){
+    A_ell(head,skin,side*0.18,0.2,0.05,0.11,0.1,0.11);
+    eyes.push(A_eye(head,side*0.18,0.26,0.12,0.06,0xe8c33d));
+  });
+  var smile=A_taperedTube(head,A_mat(0x3f6b33,{rough:0.7,tone:false}),
+    [[-0.2,-0.08,0.24],[0,-0.15,0.3],[0.2,-0.08,0.24]],0.014,0.014);
+  smile.castShadow=false;
+  A_blush(head,-0.27,-0.04,0.18,0.07); A_blush(head,0.27,-0.04,0.18,0.07);
+  /* pernas de sapo sentado: as de trás dobradas em Z, com coxa
+     grossa pra frente, canela dobrada pra trás e pé comprido com
+     dedos longos no chão; as da frente fininhas apoiando o peito,
+     com a mãozinha espalmada e dedos abertos */
+  var legs=[];
+  [[-1,1],[1,1],[-1,-1],[1,-1]].forEach(function(cfg){
+    var side=cfg[0], front=cfg[1]>0;
+    var hip=new THREE.Group();
+    body.add(hip);
+    if(front){
+      hip.position.set(side*0.26,-0.16,0.3);
+      A_taperedTube(hip,skin,[[0,0,0],[side*0.07,-0.14,0.02]],0.055,0.045);
+      A_ell(hip,skin,side*0.035,-0.07,0.01,0.06,0.09,0.06);
+      var elbow=new THREE.Group();
+      elbow.position.set(side*0.07,-0.14,0.02);
+      hip.add(elbow);
+      A_taperedTube(elbow,skin,[[0,0,0],[side*0.02,-0.03,0.1]],0.045,0.038);
+      A_ell(elbow,skin,side*0.02,-0.035,0.13,0.07,0.025,0.09);
+      [-0.055,-0.02,0.02,0.055].forEach(function(tx){
+        A_taperedTube(elbow,skin,[
+          [side*0.02+tx,-0.04,0.18],
+          [side*0.02+tx*1.9,-0.045,0.3]
+        ],0.02,0.009);
+        A_ell(elbow,skin,side*0.02+tx*1.9,-0.045,0.31,
+          0.024,0.018,0.03).castShadow=false;
+      });
+      legs.push({hip:hip,knee:elbow,front:true,side:side,
+        phase:side>0?0:Math.PI});
+    }else{
+      hip.position.set(side*0.34,-0.18,-0.28);
+      A_sculptPiece(hip,skin,A_PAL_FLAT,[
+        [side*0.02,-0.01,-0.08,0.13,0.115],
+        [side*0.1,-0.05,0.18,0.15,0.13],
+        [side*0.18,-0.1,0.4,0.11,0.1]
+      ],{segs:24,uvLen:1.2});
+      A_taperedTube(hip,skin,[[0,0,0],[side*0.16,-0.08,0.22],
+        [side*0.2,-0.12,0.42]],0.12,0.085);
+      var knee=new THREE.Group();
+      knee.position.set(side*0.2,-0.12,0.42);
+      hip.add(knee);
+      /* canela dobrada pra trás, colada na coxa */
+      A_sculptPiece(knee,skin,A_PAL_FLAT,[
+        [0,0,0.02,0.075,0.06],
+        [side*0.02,-0.02,-0.24,0.07,0.055],
+        [side*0.02,-0.03,-0.46,0.05,0.04]
+      ],{segs:20,uvLen:1});
+      A_taperedTube(knee,skin,[[0,0,0],[side*0.03,-0.02,-0.24],
+        [side*0.02,-0.03,-0.44]],0.065,0.045);
+      /* pé comprido e achatado no chão, dedos longos pra frente */
+      A_ell(knee,skin,side*0.06,-0.045,-0.3,0.07,0.03,0.3);
+      [-0.05,-0.017,0.017,0.05].forEach(function(tx){
+        A_taperedTube(knee,skin,[
+          [side*0.06+tx,-0.05,-0.06],
+          [side*0.06+tx*2,-0.055,0.16]
+        ],0.021,0.009);
+        A_ell(knee,skin,side*0.06+tx*2,-0.055,0.17,
+          0.026,0.018,0.032).castShadow=false;
+      });
+      legs.push({hip:hip,knee:knee,front:false,side:side,
+        phase:side>0?Math.PI:0});
+    }
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:null,wings:[],extra:{hop:true}};
+}
+function A_buildFish(){
+  var skin=A_mat(0xffffff,{map:A_scaleTex("#e88a4a","#c96a32"),rough:0.45});
+  var belly=A_mat(0xfdeed3,{rough:0.6});
+  var finMat=A_mat(0xf2a65e,{rough:0.6,transparent:true,opacity:0.92,double:true});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.85; g.add(body);
+  A_sculptPiece(body,skin,A_tintPalHex("#e88a4a","#fdeed3"),[
+    [0,0,-0.64,0.02,0.02],
+    [0,0,-0.46,0.2,0.26],
+    [0,0,-0.1,0.3,0.36],
+    [0,0.01,0.28,0.29,0.35],
+    [0,0.02,0.52,0.22,0.28],
+    [0,0.02,0.66,0.02,0.02]
+  ],{uvLen:2.6});
+  var head=new THREE.Group(); head.position.set(0,0.05,0.5); body.add(head);
+  A_ell(head,A_mat(0xf29a5e,{rough:0.55}),0,-0.12,0.14,0.13,0.09,0.12);
+  var eyes=[A_eye(head,-0.2,0.12,0.16,0.06),A_eye(head,0.2,0.12,0.16,0.06)];
+  A_blush(head,-0.24,-0.04,0.1,0.06); A_blush(head,0.24,-0.04,0.1,0.06);
+  var wings=[
+    A_wingShape(body,finMat,-0.27,-0.05,0.18,0.34,0.13,-1),
+    A_wingShape(body,finMat, 0.27,-0.05,0.18,0.34,0.13, 1)
+  ];
+  var dorsal=A_plume(null,body,finMat,0.38,0.3,0.04);
+  dorsal.position.set(0,0.28,-0.05);
+  dorsal.rotation.x=-0.5;
+  /* cauda de peixe de verdade: pedúnculo estreito + leque vertical
+     bifurcado, fino de lado e bem visível de perfil */
+  var tail=new THREE.Group(); tail.position.set(0,0,-0.56); body.add(tail);
+  A_sculptPiece(tail,skin,A_PAL_FLAT,[
+    [0,0,0.28,0.11,0.16],
+    [0,0,0.02,0.12,0.17],
+    [0,0,-0.16,0.07,0.11]
+  ],{segs:20,uvLen:1});
+  var tailShape=new THREE.Shape();
+  tailShape.moveTo(0,0.08);
+  tailShape.quadraticCurveTo(0.16,0.2,0.4,0.43);
+  tailShape.quadraticCurveTo(0.47,0.46,0.44,0.32);
+  tailShape.quadraticCurveTo(0.37,0.14,0.3,0);
+  tailShape.quadraticCurveTo(0.37,-0.14,0.44,-0.32);
+  tailShape.quadraticCurveTo(0.47,-0.46,0.4,-0.43);
+  tailShape.quadraticCurveTo(0.16,-0.2,0,-0.08);
+  tailShape.quadraticCurveTo(-0.05,0,0,0.08);
+  var tailGeo=new THREE.ExtrudeGeometry(tailShape,{
+    depth:0.035,bevelEnabled:true,bevelThickness:0.014,bevelSize:0.014,
+    bevelSegments:2,curveSegments:24});
+  tailGeo.translate(0,0,-0.0175);
+  var tf=new THREE.Mesh(tailGeo,
+    A_mat(0xe87f3d,{rough:0.55,transparent:true,opacity:0.96,double:true}));
+  tf.rotation.y=Math.PI/2; /* +X do desenho vira -Z: cauda pra trás, em pé */
+  tf.position.z=0.03;
+  tf.castShadow=true;
+  tail.add(tf);
+  /* bolhinhas */
+  var bubbles=[];
+  A_seed=347;
+  for(var i=0;i<9;i++){
+    var b=new THREE.Mesh(new THREE.SphereGeometry(0.03+A_rnd()*0.045,16,12),
+      A_mat(0xcfeaf5,{rough:0.1,tone:false,transparent:true,opacity:0.55}));
+    b.userData={x:(A_rnd()-0.5)*1.4,z:(A_rnd()-0.5)*1.4,o:A_rnd()};
+    g.add(b); bubbles.push(b);
+  }
+  /* aguinha embaixo dele */
+  var water=new THREE.Mesh(new THREE.CircleGeometry(1.15,40),
+    A_mat(0x5fb3c9,{rough:0.15,tone:false,transparent:true,opacity:0.75}));
+  water.rotation.x=-Math.PI/2; water.position.y=0.03; water.receiveShadow=true;
+  g.add(water);
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:[],
+    ears:[],eyes:eyes,tail:tail,wings:wings,extra:{swim:true,bubbles:bubbles}};
+}
+function A_buildBird(){
+  /* passarinho esculpido: corpinho de ovo e cabecinha em
+     pecas lisas com a cor pintada no vertice (costas e capuz
+     azuis, peito e bochechas creme), asas de penas largas
+     desenhadas em camadas e rabo em leque */
+  var feather=A_sculptMat("#6ba8c9",701,true);
+  var deep=A_mat(0xffffff,{map:A_featherTex("#3d739c","#2c5878"),rough:0.9});
+  var mid=A_mat(0xffffff,{map:A_featherTex("#5b9bc4","#40779e"),rough:0.9});
+  var cream=A_mat(0xfdf3e0,{rough:0.9});
+  var beakMat=A_mat(0xf2a541,{rough:0.5,tone:false});
+  var holder={extra:{}};
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0; g.add(body);
+  var TOP=0x4c86a8,SIDE=0x74b0d0,BREAST=0xfdf3e0;
+  A_sculpt(body,feather,[
+    [0,0.4,-0.46,0.02,0.02,TOP,SIDE,BREAST],
+    [0,0.44,-0.34,0.2,0.22,TOP,SIDE,BREAST],
+    [0,0.52,-0.14,0.29,0.32,TOP,SIDE,BREAST],
+    [0,0.62,0.06,0.3,0.34,TOP,SIDE,BREAST],
+    [0,0.74,0.2,0.26,0.3,TOP,SIDE,BREAST],
+    [0,0.86,0.28,0.2,0.23,TOP,SIDE,BREAST]
+  ],{breast:1,uvLen:3});
+  /* garganta ferrugem, pintada como uma mancha no peito */
+  var throat=A_ell(body,A_mat(0xd98a52,{rough:0.9}),0,0.78,0.42,
+    0.13,0.14,0.1);
+  throat.rotation.x=0.35;
+  /* cabeca menor e redonda esculpida, capuz azul e
+     bochechas creme na propria peca */
+  var head=new THREE.Group(); head.position.set(0,0.9,0.29); body.add(head);
+  A_sculpt(head,feather,[
+    [0,-0.02,-0.2,0.02,0.02,TOP,SIDE,BREAST],
+    [0,0,-0.12,0.155,0.165,TOP,SIDE,BREAST],
+    [0,0.01,0.02,0.205,0.205,TOP,SIDE,BREAST],
+    [0,0,0.13,0.185,0.19,TOP,0x74b0d0,BREAST],
+    [0,-0.03,0.22,0.125,0.13,0x74b0d0,BREAST,BREAST],
+    [0,-0.05,0.27,0.02,0.02,BREAST,BREAST,BREAST]
+  ],{breast:1,uvLen:2});
+  /* bico maior, de cone curvo bem marcado, pra frente
+     e pra baixo */
+  A_sculpt(head,beakMat,[
+    [0,-0.03,0.19,0.075,0.07,0xf2a541,0xf2a541,0xe8933a],
+    [0,-0.045,0.3,0.058,0.055,0xf2a541,0xf2a541,0xe8933a],
+    [0,-0.075,0.42,0.032,0.03,0xe8933a,0xe8933a,0xd98c2a],
+    [0,-0.11,0.5,0.01,0.01,0xd98c2a,0xd98c2a,0xd98c2a]
+  ],{segs:24,radial:20,uvLen:1});
+  /* olhos bem na superficie da cabeca menor, grandes
+     e virados pra fora, pra nao sumirem dentro da peca */
+  var eyes=[A_eye(head,-0.145,0.065,0.14,0.062),
+            A_eye(head, 0.145,0.065,0.14,0.062)];
+  eyes.forEach(function(e,i){ e.rotation.y=(i?1:-1)*0.55; });
+  A_blush(head,-0.165,-0.07,0.1,0.048);
+  A_blush(head, 0.165,-0.07,0.1,0.048);
+  /* topetinho de penas largas varridas pra tras */
+  [-1,0,1].forEach(function(i){
+    var crest=A_plume(holder,head,deep,0.2,0.085,0.035,0.09);
+    crest.position.set(i*0.042,0.17,-0.07);
+    crest.rotation.set(-2.0,0,i*-0.4);
+  });
+  /* asas dobradas: penas largas desenhadas em camadas,
+     penteadas pra tras e pra baixo, faixa clara no meio */
+  var wings=[];
+  [-1,1].forEach(function(side){
+    var wing=new THREE.Group();
+    wing.position.set(side*0.22,0.78,0.12);
+    wing.userData.side=side;
+    body.add(wing);
+    var shoulder=A_plume(holder,wing,mid,0.42,0.3,0.07,0.04);
+    shoulder.position.set(side*0.04,0.04,0.06);
+    shoulder.rotation.set(-2.25,side*0.5,side*0.42);
+    for(var i=0;i<4;i++){
+      var f=A_plume(holder,wing,i<2?mid:deep,0.58-i*0.045,0.2,0.05,0.05);
+      f.position.set(side*(0.07+i*0.012),0.02-i*0.055,0.02-i*0.075);
+      f.rotation.set(-2.18+i*0.1,side*(0.42+i*0.07),side*(0.4+i*0.06));
+    }
+    var bar=A_plume(null,wing,cream,0.34,0.09,0.035);
+    bar.position.set(side*0.13,-0.12,-0.12);
+    bar.rotation.set(-2.3,side*0.55,side*0.5);
+    wings.push(wing);
+  });
+  /* rabo comprido em leque de penas largas */
+  var tail=new THREE.Group();
+  tail.position.set(0,0.44,-0.4);
+  body.add(tail);
+  [-2,-1,0,1,2].forEach(function(i){
+    var tf=A_plume(holder,tail,deep,0.62-Math.abs(i)*0.055,0.17,0.045,0.07);
+    tf.position.set(i*0.05,0.02-Math.abs(i)*0.012,0);
+    tf.rotation.set(-1.92,i*0.16,i*-0.12);
+  });
+  /* perninhas finas com dedinhos no chao */
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group();
+    hip.position.set(side*0.11,0.34,0.08);
+    body.add(hip);
+    A_cap(hip,beakMat,0,-0.08,0,0.028,0.12);
+    var knee=new THREE.Group(); knee.position.y=-0.18; hip.add(knee);
+    [-0.055,0,0.055].forEach(function(tx){
+      var toe=A_taperedTube(knee,beakMat,[[0,-0.1,0.01],
+        [tx*1.5,-0.145,0.14]],0.02,0.011);
+      toe.castShadow=false;
+    });
+    var backToe=A_taperedTube(knee,beakMat,[[0,-0.1,0],
+      [0,-0.145,-0.09]],0.018,0.01);
+    backToe.castShadow=false;
+    legs.push({hip:hip,knee:knee,front:true,side:side,
+      phase:side>0?0:Math.PI});
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:tail,wings:wings,
+    extra:{fly:true,sway:holder.extra.sway}};
+}
+function A_buildOwl(){
+  var feather=A_mat(0xffffff,{map:A_featherTex("#8a6b4e","#6b5138"),rough:0.92});
+  var belly=A_mat(0xffffff,{map:A_featherTex("#e8d9bc","#c9b28c"),rough:0.92});
+  var wingMat=A_mat(0xffffff,{map:A_featherTex("#6b5138","#523d29"),rough:0.92});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.72; g.add(body);
+  A_sculptPiece(body,feather,A_tintPalHex("#8a6b4e","#e8d9bc"),[
+    [0,-0.5,-0.02,0.02,0.02],
+    [0,-0.34,0,0.3,0.28],
+    [0,-0.05,0.01,0.38,0.35],
+    [0,0.26,0.02,0.35,0.32],
+    [0,0.48,0.03,0.24,0.22],
+    [0,0.56,0.03,0.02,0.02]
+  ],{breast:0.9,uvLen:2.2});
+  var head=new THREE.Group(); head.position.set(0,0.52,0.04); body.add(head);
+  A_sculptPiece(head,feather,A_tintPalHex("#8a6b4e","#e8d9bc"),[
+    [0,0,-0.34,0.02,0.02],
+    [0,0,-0.18,0.31,0.28],
+    [0,0,0.04,0.36,0.32],
+    [0,-0.01,0.24,0.3,0.27],
+    [0,-0.02,0.36,0.02,0.02]
+  ],{uvLen:1.8});
+  /* disco do rosto em coração */
+  A_ell(head,belly,-0.14,0.02,0.22,0.17,0.2,0.12);
+  A_ell(head,belly, 0.14,0.02,0.22,0.17,0.2,0.12);
+  var eyes=[A_eye(head,-0.14,0.06,0.32,0.085,0xe8a33d),
+            A_eye(head, 0.14,0.06,0.32,0.085,0xe8a33d)];
+  var beak=A_drop(head,A_mat(0xd98c4a,{rough:0.5,tone:false}),0,-0.06,0.3,0.13,0.05,0.8);
+  beak.rotation.x=Math.PI/1.7;
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ear=new THREE.Group(); ear.position.set(side*0.24,0.26,0); head.add(ear);
+    var tu=A_plume(null,ear,wingMat,0.28,0.13,0.04,0,true);
+    tu.rotation.z=side*-0.4; tu.rotation.x=-0.35;
+    ear.userData.baseZ=0; ears.push(ear);
+  });
+  var wings=[
+    A_wingShape(body,wingMat,-0.34,0.18,0,0.62,0.2,-1),
+    A_wingShape(body,wingMat, 0.34,0.18,0,0.62,0.2, 1)
+  ];
+  var tail=new THREE.Group(); tail.position.set(0,-0.42,-0.2); body.add(tail);
+  [-0.45,-0.22,0,0.22,0.45].forEach(function(a){
+    var tf=A_plume(null,tail,wingMat,0.38,0.15,0.04);
+    tf.rotation.x=Math.PI/1.8; tf.rotation.y=a;
+  });
+  /* penas de verdade no corpo todo e na cabecinha, em camadas
+     achatadas penteadas pra tras, sem cobrir o disco do rosto */
+  var swayHolder={extra:{}};
+  A_registerSwayInstanced(swayHolder,A_featherCoat(body,0,0,0,0.38,0.48,0.36,[0,-1,-0.4],
+    [0x8a6b4e,0x82644a,0x927354],
+    [0xe8d9bc,0xe2d0ae],1100,0.2,719,2,0.35),0.055);
+  A_registerSwayInstanced(swayHolder,A_featherCoat(head,0,0,0,0.36,0.32,0.32,[0,-0.8,-0.6],
+    [0x8a6b4e,0x82644a,0x927354],
+    [0xe8d9bc,0xe2d0ae],480,0.14,727,0.3,-0.4),0.05);
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group(); hip.position.set(side*0.16,-0.44,0.08); body.add(hip);
+    A_cap(hip,belly,0,-0.08,0,0.07,0.1);
+    var knee=new THREE.Group(); knee.position.y=-0.18; hip.add(knee);
+    [-0.07,0,0.07].forEach(function(tx){
+      var toe=A_ell(knee,A_mat(0xd98c4a,{rough:0.55,tone:false}),tx,-0.03,0.08,0.035,0.028,0.1);
+      toe.castShadow=false;
+    });
+    legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:ears,eyes:eyes,tail:tail,wings:wings,
+    extra:{fly:true,owl:true,baseScale:0.55,sway:swayHolder.extra.sway}};
+}
+function A_buildBat(){
+  var fur=A_furMat("#5d5470",{seed:353});
+  var belly=A_furMat("#8a7f9e",{seed:359});
+  var membrane=A_mat(0x7a6b8f,{rough:0.75,double:true,transparent:true,opacity:0.96});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.95; g.add(body);
+  A_sculptPiece(body,fur,A_tintPal(fur,belly),[
+    [0,-0.36,-0.02,0.02,0.02],
+    [0,-0.22,0,0.22,0.24],
+    [0,0.02,0.01,0.28,0.29],
+    [0,0.24,0.03,0.24,0.25],
+    [0,0.38,0.05,0.02,0.02]
+  ],{breast:0.85,uvLen:1.8});
+  var head=new THREE.Group(); head.position.set(0,0.38,0.06); body.add(head);
+  A_sculptPiece(head,fur,A_tintPal(fur,belly),[
+    [0,0,-0.26,0.02,0.02],
+    [0,0,-0.12,0.23,0.21],
+    [0,0,0.05,0.26,0.24],
+    [0,-0.04,0.2,0.19,0.17],
+    [0,-0.06,0.3,0.02,0.02]
+  ],{breast:0.75,uvLen:1.6});
+  A_ell(head,A_mat(0xe88ca0,{rough:0.45,tone:false}),0,-0.03,0.26,0.05,0.04,0.04);
+  var eyes=[A_eye(head,-0.12,0.06,0.2,0.055),A_eye(head,0.12,0.06,0.2,0.055)];
+  A_blush(head,-0.18,-0.08,0.15,0.055); A_blush(head,0.18,-0.08,0.15,0.055);
+  [-1,1].forEach(function(side){
+    var fang=A_drop(head,A_eyeWhite,side*0.06,-0.14,0.22,0.07,0.02,0.8);
+    fang.rotation.x=Math.PI;
+  });
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ear=new THREE.Group(); ear.position.set(side*0.16,0.18,0); head.add(ear);
+    A_plume(null,ear,fur,0.36,0.2,0.045,0,true);
+    var earIn=A_plume(null,ear,A_mat(0xe8a8b8,{rough:0.9}),0.25,0.11,0.035,0,true);
+    earIn.position.set(0,0.05,0.04);
+    ear.rotation.z=side*-0.3; ear.userData.baseZ=ear.rotation.z;
+    ears.push(ear);
+  });
+  /* asas de membrana com dedinhos */
+  var wings=[];
+  [-1,1].forEach(function(side){
+    var wing=new THREE.Group(); wing.position.set(side*0.24,0.16,0); body.add(wing);
+    var shape=new THREE.Shape();
+    shape.moveTo(0,0.12);
+    shape.quadraticCurveTo(side*0.55,0.34,side*1.05,0.22);
+    shape.quadraticCurveTo(side*0.86,-0.08,side*0.72,-0.02);
+    shape.quadraticCurveTo(side*0.6,-0.3,side*0.44,-0.16);
+    shape.quadraticCurveTo(side*0.3,-0.42,side*0.12,-0.3);
+    shape.quadraticCurveTo(0,-0.16,0,0.12);
+    var geo=new THREE.ExtrudeGeometry(shape,{depth:0.025,bevelEnabled:true,
+      bevelThickness:0.012,bevelSize:0.012,bevelSegments:2,curveSegments:18});
+    var mem=new THREE.Mesh(geo,membrane);
+    mem.castShadow=true; wing.add(mem);
+    A_taperedTube(wing,fur,[[0,0.12,0.02],[side*0.55,0.32,0.02],[side*1.04,0.22,0.02]],
+      0.045,0.02);
+    wing.userData.side=side;
+    wings.push(wing);
+  });
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group(); hip.position.set(side*0.12,-0.32,0.02); body.add(hip);
+    A_cap(hip,fur,0,-0.09,0,0.05,0.1);
+    var knee=new THREE.Group(); knee.position.y=-0.18; hip.add(knee);
+    A_ell(knee,A_mat(0xe8a8b8,{rough:0.7}),0,-0.02,0.05,0.06,0.03,0.09);
+    legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:ears,eyes:eyes,tail:null,wings:wings,extra:{fly:true,bat:true}};
+}
+function A_buildButterfly(){
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.95; g.add(body);
+  var fur=A_furMat("#4c4038",{seed:367});
+  A_sculptPiece(body,fur,A_tintPalHex("#4c4038","#6b5a4a"),[
+    [0,-0.26,-0.3,0.02,0.02],
+    [0,-0.16,-0.16,0.11,0.12],
+    [0,-0.05,0.06,0.14,0.15],
+    [0,0.06,0.24,0.13,0.14],
+    [0,0.14,0.36,0.09,0.1]
+  ],{uvLen:1.6});
+  var head=new THREE.Group(); head.position.set(0,0.2,0.34); body.add(head);
+  A_sculptPiece(head,fur,A_PAL_FLAT,[
+    [0,0,-0.18,0.02,0.02],
+    [0,0,-0.06,0.15,0.14],
+    [0,0,0.06,0.17,0.16],
+    [0,-0.01,0.17,0.02,0.02]
+  ],{uvLen:1.2});
+  var eyes=[A_eye(head,-0.09,0.04,0.13,0.05),A_eye(head,0.09,0.04,0.13,0.05)];
+  A_blush(head,-0.13,-0.06,0.1,0.045); A_blush(head,0.13,-0.06,0.1,0.045);
+  var ears=[];
+  [-1,1].forEach(function(side){
+    var ant=new THREE.Group(); ant.position.set(side*0.07,0.13,0.04); head.add(ant);
+    A_taperedTube(ant,fur,[[0,0,0],[side*0.1,0.22,0.06],[side*0.2,0.34,0.1]],0.018,0.012);
+    A_ell(ant,A_mat(0xf2b04e,{rough:0.5,emissive:0xf2b04e,ei:0.35,tone:false}),
+      side*0.2,0.36,0.1,0.045,0.045,0.045);
+    ant.userData.baseZ=0; ears.push(ant);
+  });
+  /* asas pintadas com olhões */
+  function wingTexFn(top,bottom){
+    A_seed=top?379:383;
+    return A_canvasTex(256,function(x,s){
+      var grad=x.createLinearGradient(0,0,s,s);
+      grad.addColorStop(0,top?"#7ab5e8":"#9a7ae8");
+      grad.addColorStop(1,top?"#4c7ad9":"#6b4cc9");
+      x.fillStyle=grad; x.fillRect(0,0,s,s);
+      x.strokeStyle="rgba(40,30,70,0.55)"; x.lineWidth=5; x.lineCap="round";
+      for(var i=0;i<6;i++){
+        x.beginPath(); x.moveTo(6,s*0.55);
+        x.quadraticCurveTo(s*0.5,s*(0.1+i*0.16),s-4,s*(0.04+i*0.19));
+        x.stroke();
+      }
+      x.fillStyle="rgba(255,255,255,0.85)";
+      for(var j=0;j<16;j++){
+        x.beginPath(); x.arc(s*0.72+A_rnd()*s*0.26,A_rnd()*s,3+A_rnd()*5,0,7); x.fill();
+      }
+      var ex=s*0.58, ey=s*0.48;
+      x.fillStyle="#f7d774"; x.beginPath(); x.arc(ex,ey,34,0,7); x.fill();
+      x.fillStyle="#3a2a5e"; x.beginPath(); x.arc(ex,ey,22,0,7); x.fill();
+      x.fillStyle="#ffffff"; x.beginPath(); x.arc(ex-7,ey-7,7,0,7); x.fill();
+    });
+  }
+  var wings=[];
+  [-1,1].forEach(function(side){
+    var wing=new THREE.Group(); wing.position.set(side*0.08,0.14,0.05); body.add(wing);
+    [[true,0.62,0.34,0.1],[false,0.48,0.28,-0.3]].forEach(function(cfg){
+      var shape=new THREE.Shape();
+      shape.moveTo(0,0);
+      shape.bezierCurveTo(side*cfg[1]*0.4,cfg[2],side*cfg[1],cfg[2]*0.9,side*cfg[1],cfg[2]*0.15);
+      shape.bezierCurveTo(side*cfg[1],-cfg[2]*0.55,side*cfg[1]*0.35,-cfg[2]*0.7,0,-cfg[2]*0.3);
+      shape.closePath();
+      var geo=new THREE.ExtrudeGeometry(shape,{depth:0.018,bevelEnabled:true,
+        bevelThickness:0.01,bevelSize:0.01,bevelSegments:2,curveSegments:24});
+      var m=new THREE.Mesh(geo,A_mat(0xffffff,{
+        map:wingTexFn(cfg[0]),rough:0.55,double:true}));
+      m.position.z=cfg[3]; m.rotation.x=-0.35;
+      m.castShadow=true;
+      wing.add(m);
+    });
+    wing.userData.side=side;
+    wings.push(wing);
+  });
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group(); hip.position.set(side*0.08,-0.14,0.1); body.add(hip);
+    var l=A_cap(hip,fur,side*0.05,-0.1,0,0.025,0.14); l.rotation.z=side*0.5;
+    var knee=new THREE.Group(); hip.add(knee);
+    legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
+  });
+  /* florzinha embaixo */
+  var fl=new THREE.Group(); fl.position.set(0,0,0.1); g.add(fl);
+  A_cap(fl,stemMat,0,0.22,0,0.03,0.36);
+  for(var pI=0;pI<6;pI++){
+    var pa=pI/6*Math.PI*2;
+    var petal=A_ell(fl,A_mat(0xf6a8c4,{rough:0.8,tone:false}),
+      Math.cos(pa)*0.17,0.46,Math.sin(pa)*0.17,0.13,0.035,0.09);
+    petal.rotation.y=-pa;
+  }
+  A_ell(fl,A_mat(0xf7c948,{rough:0.7,tone:false}),0,0.48,0,0.09,0.05,0.09);
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:ears,eyes:eyes,tail:null,wings:wings,extra:{fly:true,butterfly:true}};
+}
+function A_buildVillager(){
+  /* skin antiga do jogo reformada sem mudar a cara dele: mesmo
+     corpinho pálido e comprido, cabecinha escondida na sombra do
+     chapéu, olhinhos brilhando, lamelas por baixo da copa vermelha
+     de bolinhas brancas e colar de contas — só com textura de
+     fibra no caule, copa mais viva e uma folhinha no chapéu */
+  var bodyMat=A_furMat("#e9dcc4",{seed:389});
+  var gillMat=A_mat(0xd8c4a4,{rough:0.9});
+  var capMat=A_furMat("#c93a2a",{seed:397});
+  capMat.roughness=0.62;
+  var spotMat=A_mat(0xfff4dc,{rough:0.85});
+  var beadMat=A_mat(0xe07a2e,{rough:0.45});
+  var leafMat=A_mat(0x5d8a3e,{rough:0.85});
+  var cheekMat=A_mat(0xe8a8a0,{rough:0.95,tone:false});
+  var eyeMat=A_mat(0x2a1c10,{rough:0.3,tone:false,emissive:0xffc46b,ei:0.55});
+  var g=new THREE.Group();
+  var body=new THREE.Group(); body.position.y=0.62; g.add(body);
+  /* medidas iguais às do jogo, só um pouco maiores pra ver de perto */
+  var inner=new THREE.Group();
+  inner.position.y=-0.57; inner.scale.setScalar(1.28);
+  body.add(inner);
+  function piece(parent,geo,material,x,y,z){
+    var m=new THREE.Mesh(geo,material);
+    m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
+    parent.add(m); return m;
+  }
+  /* perninhas finas com pezinho achatado */
+  var legs=[];
+  [-1,1].forEach(function(side){
+    var hip=new THREE.Group(); hip.position.set(side*0.09,0.34,0); inner.add(hip);
+    var upper=piece(hip,new THREE.CylinderGeometry(0.055,0.068,0.22,14),bodyMat,0,-0.09,0);
+    upper.scale.z=0.85;
+    var knee=new THREE.Group(); knee.position.y=-0.18; hip.add(knee);
+    var lower=piece(knee,new THREE.CylinderGeometry(0.068,0.075,0.2,14),bodyMat,0,-0.07,0);
+    lower.scale.z=0.85;
+    A_ell(knee,gillMat,0,-0.16,0.04,0.0675,0.034,0.1125);
+    legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
+  });
+  /* tronco comprido de caule com barriguinha */
+  var torso=piece(inner,new THREE.CylinderGeometry(0.13,0.19,0.52,20),bodyMat,0,0.58,0);
+  torso.scale.z=0.82;
+  A_ell(inner,bodyMat,0,0.42,0.02,0.17,0.1955,0.1394);
+  /* bracinhos compridos e finos */
+  var wings=[];
+  [-1,1].forEach(function(side){
+    var arm=new THREE.Group(); arm.position.set(side*0.17,0.78,0); inner.add(arm);
+    var a=piece(arm,new THREE.CylinderGeometry(0.04,0.05,0.46,12),bodyMat,0,-0.21,0);
+    a.scale.z=0.85;
+    A_ell(arm,bodyMat,0,-0.45,0,0.0468,0.0688,0.033);
+    arm.userData.side=side; arm.userData.arm=true;
+    wings.push(arm);
+  });
+  /* colar de contas laranja e verde */
+  for(var b=0;b<9;b++){
+    var ba=b/9*Math.PI*2;
+    A_ell(inner,b%3?beadMat:leafMat,
+      Math.sin(ba)*0.14,0.8-Math.cos(ba)*0.045,Math.cos(ba)*0.115,
+      0.032,0.032,0.032).castShadow=false;
+  }
+  /* cabecinha escondida na sombra do chapéu, só os olhinhos */
+  var head=new THREE.Group(); head.position.set(0,0.9,0.01); inner.add(head);
+  A_ell(head,bodyMat,0,0,0,0.1196,0.1365,0.117);
+  var eyes=[];
+  [-1,1].forEach(function(side){
+    var eg=new THREE.Group(); eg.position.set(side*0.05,0,0.115); head.add(eg);
+    A_ell(eg,eyeMat,0,0,0,0.021,0.021,0.0105).castShadow=false;
+    A_ell(eg,A_mat(0xffffff,{rough:0.1,tone:false,emissive:0xffffff,ei:0.7}),
+      0.007,0.008,0.009,0.006,0.006,0.003).castShadow=false;
+    eyes.push(eg);
+    A_ell(head,cheekMat,side*0.085,-0.055,0.095,0.032,0.0224,0.0128).castShadow=false;
+  });
+  /* chapéu com lamelas: disco de lamelas + copa achatada com
+     pontinha e bolinhas brancas deitadas na curva da copa */
+  var capG=new THREE.Group(); capG.position.y=0.1; head.add(capG);
+  var gills=piece(capG,new THREE.CylinderGeometry(0.05,0.3,0.09,28),gillMat,0,0,0);
+  gills.scale.z=0.94;
+  var dome=piece(capG,
+    new THREE.SphereGeometry(0.32,36,20,0,Math.PI*2,0,Math.PI*0.55),
+    capMat,0,0.015,0);
+  dome.scale.set(1,0.72,0.94);
+  var tip=piece(capG,new THREE.ConeGeometry(0.05,0.11,14),capMat,0,0.25,0);
+  tip.rotation.z=0.12;
+  /* folhinha verde espetada na copa, como alguns aldeões da vila */
+  var leaf=piece(capG,new THREE.ConeGeometry(0.09,0.26,10),leafMat,0.25,0.17,0.04);
+  leaf.rotation.z=-0.95; leaf.scale.z=0.35;
+  [[0.4,0.1,0.05],[1.5,0.2,0.058],[2.6,0.13,0.042],[3.6,0.23,0.05],
+   [4.7,0.16,0.055],[5.6,0.21,0.04],[0.9,0.24,0.045],[5.1,0.07,0.038]
+  ].forEach(function(sp){
+    var sa=sp[0],sr=sp[1],ss=sp[2];
+    A_ell(capG,spotMat,Math.cos(sa)*sr,
+      0.015+Math.sqrt(0.32*0.32-sr*sr)*0.72+0.004,Math.sin(sa)*sr*0.94,
+      ss,ss*0.35,ss).castShadow=false;
+  });
+  return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
+    ears:[],eyes:eyes,tail:null,wings:wings,extra:{villager:true}};
+}
+
+var stemMat=A_mat(0x4c7c38,{rough:1,tone:false}); /* caule da florzinha da borboleta */
+/* embrulha uma peca (cabeca, rabo, asa, orelha) num grupo com
+   rotacao zerada: a pose aprovada fica dentro, e a animacao do
+   jogo mexe no embrulho do mesmo jeito que mexia antes */
+function A_wrap(part){
+  if(!part||!part.parent)return part;
+  var w=new THREE.Group();
+  w.position.copy(part.position);
+  part.parent.add(w); w.add(part);
+  part.position.set(0,0,0);
+  return w;
+}
+function A_legs(p){
+  return (p.legs||[]).map(function(l){
+    l.hip.userData.knee=l.knee; l.hip.userData.front=l.front;
+    return l.hip;
+  });
+}
+function A_wings(p){
+  var ws=(p.wings||[]).slice().sort(function(a,b){
+    return (b.userData.side||0)-(a.userData.side||0);
+  });
+  return ws.map(function(w){ return A_wrap(w); });
+}
+function A_ears(p){ return (p.ears||[]).map(function(e){ return A_wrap(e); }); }
+/* variacao de cor que o jogo ja tinha (tinta de cada individuo)
+   por cima do modelo novo, sem tocar em olho/nariz/bico */
+function A_tint(root,fromHex,toHex,lo,hi){
+  if(!fromHex||!toHex||fromHex===toHex)return;
+  var from=new THREE.Color(fromHex),to=new THREE.Color(toHex);
+  function ch(t,f){ return Math.max(lo||0.5,Math.min(hi||1.7,t/Math.max(f,0.02))); }
+  var ratio=new THREE.Color(ch(to.r,from.r),ch(to.g,from.g),ch(to.b,from.b));
+  var done=new Map();
+  root.traverse(function(o){
+    if(!o.isMesh||!o.material||!o.material.color)return;
+    if(o.material.userData&&o.material.userData.tone===false)return;
+    if(!done.has(o.material)){
+      var c=o.material.clone();
+      c.color=c.color.clone().multiply(ratio);
+      if(c.userData)c.userData=Object.assign({},o.material.userData);
+      done.set(o.material,c);
+    }
+    o.material=done.get(o.material);
+  });
+}
+/* troca uma cor especifica do modelo (cabeca verde da patinha,
+   chapeu dos aldeoes velhos) mantendo o resto igual */
+function A_recolor(root,matchHex,toHex){
+  var done=new Map();
+  root.traverse(function(o){
+    if(!o.isMesh||!o.material)return;
+    var u=o.material.userData||{};
+    var hit=(u.base&&u.base.getHex&&u.base.getHex()===matchHex)||
+      (u.furBase&&new THREE.Color(u.furBase).getHex()===matchHex);
+    if(!hit)return;
+    if(!done.has(o.material)){
+      var c=o.material.clone();
+      if(u.furBase){ c.map=A_furTex('#'+new THREE.Color(toHex).getHexString(),{seed:397}); }
+      else c.color=new THREE.Color(toHex);
+      if(c.userData)c.userData=Object.assign({},u);
+      done.set(o.material,c);
+    }
+    o.material=done.get(o.material);
+  });
+}
+/* mandibula invisivel: o modelo novo e uma peca so, entao o
+   rosnado/uivo/mordida aparece na cabeca; o grupo guarda o
+   lugar que a animacao antiga mexia, sem quebrar nada */
+function A_jaw(head,y){
+  var j=new THREE.Group(); j.position.set(0,y,0.3); head.add(j); return j;
+}
+/* vida dos modelos novos: pelo/pena balancando no vento,
+   piscadinha, joelho dobrando no passo, rabinho, bolhinhas */
+/* texturas dos modelos compartilhadas entre individuos da
+   mesma especie: menos memoria e carregamento mais leve */
+function A_cachedTex(orig){
+  var cache=new Map();
+  return function(){
+    var key=JSON.stringify(Array.prototype.slice.call(arguments));
+    if(!cache.has(key))cache.set(key,orig.apply(null,arguments));
+    return cache.get(key);
+  };
+}
+A_furTex=A_cachedTex(A_furTex);
+A_featherTex=A_cachedTex(A_featherTex);
+A_scaleTex=A_cachedTex(A_scaleTex);
+A_shellTex=A_cachedTex(A_shellTex);
+var A_life=[];
+function A_register(p,a,opts){
+  opts=opts||{};
+  /* pecinha miuda nao projeta sombra: alivia o celular */
+  p.group.traverse(function(o){
+    if(!o.isMesh)return;
+    if(o.isInstancedMesh){o.castShadow=false;return;}
+    if(o.geometry){
+      if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+      var bs=o.geometry.boundingSphere;
+      var sc=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z));
+      if(bs&&bs.radius*sc<0.09)o.castShadow=false;
+    }
+  });
+  A_life.push({p:p,a:a,phase:rand(0,6.28),wag:!!opts.wag,
+    earFlick:!!opts.earFlick,wingIdle:!!opts.wingIdle,
+    lastX:null,lastZ:null,move:0});
+}
+function A_updateLife(dt){
+  for(var i=0;i<A_life.length;i++){
+    var e=A_life[i],p=e.p,a=e.a;
+    if(a&&a.dead)continue;
+    var g=p.group;
+    if(e.lastX!==null&&dt>0){
+      var sp=Math.hypot(g.position.x-e.lastX,g.position.z-e.lastZ)/dt;
+      var target=a&&a.flying?1:Math.max(0,Math.min(1,sp/2.6));
+      e.move+=(target-e.move)*(1-Math.exp(-dt*4));
+    }
+    e.lastX=g.position.x; e.lastZ=g.position.z;
+    var move=e.move,run=Math.max(0,Math.min(1,move*1.6-0.45));
+    if(p.extra&&p.extra.sway)A_updateSway(p,elapsed+e.phase,move,run);
+    /* joelho dobra quando a perna balanca pra frente */
+    (p.legs||[]).forEach(function(l){
+      if(!l.knee)return;
+      var prev=l.hip.userData.prevX||0,cur=l.hip.rotation.x;
+      var bend=Math.max(0,Math.min(0.75,(prev-cur)*2.4))*move;
+      l.knee.rotation.x+=(bend-l.knee.rotation.x)*(1-Math.exp(-dt*14));
+      l.hip.userData.prevX=cur;
+    });
+    /* piscadinha suave de cada um no seu tempo */
+    var bd=((elapsed+e.phase)%4.1-3.95)/0.06;
+    var blink=1-0.88*Math.exp(-bd*bd);
+    (p.eyes||[]).forEach(function(ey){ ey.scale.y=blink; });
+    if(e.wag&&p.tail&&p.tail.rotation)
+      p.tail.rotation.y=Math.sin(elapsed*2.8+e.phase)*(0.16+0.22*move);
+    if(e.earFlick)(p.ears||[]).forEach(function(ear,ei){
+      var flick=Math.pow(Math.max(0,Math.sin(elapsed*0.8+e.phase+ei*2.6)),24);
+      ear.rotation.z=Math.sin(elapsed*1.9+e.phase+ei*1.7)*0.03+flick*0.26*(ei?1:-1);
+    });
+    if(e.wingIdle)(p.wings||[]).forEach(function(w,wi){
+      var side=w.userData.side||(wi===0?1:-1);
+      w.rotation.z=side*(0.1+Math.sin(elapsed*2.6+e.phase+wi*3)*0.06);
+    });
+    if(p.extra&&p.extra.bubbles)p.extra.bubbles.forEach(function(b){
+      var u=b.userData,yy=((elapsed*0.24+u.o)%1)*1.5;
+      b.position.set(u.x+Math.sin(elapsed*2+u.o*9)*0.05,0.12+yy,u.z);
+      b.material.opacity=0.55*(1-yy/1.6);
+    });
+    if(p.extra&&p.extra.nut){
+      p.extra.nut.position.y=-0.3+Math.sin(elapsed*3.4+e.phase)*0.015;
+      p.extra.nut.rotation.y=Math.sin(elapsed*1.6+e.phase)*0.2;
+    }
+    if(p.extra&&p.extra.motes){
+      if(p.extra.glow)p.extra.glow.material.opacity=
+        (0.3+Math.sin(elapsed*1.7)*0.1)*(albino?albino.fade:1);
+      p.extra.motes.forEach(function(m){
+        var u=m.userData;
+        m.position.set(Math.cos(elapsed*u.s+u.a)*u.r,
+          u.h+Math.sin(elapsed*1.3+u.a*3)*0.16,Math.sin(elapsed*u.s+u.a)*u.r);
+        m.material.opacity=(0.45+Math.sin(elapsed*2.4+u.a*5)*0.35)*
+          (albino?albino.fade:1);
+      });
+    }
+  }
+}
+
+function makeDeer(x,z,scale,tint,antlers){
+  var p=A_buildDeer();
+  if(!antlers){ /* filhote sem galhada, como antes */
+    var rm=[];
+    p.head.children.forEach(function(c){
+      if(c.isMesh&&c.material&&c.material.userData&&c.material.userData.base&&
+         c.material.userData.base.getHex()===0xc9a876)rm.push(c);
+    });
+    rm.forEach(function(c){ p.head.remove(c); });
+  }
+  A_tint(p.group,0xb07a45,tint);
+  var g=p.group;
+  g.scale.setScalar(1.08*scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,neck:A_wrap(p.neck),legs:A_legs(p),tail:A_wrap(p.tail),
+    ears:A_ears(p),head:A_wrap(p.head),homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'graze',t:rand(1,5),phase:rand(0,6.28),scale:scale};
   animals.deer.push(a);registerAnimal(a,'cervo','cervo',Math.round(62*scale),{barY:2.35*scale,drop:scale>0.8?2:1});
+  A_register(p,a,{});
 }
 makeDeer(-6.5,-4,1.05,0xa8763e,true);
 makeDeer(15,-13,0.92,0x96683a,true);
@@ -10439,47 +12909,15 @@ makeDeer(-112,-116,0.95,0x96683a,true); /* cervo do lago distante do noroeste */
 makeDeer(104,116,0.58,0xb88448,false);
 
 function makeRabbit(x,z,tint){
-  var g=new THREE.Group(),fur=animalMat(tint);
-  var body=aMesh(new THREE.SphereGeometry(0.27,13,10),fur,0,0.27,-0.02,g,true);
-  body.scale.set(0.88,0.82,1.18);
-  var head=new THREE.Group();head.position.set(0,0.44,0.27);g.add(head);
-  aMesh(new THREE.SphereGeometry(0.19,12,9),fur,0,0,0,head,true);
-  var muzzle=aMesh(new THREE.SphereGeometry(0.1,9,7),MAT_CREAM,0,-0.06,0.13,head);
-  muzzle.scale.set(0.85,0.65,0.9);
-  aMesh(new THREE.SphereGeometry(0.028,7,6),MAT_PINK,0,-0.02,0.22,head);
-  var ears=[];
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.036,7,6),MAT_DARK,0.11*sd,0.05,0.12,head);
-    eyeShine(head,0.125*sd,0.07,0.15,0.012);
-    var cheek=aMesh(new THREE.SphereGeometry(0.085,8,6),MAT_CREAM,0.13*sd,-0.08,0.08,head);
-    cheek.scale.set(0.7,0.8,0.9);
-    var earG=new THREE.Group();earG.position.set(0.09*sd,0.14,-0.03);head.add(earG);
-    var ear=aMesh(new THREE.SphereGeometry(0.075,9,7),fur,0,0.2,0,earG);
-    ear.scale.set(0.72,2.7,0.36);
-    var inner=aMesh(new THREE.SphereGeometry(0.05,8,6),MAT_PINK,0,0.2,0.035,earG);
-    inner.scale.set(0.6,2.3,0.25);
-    earG.rotation.z=sd*-0.16;ears.push(earG);
-    var foot=aMesh(new THREE.SphereGeometry(0.11,9,7),fur,0.19*sd,0.06,0.1,g);
-    foot.scale.set(0.62,0.36,1.7);
-    aMesh(new THREE.SphereGeometry(0.07,8,6),fur,0.11*sd,0.08,0.3,g);
-  });
-  var bellyR=aMesh(new THREE.SphereGeometry(0.2,10,8),MAT_CREAM,0,0.17,0.07,g);
-  bellyR.scale.set(0.8,0.68,1.05);
-  aMesh(new THREE.BoxGeometry(0.04,0.055,0.016),MAT_ANTLER,0,-0.135,0.2,head);
-  [-1,1].forEach(function(sd){
-    for(var wI=0;wI<3;wI++){
-      var whisker=aMesh(new THREE.CylinderGeometry(0.0035,0.0035,0.24,4),MAT_CREAM,
-        0.16*sd,-0.05+wI*0.035,0.17,head);
-      whisker.rotation.z=sd*(Math.PI/2-0.18+wI*0.16);whisker.rotation.y=sd*-0.35;
-    }
-  });
-  var saddle=aMesh(new THREE.SphereGeometry(0.24,10,7),animalMat(0x8a7458),0,0.4,-0.06,g);
-  saddle.scale.set(0.8,0.55,1.05);
-  aMesh(new THREE.SphereGeometry(0.12,9,7),MAT_CREAM,0,0.34,-0.32,g);
-  g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,head:head,ears:ears,muzzle:muzzle,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
+  var p=A_buildRabbit();
+  A_tint(p.group,0xcbb9a6,tint);
+  var g=p.group;
+  g.scale.setScalar(0.76);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,head:A_wrap(p.head),ears:A_ears(p),muzzle:A_wrap(p.muzzle),
+    homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(0.5,3),hop:0,phase:rand(0,6.28)};
   animals.rabbits.push(a);registerAnimal(a,'coelho','coelhinho',20,{barY:1.05});
+  A_register(p,a,{wag:true});
 }
 [[6,18,0xb8a898],[-3.6,5.5,0xe8ddca],[11,-4,0x8a6f52],[-15,-14,0x9a8a7a],[-6,-13,0xc4a882],
    [8.5,7,0xe8ddca],[-9,14,0xc4a882],
@@ -10487,78 +12925,34 @@ function makeRabbit(x,z,tint){
   .forEach(function(r){makeRabbit(r[0],r[1],r[2]);});
 
 function makeBird(radius,height,speed,tint){
-  var g=new THREE.Group(),feather=animalMat(tint,0,'feather');
-  var body=aMesh(new THREE.SphereGeometry(0.17,11,8),feather,0,0,0,g);
-  body.scale.set(0.82,0.78,1.55);
-  var belly=aMesh(new THREE.SphereGeometry(0.14,10,7),MAT_CREAM,0,-0.06,0.05,g);
-  belly.scale.set(0.75,0.6,1.3);
-  aMesh(new THREE.SphereGeometry(0.115,10,8),feather,0,0.07,0.24,g);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.028,7,6),MAT_DARK,0.085*sd,0.1,0.31,g);
-    eyeShine(g,0.095*sd,0.115,0.335,0.009);
-    var cheekB=aMesh(new THREE.SphereGeometry(0.055,8,6),MAT_CREAM,0.088*sd,0.015,0.27,g);
-    cheekB.scale.set(0.45,0.85,0.9);
-  });
-  var crest=aMesh(new THREE.ConeGeometry(0.05,0.17,6),feather,0,0.22,0.2,g);
-  crest.rotation.x=-0.5;
-  var beak=aMesh(new THREE.ConeGeometry(0.045,0.16,7),MAT_BEAK,0,0.05,0.4,g);
-  beak.rotation.x=Math.PI/2;
-  var tail=new THREE.Group();tail.position.set(0,0.02,-0.3);g.add(tail);
-  [-0.32,0,0.32].forEach(function(ta){
-    var tf=aMesh(new THREE.BoxGeometry(0.09,0.025,0.32),feather,Math.sin(ta)*0.1,0,-0.14,tail);
-    tf.rotation.y=ta;
-  });
-  tail.rotation.x=0.25;
-  var wings=[];
-  [-1,1].forEach(function(sd){
-    var pivot=new THREE.Group();pivot.position.set(0.1*sd,0.08,0.02);g.add(pivot);
-    var wing=aMesh(new THREE.SphereGeometry(0.32,10,7),feather,0.44*sd,0,-0.04,pivot);
-    wing.scale.set(1.55,0.14,0.62);
-    var tip=aMesh(new THREE.SphereGeometry(0.2,9,6),MAT_DARK,0.82*sd,0,-0.1,pivot);
-    tip.scale.set(1.3,0.1,0.5);tip.rotation.y=sd*-0.35;
-    var wingBar=aMesh(new THREE.BoxGeometry(0.52,0.028,0.1),MAT_CREAM,0.46*sd,0.045,-0.03,pivot);
-    wingBar.rotation.y=sd*-0.22;
-    wings.push(pivot);
-  });
-  scene.add(g);
-  var a={g:g,wings:wings,tail:tail,radius:radius,height:height,speed:speed,
+  var p=A_buildBird();
+  A_tint(p.group,0x6ba8c9,tint,0.3,2.4);
+  var g=new THREE.Group(); /* origem no meio do corpinho, voando */
+  p.group.position.y=-0.5; g.add(p.group);
+  g.scale.setScalar(0.5); scene.add(g);
+  var a={g:g,wings:A_wings(p),tail:A_wrap(p.tail),radius:radius,height:height,speed:speed,
     angle:rand(0,6.28),phase:rand(0,6.28),cx:rand(-8,8),cz:rand(-14,4)};
   animals.birds.push(a);registerAnimal(a,'passaro','pássaro',20,{barY:0.75,flying:true});
+  A_register(p,a,{});
 }
 [[18,13,0.16,0x4a7ab8],[24,15,-0.13,0xc94a3a],[30,17,0.11,0xe8b93f],
  [15,11,-0.19,0x3a9a8a],[34,19,0.09,0x7a5aa8],[21,14,0.14,0xd96a35]]
   .forEach(function(b){makeBird(b[0],b[1],b[2],b[3]);});
 
 function makeButterfly(orbitR,height,tint){
-  var g=new THREE.Group(),wingMat=animalMat(tint,tint,'membrane');
-  wingMat.side=THREE.DoubleSide;
-  var body=aMesh(new THREE.CylinderGeometry(0.028,0.035,0.24,7),MAT_DARK,0,0,0,g);
-  body.rotation.x=Math.PI/2;
-  aMesh(new THREE.SphereGeometry(0.046,8,6),MAT_DARK,0,0.012,0.155,g);
-  [-1,1].forEach(function(sd){eyeShine(g,0.028*sd,0.035,0.19,0.009);});
-  [-0.02,-0.075].forEach(function(rz){
-    aMesh(new THREE.TorusGeometry(0.033,0.009,5,12),MAT_CREAM,0,0,rz,g);
+  var p=A_buildButterfly();
+  /* a florzinha do pacote de avaliacao nao voa junto no jogo */
+  p.group.children.slice().forEach(function(c){
+    if(c!==p.body)p.group.remove(c);
   });
-  var wings=[];
-  [-1,1].forEach(function(sd){
-    var pivot=new THREE.Group();g.add(pivot);
-    var wing=aMesh(new THREE.SphereGeometry(0.13,10,7),wingMat,0.15*sd,0.01,-0.02,pivot);
-    wing.scale.set(1.35,0.1,0.95);
-    var wing2=aMesh(new THREE.SphereGeometry(0.09,9,6),wingMat,0.11*sd,0,-0.14,pivot);
-    wing2.scale.set(1.15,0.1,0.85);
-    [[0.2,0.03],[0.13,-0.05],[0.24,-0.1]].forEach(function(sp2){
-      var dot=aMesh(new THREE.SphereGeometry(0.032,7,5),MAT_CREAM,sp2[0]*sd,0.022,sp2[1],pivot);
-      dot.scale.set(1,0.35,1);
-    });
-    var ant=aMesh(new THREE.CylinderGeometry(0.006,0.006,0.16,4),MAT_DARK,0.05*sd,0.05,0.16,g);
-    ant.rotation.z=sd*-0.6;ant.rotation.x=-0.7;
-    aMesh(new THREE.SphereGeometry(0.016,6,5),MAT_DARK,0.1*sd,0.1,0.21,g);
-    wings.push(pivot);
-  });
-  scene.add(g);
-  var a={g:g,wings:wings,orbitR:orbitR,height:height,
+  p.wings.forEach(function(w){ A_tint(w,0x5b8ad9,tint,0.3,2.4); });
+  var g=new THREE.Group();
+  p.group.position.y=-0.95; g.add(p.group);
+  g.scale.setScalar(0.45); scene.add(g);
+  var a={g:g,wings:A_wings(p),orbitR:orbitR,height:height,
     angle:rand(0,6.28),phase:rand(0,6.28),speed:rand(0.05,0.1)*(Math.random()<0.5?-1:1)};
   animals.butterflies.push(a);registerAnimal(a,'borboleta','borboleta',6,{barY:0.55,flying:true,drop:0});
+  A_register(p,a,{earFlick:true});
 }
 [[9,1,0x2e7fe8],[13,1.3,0xff7a1a],[17,0.9,0x2e7fe8],[11,1.5,0xff9db0],
  [20,1.1,0xff7a1a],[15,0.8,0x6ab8e8],[23,1.4,0xf2c94c],[7,1.2,0x2e7fe8],
@@ -10573,61 +12967,18 @@ function makeButterfly(orbitR,height,tint){
    penhasco e degraus de pedra em espiral), nunca atravessa a parede
    nem morde através dela, e de vez em quando para e uiva. */
 function makeWolf(x,z,tint,scale){
-  var g=new THREE.Group(),fur=animalMat(tint),furDark=animalMat(0x4a4238);
-  var body=aMesh(new THREE.SphereGeometry(0.42,14,10),fur,0,0.78,0,g,true);
-  body.scale.set(0.82,0.85,1.55);
-  var chest=aMesh(new THREE.SphereGeometry(0.38,12,9),fur,0,0.82,0.42,g,true);
-  chest.scale.set(0.9,0.95,1);
-  var belly=aMesh(new THREE.SphereGeometry(0.36,12,9),MAT_CREAM,0,0.66,0.08,g);
-  belly.scale.set(0.78,0.72,1.5);
-  var saddleW=aMesh(new THREE.SphereGeometry(0.4,12,9),furDark,0,0.98,-0.08,g);
-  saddleW.scale.set(0.72,0.55,1.45);
-  var mane=aMesh(new THREE.SphereGeometry(0.34,11,8),furDark,0,1.06,0.3,g);
-  mane.scale.set(0.56,0.62,1.12);
-  var chestW=aMesh(new THREE.SphereGeometry(0.3,11,8),MAT_CREAM,0,0.7,0.56,g);
-  chestW.scale.set(0.72,0.88,0.72);
-  var head=new THREE.Group();head.position.set(0,1.02,0.78);g.add(head);
-  var skull=aMesh(new THREE.SphereGeometry(0.27,13,10),fur,0,0,0,head,true);
-  skull.scale.set(0.88,0.9,1.05);
-  var snout=aMesh(new THREE.CylinderGeometry(0.09,0.16,0.42,9),fur,0,-0.07,0.34,head);
-  snout.rotation.x=Math.PI/2.15;
-  aMesh(new THREE.SphereGeometry(0.055,8,6),MAT_DARK,0,-0.03,0.56,head);
-  var jaw=aMesh(new THREE.BoxGeometry(0.13,0.05,0.3),furDark,0,-0.17,0.3,head);
-  [-1,1].forEach(function(sd){
-    var eye=aMesh(new THREE.SphereGeometry(0.04,8,6),
-      new THREE.MeshStandardMaterial({color:0xffc94d,emissive:0xcc8a1a,emissiveIntensity:0.7,roughness:0.4}),
-      0.13*sd,0.07,0.2,head);
-    eyeShine(head,0.148*sd,0.092,0.232,0.012);
-    var ear=aMesh(new THREE.ConeGeometry(0.09,0.26,7),fur,0.15*sd,0.28,-0.04,head);
-    ear.rotation.z=sd*-0.18;
-    var inner=aMesh(new THREE.ConeGeometry(0.045,0.15,6),MAT_PINK,0.15*sd,0.27,0.01,head);
-    inner.rotation.z=sd*-0.18;
-    var ruff=aMesh(new THREE.ConeGeometry(0.13,0.34,7),fur,0.24*sd,-0.14,-0.08,head);
-    ruff.rotation.z=sd*0.5;ruff.scale.set(0.7,1,1);
-    var fang=aMesh(new THREE.ConeGeometry(0.02,0.09,5),MAT_CREAM,0.055*sd,-0.2,0.48,head);
-    fang.rotation.x=Math.PI;
-  });
-  var legs=[];
-  [[-0.2,0.42],[0.2,0.42],[-0.2,-0.46],[0.2,-0.46]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.72,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.075,0.05,0.72,7),fur,0,-0.36,0,leg);
-    aMesh(new THREE.BoxGeometry(0.11,0.07,0.17),furDark,0,-0.7,0.04,leg);
-    legs.push(leg);
-  });
-  var tail=new THREE.Group();tail.position.set(0,0.92,-0.66);g.add(tail);
-  var tailMesh=aMesh(new THREE.CylinderGeometry(0.07,0.13,0.72,8),fur,0,-0.3,-0.12,tail);
-  tailMesh.rotation.x=0.5;
-  var tailTip=aMesh(new THREE.SphereGeometry(0.11,8,6),MAT_CREAM,0,-0.62,-0.3,tail);
-  tailTip.scale.set(0.8,1.3,0.8);
-  var tailMid=aMesh(new THREE.SphereGeometry(0.135,9,7),fur,0,-0.4,-0.19,tail);
-  tailMid.scale.set(0.85,1.3,0.85);
+  var p=A_buildWolf();
+  A_tint(p.group,0x7c8794,tint);
+  var g=p.group;
   g.scale.setScalar(scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={kind:'wolf',g:g,head:head,legs:legs,tail:tail,jaw:jaw,
+  var a={kind:'wolf',g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
+    jaw:A_jaw(p.head,-0.17),
     homeX:x,homeZ:z,x:x,z:z,y:terrainH(x,z),tx:x,tz:z,heading:rand(0,6.28),state:'idle',t:rand(0.5,3),
     phase:rand(0,6.28),scale:scale,aggroR:9,chaseSpeed:5.3,walkSpeed:1.5,dmg:9,
     atkRange:1.75,atkCd:0,warnT:0,chaseT:0,fleeT:0,leash:26,wanderR:17,lungeT:0,
     onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:rand(35,85),howlDelay:0};
   animals.wolves.push(a);registerAnimal(a,'lobo','lobo',78,{barY:1.75,drop:2});
+  A_register(p,a,{earFlick:true});
 }
 makeWolf(-30,28,0x8a8378,1.02);
 makeWolf(-24,34,0x6e675e,0.94);
@@ -10645,117 +12996,13 @@ makeWolf(120,-130,0x6e675e,1.02); /* lobo do norte distante */
    o grandao tem o dorso grisalho e o focinho acinzentado. A
    familia da caverna continua sendo os mesmos tres. */
 function makeBear(x,z,tint,scale,sleeping){
-  var cub=scale<0.6,alpha=scale>=1.12;
-  var base=new THREE.Color(tint);
-  function mix(hex,f){return animalMat(base.clone().lerp(new THREE.Color(hex),f).getHex());}
-  function dark(f){return animalMat(base.clone().multiplyScalar(f).getHex());}
-  var fur=animalMat(tint),furLight=mix(0xd8b384,alpha?0.42:0.26),
-      furDark=dark(0.7),furDeep=dark(0.52),
-      muzzle=alpha?mix(0xb9a58c,0.5):mix(0xd9b47e,0.55),
-      muzzleLight=mix(0xeccf9e,0.72),innerEar=mix(0xc79b78,0.6);
-  var noseMat=new THREE.MeshStandardMaterial({color:0x2a1c12,roughness:0.22,metalness:0.05});
-  var eyeMat=new THREE.MeshStandardMaterial({color:0x7a4a16,roughness:0.18,
-    emissive:0x2a1503,emissiveIntensity:0.6});
-  var tongueMat=new THREE.MeshStandardMaterial({color:0xc06a72,roughness:0.55});
-  var g=new THREE.Group();
-  function ell(r,mat,px,py,pz,sx,sy,sz,parent,shadow){
-    var m=aMesh(new THREE.SphereGeometry(r,14,10),mat,px,py,pz,parent||g,shadow);
-    m.scale.set(sx,sy,sz);return m;
-  }
-  /* tronco: garupa redonda atras, corcova de ombro na frente */
-  var body=ell(0.72,fur,0,1.1,0.02,0.92,0.95,1.28,g,true);
-  ell(0.66,fur,0,1.12,-0.44,0.98,0.94,1.02,g,true);   /* garupa */
-  ell(0.52,fur,0,1.42,0.46,0.92,0.82,1.05,g,true);    /* corcova */
-  ell(0.55,fur,0,1.02,0.6,0.88,0.95,0.95,g,true);     /* peito */
-  ell(0.58,furDark,0,0.8,-0.04,0.8,0.7,1.22);         /* barriga */
-  ell(0.34,mix(0xe8cc9a,0.34),0,1.06,0.98,0.72,1.0,0.5); /* babador claro */
-  ell(0.46,fur,0,1.38,0.8,0.95,0.9,0.9,g,true);       /* pescoco */
-  /* dorso grisalho em placas de pelo achatadas */
-  [[1.74,0.42],[1.68,-0.08],[1.62,-0.58]].forEach(function(sp){
-    ell(0.5,furLight,0,sp[0],sp[1],0.88,0.3,0.62);
-  });
-  /* bochechas peludas (sem tufos nas laterais: de lado eles viravam
-     discos soltos entre as pernas) */
-  [-1,1].forEach(function(sd){
-    ell(0.3,fur,0.4*sd,1.28,0.76,0.62,1.15,0.9).rotation.z=sd*-0.22;
-  });
-  /* cabeca */
-  var head=new THREE.Group();head.position.set(0,1.52,1.0);g.add(head);
-  if(cub)head.scale.setScalar(1.22);
-  ell(0.4,fur,0,0,0,0.98,0.92,0.98,head,true);
-  ell(0.34,fur,0,0.11,0.1,0.95,0.8,0.9,head);         /* testa */
-  [-1,1].forEach(function(sd){
-    ell(0.22,fur,0.26*sd,-0.1,0.13,0.8,0.95,1,head);  /* bochechas */
-    var brow=ell(0.11,furLight,0.19*sd,0.21,0.29,1.3,0.42,0.7,head);
-    brow.rotation.z=sd*-0.16;brow.rotation.y=sd*0.3;
-    var eyeR=cub?0.066:0.054;
-    aMesh(new THREE.SphereGeometry(eyeR,10,8),eyeMat,0.185*sd,0.09,0.325,head);
-    aMesh(new THREE.SphereGeometry(eyeR*0.55,8,6),MAT_DARK,0.2*sd,0.09,0.365,head);
-    eyeShine(head,0.21*sd,0.12,0.375,0.016);
-    var ear=new THREE.Group();ear.position.set(0.27*sd,0.33,-0.05);
-    ear.rotation.z=sd*-0.2;ear.rotation.y=sd*0.28;head.add(ear);
-    var earR=cub?0.19:0.155;
-    ell(earR,fur,0,0,0,1,1.05,0.55,ear,true);
-    ell(earR*0.62,innerEar,0,0.01,0.055,0.9,1,0.35,ear);
-  });
-  if(cub) /* topete do filhote */
-    [-0.09,0,0.09].forEach(function(tx){
-      var t=ell(0.09,furLight,tx,0.38,-0.02,0.8,1.25,0.8,head);
-      t.rotation.z=tx*-1.6;t.rotation.x=-0.35;
-    });
-  /* focinho: ponte, parte clara, nariz grande com narinas */
-  ell(0.24,muzzle,0,-0.13,0.34,0.82,0.72,1.25,head);
-  ell(0.19,muzzleLight,0,-0.15,0.52,0.92,0.78,0.82,head);
-  ell(0.105,noseMat,0,-0.03,0.65,1.28,0.82,0.75,head);
-  [-1,1].forEach(function(sd){
-    ell(0.034,MAT_DARK,0.056*sd,-0.045,0.72,1,0.8,0.6,head); /* narina */
-    var fang=aMesh(new THREE.ConeGeometry(0.026,0.14,6),MAT_ANTLER,0.135*sd,-0.31,0.5,head);
-    fang.rotation.x=Math.PI;fang.rotation.z=sd*0.08;          /* canino de cima */
-  });
-  eyeShine(head,0.045,0.025,0.715,0.02);
-  aMesh(new THREE.BoxGeometry(0.17,0.02,0.02),furDeep,0,-0.275,0.6,head); /* boca */
-  var philtrum=aMesh(new THREE.BoxGeometry(0.02,0.1,0.02),furDeep,0,-0.2,0.655,head);
-  philtrum.rotation.x=0.3;
-  /* mandibula com lingua e caninos de baixo: a animacao mexe no y
-     dela (base -0.32) no rosnado, no bote e no uivo */
-  var jaw=new THREE.Group();jaw.position.set(0,-0.32,0.28);head.add(jaw);
-  ell(0.2,muzzle,0,0.02,0.1,0.85,0.55,1.25,jaw);
-  ell(0.13,muzzleLight,0,-0.03,0.3,0.9,0.6,0.9,jaw);  /* queixo */
-  ell(0.11,tongueMat,0,0.075,0.15,0.72,0.26,1.3,jaw); /* lingua */
-  [-1,1].forEach(function(sd){
-    var low=aMesh(new THREE.ConeGeometry(0.022,0.09,6),MAT_ANTLER,0.09*sd,0.1,0.33,jaw);
-    low.rotation.z=sd*-0.08;
-  });
-  /* patas: ombro/coxa musculosos, pata arredondada, dedos e garras */
-  var legs=[];
-  [[-0.4,0.55,true],[0.4,0.55,true],[-0.44,-0.58,false],[0.44,-0.58,false]]
-  .forEach(function(lp){
-    var front=lp[2];
-    var leg=new THREE.Group();leg.position.set(lp[0],1.0,lp[1]);g.add(leg);
-    if(front){
-      ell(0.26,fur,0,-0.24,0,0.85,1.4,1.0,leg,true);  /* ombro */
-      aMesh(new THREE.CylinderGeometry(0.15,0.115,0.56,10),fur,0,-0.64,0.01,leg);
-      ell(0.17,fur,0,-0.92,0.07,0.95,0.55,1.45,leg);  /* pata da frente */
-    }else{
-      ell(0.34,fur,0,-0.3,-0.06,0.8,1.3,1.18,leg,true); /* coxa */
-      var shin=aMesh(new THREE.CylinderGeometry(0.135,0.105,0.52,10),fur,0,-0.68,0.03,leg);
-      shin.rotation.x=0.07;
-      ell(0.17,furDark,0,-0.93,0.1,0.9,0.5,1.7,leg);  /* pe comprido */
-    }
-    [-0.09,0,0.09].forEach(function(tx){
-      if(front)ell(0.062,furDark,tx,-0.95,0.28,1,0.75,1.1,leg); /* dedo */
-      var claw=aMesh(new THREE.ConeGeometry(0.026,front?0.17:0.11,6),
-        MAT_ANTLER,tx,-0.965,front?0.39:0.36,leg);
-      claw.rotation.x=Math.PI/2+0.38;
-    });
-    legs.push(leg);
-  });
-  /* rabo curto e redondo, balanca com a animacao */
-  var tail=new THREE.Group();tail.position.set(0,1.3,-1.04);g.add(tail);
-  ell(0.16,fur,0,-0.06,-0.07,0.92,0.92,1.1,tail);
-  ell(0.1,furLight,0,-0.1,-0.16,0.85,0.85,0.9,tail);
-  g.scale.setScalar(scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={kind:'bear',g:g,head:head,legs:legs,tail:tail,jaw:jaw,body:body,
+  var p=A_buildBear();
+  A_tint(p.group,0x7a5636,tint);
+  if(scale<0.6)p.head.scale.setScalar(1.18); /* filhote de cabecao */
+  var g=p.group;
+  g.scale.setScalar(1.5*scale/1.1);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={kind:'bear',g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
+    jaw:A_jaw(p.head,-0.32),body:p.body,
     homeX:x,homeZ:z,x:x,z:z,y:terrainH(x,z),tx:x,tz:z,heading:rand(0,6.28),
     state:sleeping?'sleep':'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,
     aggroR:8.5,chaseSpeed:4.7,walkSpeed:1.05,dmg:16,atkRange:2.35,atkCd:0,
@@ -10763,6 +13010,7 @@ function makeBear(x,z,tint,scale,sleeping){
     onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:0,howlDelay:0,
     caveBear:Math.hypot(x-CAVE.x,z-CAVE.z)<13};
   animals.bears.push(a);registerAnimal(a,'urso','urso',155,{barY:2.7,drop:3});
+  A_register(p,a,{earFlick:true});
 }
 /* ursos morando na caverna: o grandão dorme no ninho do fundo */
 (function(){
@@ -11157,7 +13405,7 @@ function updateAnimals(dt){
     }
     if(r.state==='idle'){
       r.head.rotation.x=0.35+Math.sin(elapsed*5+r.phase)*0.12; /* roendo a graminha, sem pressa */
-      if(r.muzzle){var wig=1+Math.sin(elapsed*11+r.phase)*0.13;r.muzzle.scale.set(0.85*wig,0.65,0.9*wig);}
+      if(r.muzzle){var wig=1+Math.sin(elapsed*11+r.phase)*0.13;r.muzzle.scale.set(wig,1,wig);}
       r.ears.forEach(function(e,i){e.rotation.x=Math.sin(elapsed*2.2+r.phase+i)*0.08;});
       r.g.position.y=terrainH(r.x,r.z);
       if(r.t<=0){pickTarget(r,6);r.state='hop';r.hop=0;}
@@ -11457,96 +13705,30 @@ var expansionFoxes=[],expansionFrogs=[],expansionOwls=[],caveDrips=null,grottoLi
 
 /* raposa: laranja, peito branco, orelhao e rabo enorme de ponta branca */
 function makeFox(x,z,scale){
-  var g=new THREE.Group(),fur=animalMat(0xd96a28),furDark=animalMat(0x4a3220);
-  var body=aMesh(new THREE.SphereGeometry(0.34,13,10),fur,0,0.56,0,g,true);
-  body.scale.set(0.8,0.82,1.5);
-  var chest=aMesh(new THREE.SphereGeometry(0.29,11,8),MAT_CREAM,0,0.52,0.34,g);
-  chest.scale.set(0.78,0.85,1);
-  var saddle=aMesh(new THREE.SphereGeometry(0.32,11,8),animalMat(0xb84e1e),0,0.72,-0.1,g);
-  saddle.scale.set(0.72,0.55,1.4);
-  var stripeF=aMesh(new THREE.SphereGeometry(0.3,11,8),furDark,0,0.8,-0.14,g);
-  stripeF.scale.set(0.3,0.3,1.4);
-  var head=new THREE.Group();head.position.set(0,0.78,0.58);g.add(head);
-  var skull=aMesh(new THREE.SphereGeometry(0.21,12,9),fur,0,0,0,head,true);
-  skull.scale.set(0.85,0.88,1);
-  var snout=aMesh(new THREE.ConeGeometry(0.11,0.34,8),MAT_CREAM,0,-0.06,0.26,head);
-  snout.rotation.x=Math.PI/2.15;
-  aMesh(new THREE.SphereGeometry(0.042,8,6),MAT_DARK,0,-0.03,0.44,head);
-  var ears=[];
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.035,8,6),MAT_DARK,0.11*sd,0.05,0.16,head);
-    eyeShine(head,0.125*sd,0.07,0.19,0.011);
-    var ear=aMesh(new THREE.ConeGeometry(0.1,0.34,7),fur,0.14*sd,0.27,-0.03,head);
-    ear.rotation.z=sd*-0.16;ears.push(ear);
-    var tip=aMesh(new THREE.ConeGeometry(0.055,0.16,6),furDark,0.17*sd,0.42,-0.03,head);
-    tip.rotation.z=sd*-0.16;
-    var inner=aMesh(new THREE.ConeGeometry(0.05,0.2,6),MAT_PINK,0.14*sd,0.25,0.02,head);
-    inner.rotation.z=sd*-0.16;
-    var cheek=aMesh(new THREE.ConeGeometry(0.09,0.26,6),MAT_CREAM,0.19*sd,-0.13,0.02,head);
-    cheek.rotation.z=sd*0.7;
-    for(var wF=0;wF<2;wF++){
-      var whiskerF=aMesh(new THREE.CylinderGeometry(0.003,0.003,0.2,4),MAT_CREAM,
-        0.14*sd,-0.05+wF*0.04,0.3,head);
-      whiskerF.rotation.z=sd*(Math.PI/2-0.15+wF*0.2);whiskerF.rotation.y=sd*-0.4;
-    }
-  });
-  var legs=[];
-  [[-0.16,0.34],[0.16,0.34],[-0.16,-0.38],[0.16,-0.38]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.52,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.055,0.04,0.52,7),fur,0,-0.26,0,leg);
-    aMesh(new THREE.CylinderGeometry(0.042,0.045,0.2,7),furDark,0,-0.44,0,leg);
-    aMesh(new THREE.BoxGeometry(0.09,0.06,0.14),furDark,0,-0.51,0.03,leg);
-    legs.push(leg);
-  });
-  var tail=new THREE.Group();tail.position.set(0,0.66,-0.52);g.add(tail);
-  var tailMesh=aMesh(new THREE.SphereGeometry(0.24,11,8),fur,0,-0.14,-0.34,tail);
-  tailMesh.scale.set(0.85,0.95,1.9);tailMesh.rotation.x=0.5;
-  var tailTip=aMesh(new THREE.SphereGeometry(0.17,9,7),MAT_CREAM,0,-0.34,-0.68,tail);
-  tailTip.scale.set(0.8,0.9,1.3);tailTip.rotation.x=0.5;
-  g.scale.setScalar(scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,head:head,legs:legs,tail:tail,ears:ears,homeX:x,homeZ:z,x:x,z:z,
+  var p=A_buildFox();
+  var g=p.group;
+  g.scale.setScalar(0.8*scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),ears:A_ears(p),
+    homeX:x,homeZ:z,x:x,z:z,
     tx:x,tz:z,heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,panic:0};
   expansionFoxes.push(a);registerAnimal(a,'raposa','raposa',46,{barY:1.35});
+  A_register(p,a,{});
 }
 makeFox(-16,26,1.05);makeFox(24,18,0.95);makeFox(-128,44,1.1);makeFox(138,-84,1);
 
 /* sapo da beira do lago: olho saltado, papo que incha e pulinho */
 function makeFrog(x,z,tint){
-  var g=new THREE.Group(),skin=animalMat(tint,0,'skin');
-  var body=aMesh(new THREE.SphereGeometry(0.21,12,9),skin,0,0.16,-0.02,g,true);
-  body.scale.set(1,0.78,1.15);
-  var belly=aMesh(new THREE.SphereGeometry(0.17,10,7),MAT_CREAM,0,0.11,0.05,g);
-  belly.scale.set(0.85,0.6,1);
-  var throat=aMesh(new THREE.SphereGeometry(0.1,9,7),MAT_CREAM,0,0.1,0.2,g);
-  throat.scale.set(0.9,0.7,0.7);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.065,8,6),skin,0.11*sd,0.32,0.1,g);
-    aMesh(new THREE.SphereGeometry(0.045,8,6),
-      new THREE.MeshStandardMaterial({color:0xffc94d,emissive:0xcc8a1a,emissiveIntensity:0.5,roughness:0.4}),
-      0.11*sd,0.35,0.13,g);
-    aMesh(new THREE.SphereGeometry(0.024,7,5),MAT_DARK,0.11*sd,0.36,0.17,g);
-    eyeShine(g,0.13*sd,0.39,0.185,0.009);
-    var thigh=aMesh(new THREE.SphereGeometry(0.13,9,7),skin,0.2*sd,0.13,-0.12,g);
-    thigh.scale.set(0.6,0.75,1.5);thigh.rotation.y=sd*0.5;
-    var foot=aMesh(new THREE.SphereGeometry(0.08,8,6),skin,0.24*sd,0.04,0.08,g);
-    foot.scale.set(0.7,0.32,1.6);
-    aMesh(new THREE.CylinderGeometry(0.035,0.04,0.2,6),skin,0.13*sd,0.1,0.16,g);
-    var spot=aMesh(new THREE.SphereGeometry(0.05,7,5),animalMat(0x3d6e2a,0,'skin'),0.1*sd,0.3,-0.14,g);
-    spot.scale.set(1,0.4,1);
-    var ridgeF=aMesh(new THREE.SphereGeometry(0.14,9,6),
-      animalMat(0x3d6e2a,0,'skin'),0.09*sd,0.3,-0.06,g);
-    ridgeF.scale.set(0.26,0.3,1.75);
-    var tymp=aMesh(new THREE.SphereGeometry(0.046,8,6),
-      animalMat(0x3d6e2a,0,'skin'),0.195*sd,0.23,0.02,g);
-    tymp.scale.set(0.32,1,1);
-    [-0.05,0,0.05].forEach(function(tx){
-      aMesh(new THREE.SphereGeometry(0.027,7,5),skin,0.24*sd+tx,0.03,0.21,g);
-    });
-  });
+  var p=A_buildFrog();
+  A_tint(p.group,0x6db35c,tint);
+  var throat=new THREE.Group(); throat.position.set(0,0.3,0.34); p.body.add(throat);
+  A_ell(throat,A_mat(0xf3ead2,{rough:0.9}),0,0,0,0.16,0.13,0.13);
+  var g=p.group;
+  g.scale.setScalar(0.46);
   g.position.set(x,Math.max(terrainH(x,z),WATER_Y-0.06),z);scene.add(g);
   var a={g:g,throat:throat,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),t:rand(1,5),hop:-1,phase:rand(0,6.28)};
   expansionFrogs.push(a);registerAnimal(a,'sapo','sapo',16,{barY:0.8,drop:0});
+  A_register(p,a,{});
 }
 [[14,-30],[-12,-32],[20,-52],[-20,-54],[112,92],[-124,-76],[152,-104],[-158,120]]
   .forEach(function(p,i){makeFrog(p[0],p[1],[0x5da83d,0x7ab84e,0x4d9a5a][i%3]);});
@@ -11561,58 +13743,25 @@ function makeOwl(x,z,yaw){
     new THREE.MeshStandardMaterial({map:barkTex,color:0x8a6a48,roughness:1,flatShading:true}));
   bar.rotation.z=Math.PI/2;bar.position.y=2.62;bar.castShadow=true;g.add(bar);
   colliders.push({x:x,z:z,r:0.3});
-  var owl=new THREE.Group();owl.position.y=2.66;g.add(owl);
-  var fur=animalMat(0x8a6540,0,'feather'),furDark=animalMat(0x5d4630,0,'feather');
-  var body=aMesh(new THREE.SphereGeometry(0.3,13,10),fur,0,0.36,0,owl,true);
-  body.scale.set(0.88,1.12,0.82);
-  var belly=aMesh(new THREE.SphereGeometry(0.24,11,8),MAT_CREAM,0,0.3,0.12,owl);
-  belly.scale.set(0.8,1.05,0.62);
-  for(var sp=0;sp<6;sp++){
-    var spot=aMesh(new THREE.SphereGeometry(0.035,6,5),furDark,
-      rand(-0.13,0.13),rand(0.12,0.48),0.27,owl);
-    spot.scale.set(1,1.4,0.4);
-  }
-  var owlWings=[];
-  [-1,1].forEach(function(sd){
-    var wing=aMesh(new THREE.SphereGeometry(0.24,10,7),furDark,0.27*sd,0.36,-0.04,owl);
-    wing.scale.set(0.38,1.25,0.8);wing.rotation.z=sd*0.14;
-    owlWings.push({m:wing,sd:sd});
-    [0.46,0.31].forEach(function(wy){
-      var barO=aMesh(new THREE.BoxGeometry(0.05,0.035,0.3),MAT_CREAM,0.35*sd,wy,-0.04,owl);
-      barO.rotation.z=sd*0.14;
-    });
-    [-0.045,0,0.045].forEach(function(tx){
-      var talon=aMesh(new THREE.ConeGeometry(0.019,0.09,5),MAT_BEAK,0.11*sd+tx,-0.035,0.15,owl);
-      talon.rotation.x=1.9;
-    });
-    aMesh(new THREE.CylinderGeometry(0.035,0.04,0.14,6),
-      new THREE.MeshStandardMaterial({color:0xe8b93f,roughness:0.7}),0.11*sd,0.02,0.08,owl);
+  var p=A_buildOwl();
+  var owl=p.group; owl.position.y=2.66; owl.scale.setScalar(0.62); g.add(owl);
+  var owlWings=p.wings.map(function(w){
+    return {m:A_wrap(w),sd:w.userData.side||1};
   });
-  var tail=aMesh(new THREE.BoxGeometry(0.3,0.42,0.07),furDark,0,0.08,-0.22,owl);
-  tail.rotation.x=0.35;
-  var head=new THREE.Group();head.position.y=0.78;owl.add(head);
-  var skull=aMesh(new THREE.SphereGeometry(0.26,13,10),fur,0,0,0,head,true);
-  skull.scale.set(1,0.9,0.88);
-  var face=aMesh(new THREE.SphereGeometry(0.21,11,8),MAT_CREAM,0,-0.01,0.1,head);
-  face.scale.set(1,0.88,0.6);
-  var eyeMat=new THREE.MeshStandardMaterial({color:0xffb84d,emissive:0xcc7a1a,
-    emissiveIntensity:0.5,roughness:0.35});
-  var eyes=[];
-  [-1,1].forEach(function(sd){
-    var eye=aMesh(new THREE.SphereGeometry(0.062,9,7),eyeMat,0.1*sd,0.04,0.24,head);
-    eyes.push(eye);
-    aMesh(new THREE.SphereGeometry(0.032,7,5),MAT_DARK,0.1*sd,0.04,0.295,head);
-    eyeShine(head,0.12*sd,0.07,0.3,0.011);
-    var tuft=aMesh(new THREE.ConeGeometry(0.07,0.24,6),furDark,0.17*sd,0.26,-0.02,head);
-    tuft.rotation.z=sd*-0.35;
-  });
-  var faceRim=aMesh(new THREE.TorusGeometry(0.2,0.034,7,20),furDark,0,-0.01,0.165,head);
-  faceRim.scale.set(1,0.92,0.55);
-  var beak=aMesh(new THREE.ConeGeometry(0.045,0.13,6),MAT_BEAK,0,-0.07,0.26,head);
-  beak.rotation.x=Math.PI*0.82;
-  var a={g:owl,head:head,eyes:eyes,eyeMat:eyeMat,wings:owlWings,perchGroup:g,perchYaw:yaw,
+  var eyeMats=[];
+  p.eyes.forEach(function(e){ e.traverse(function(o){
+    if(o.isMesh&&o.material&&o.material.userData&&
+       o.material.userData.base&&o.material.userData.base.getHex()===0xe8a33d){
+      o.material=o.material.clone();
+      o.material.emissive=new THREE.Color(0xcc7a1a);
+      eyeMats.push(o.material);
+    }
+  }); });
+  var a={g:owl,head:A_wrap(p.head),eyes:p.eyes,eyeMats:eyeMats,wings:owlWings,
+    perchGroup:g,perchYaw:yaw,owlScale:0.62,
     phase:rand(0,6.28),x:x,z:z,homeX:x,homeZ:z};
   expansionOwls.push(a);registerAnimal(a,'coruja','coruja',34,{barY:1.5,perch:true});
+  A_register(p,a,{earFlick:true});
 }
 makeOwl(-8.5,16.5,2.6);makeOwl(16,-18,-2.2);makeOwl(-88,64,1.4);
 
@@ -11694,7 +13843,7 @@ function updateExpansion(dt){
     if(fr.dead)return;
     fr.t-=dt;
     var puff=1+Math.max(0,Math.sin(elapsed*2.3+fr.phase))*0.55;
-    fr.throat.scale.set(0.9*puff,0.7*puff,0.7*puff);
+    fr.throat.scale.set(puff,puff,puff);
     var distP=Math.hypot(fr.x-player.pos.x,fr.z-player.pos.z);
     if(fr.hop<0&&(fr.t<=0||distP<1.6)){
       fr.hop=0;
@@ -11728,7 +13877,7 @@ function updateExpansion(dt){
     if(!o.hatMode)o.g.position.y=2.66+Math.sin(elapsed*1.8+o.phase)*0.018;
     var blink=Math.sin(elapsed*0.7+o.phase*3)>0.985?0.12:1;
     o.eyes.forEach(function(e){e.scale.y=blink;});
-    o.eyeMat.emissiveIntensity=0.45+nightW*1.5;
+    o.eyeMats.forEach(function(m){m.emissiveIntensity=0.45+nightW*1.5;});
   });
 }
 
@@ -11980,87 +14129,24 @@ var _talkV=new THREE.Vector3();
   var beadMat=animalMat(0xe07a2e,0,'gloss');
   var leafMatV=animalMat(0x5d8a3e,0,'membrane');
   function makeVillager(def,i){
-    var g=new THREE.Group();
     var s=def.s||1; /* altura total ~1,05: metade do jogador */
-    var legL=new THREE.Group(),legR=new THREE.Group();
-    legL.position.set(-0.09,0.34,0);legR.position.set(0.09,0.34,0);
-    [legL,legR].forEach(function(leg){
-      var l=aMesh(new THREE.CylinderGeometry(0.055,0.075,0.36,8),bodyMat,0,-0.17,0,leg,true);
-      l.scale.z=0.85;
-      var foot=aMesh(new THREE.SphereGeometry(0.075,8,6),gillMat,0,-0.34,0.04,leg);
-      foot.scale.set(0.9,0.45,1.5);
-      g.add(leg);
-    });
-    var torso=aMesh(new THREE.CylinderGeometry(0.13,0.19,0.52,10),bodyMat,0,0.58,0,g,true);
-    torso.scale.z=0.82;
-    var belly=aMesh(new THREE.SphereGeometry(0.17,10,8),bodyMat,0,0.42,0.02,g);
-    belly.scale.set(1,1.15,0.82);
-    var armL=new THREE.Group(),armR=new THREE.Group();
-    armL.position.set(-0.17,0.78,0);armR.position.set(0.17,0.78,0);
-    [armL,armR].forEach(function(arm,ai){
-      var a=aMesh(new THREE.CylinderGeometry(0.04,0.05,0.46,7),bodyMat,0,-0.21,0,arm,true);
-      a.scale.z=0.85;
-      var hand=aMesh(new THREE.SphereGeometry(0.055,8,6),bodyMat,0,-0.45,0,arm);
-      hand.scale.set(0.85,1.25,0.6);
-      arm.rotation.z=(ai===0?-1:1)*0.13;
-      g.add(arm);
-    });
-    /* cabecinha escondida na sombra do chapeu, so os olhinhos */
-    var head=aMesh(new THREE.SphereGeometry(0.13,10,8),bodyMat,0,0.9,0.01,g);
-    head.scale.set(0.92,1.05,0.9);
-    [-1,1].forEach(function(sd){
-      var eye=aMesh(new THREE.SphereGeometry(0.021,8,6),
-        new THREE.MeshStandardMaterial({color:0x2a1c10,emissive:0xffc46b,emissiveIntensity:0.55}),
-        0.05*sd,0.9,0.115,g);
-      eye.scale.z=0.5;
-    });
-    var cheekMat=animalMat(0xe8a8a0,0,'sss');
-    [-1,1].forEach(function(sd){
-      var ch=aMesh(new THREE.SphereGeometry(0.032,8,6),cheekMat,0.085*sd,0.845,0.095,g);
-      ch.scale.set(1,0.7,0.4);
-    });
-    /* chapeu com lamelas: disco de lamelas + copa achatada.
-       Marrom-claro nos mais velhos (def.elder), vermelho com
-       bolinhas brancas nos outros, tom variando por aldeao. */
+    var p=A_buildVillager();
+    /* chapeu marrom-claro nos mais velhos, vermelho nos outros */
+    if(def.cap&&def.cap!==0xc93a2a)A_recolor(p.group,0xc93a2a,def.cap);
+    var g=p.group;
+    var inner=p.body.children[0]; /* medidas do aldeao antigo */
     var capMat=animalMat(def.cap||0xc93a2a,0,'bone');
-    var cap=new THREE.Group();cap.position.y=1.0;g.add(cap);
-    var gills=aMesh(new THREE.CylinderGeometry(0.05,0.3,0.09,14),gillMat,0,0,0,cap);
-    gills.scale.z=0.94;
-    var dome=aMesh(new THREE.SphereGeometry(0.32,14,9,0,Math.PI*2,0,Math.PI*0.55),
-      capMat,0,0.015,0,cap,true);
-    dome.scale.set(1,0.72,0.94);
-    var tip=aMesh(new THREE.ConeGeometry(0.05,0.11,8),capMat,0,0.25,0,cap);
-    tip.rotation.z=rand(-0.16,0.16);
-    /* bolinhas deitadas na curva da copa: muitas e branquinhas
-       no vermelho; poucas e apagadas no marrom dos velhos */
-    var nSpots=def.elder?3:8;
-    for(var sp2=0;sp2<nSpots;sp2++){
-      var sa=rand(0,6.28),sr=rand(0.05,0.24);
-      var spot=aMesh(new THREE.SphereGeometry(
-          def.elder?rand(0.026,0.04):rand(0.034,0.058),7,5),
-        def.elder?spotMatElder:MAT_CREAM,
-        Math.cos(sa)*sr,
-        0.015+Math.sqrt(Math.max(0,0.32*0.32-sr*sr))*0.72+0.004,
-        Math.sin(sa)*sr*0.94,cap);
-      spot.scale.y=0.35;
-    }
-    if(def.beads){ /* colar de contas laranja e verde, como na foto */
-      for(var b=0;b<9;b++){
-        var ba=b/9*Math.PI*2;
-        aMesh(new THREE.SphereGeometry(0.032,7,6),b%3?beadMat:leafMatV,
-          Math.sin(ba)*0.14,0.8-Math.cos(ba)*0.045,Math.cos(ba)*0.115,g);
-      }
-    }
     if(def.satchel){ /* bolsinha de lado com alcinha de cipo */
-      var bag=aMesh(new THREE.BoxGeometry(0.17,0.2,0.09),animalMat(0xa87c4e,0,'bone'),-0.22,0.5,0.02,g,true);
+      var bag=aMesh(new THREE.BoxGeometry(0.17,0.2,0.09),animalMat(0xa87c4e,0,'bone'),-0.22,0.5,0.02,inner,true);
       bag.rotation.z=0.08;
-      var flap=aMesh(new THREE.BoxGeometry(0.18,0.09,0.1),leafMatV,-0.22,0.6,0.02,g);
+      var flap=aMesh(new THREE.BoxGeometry(0.18,0.09,0.1),leafMatV,-0.22,0.6,0.02,inner);
       flap.rotation.z=0.08;
-      var strap=aMesh(new THREE.TorusGeometry(0.21,0.018,6,14),leafMatV,0,0.66,0,g);
+      var strap=aMesh(new THREE.TorusGeometry(0.21,0.018,6,14),leafMatV,0,0.66,0,inner);
       strap.rotation.set(0.5,0,0.65);strap.scale.set(1,1.25,1);
     }
+    var armL=p.wings[0],armR=p.wings[1];
     if(def.staff){ /* cajado comprido com lanterninha na ponta */
-      var staff=new THREE.Group();staff.position.set(0.24,0,0.06);g.add(staff);
+      var staff=new THREE.Group();staff.position.set(0.24,0,0.06);inner.add(staff);
       aMesh(new THREE.CylinderGeometry(0.02,0.028,1.5,7),animalMat(0x6e5136,0,'bone'),0,0.75,0,staff,true);
       var lamp=aMesh(new THREE.CylinderGeometry(0.055,0.075,0.16,8),
         new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa63e,emissiveIntensity:1.15}),
@@ -12068,11 +14154,7 @@ var _talkV=new THREE.Vector3();
       aMesh(new THREE.ConeGeometry(0.1,0.1,8),capMat,0,1.64,0,staff);
       armR.rotation.x=-0.5;armR.rotation.z=0.3;
     }
-    if(def.leafHat){ /* folhinha verde por cima do chapeu */
-      var lf=aMesh(new THREE.ConeGeometry(0.13,0.34,7),leafMatV,0.14,1.24,0,g);
-      lf.rotation.z=-0.9;lf.scale.z=0.35;
-    }
-    g.scale.setScalar(s);
+    g.scale.setScalar(0.68*s);
     var x=VILLAGE.x+def.dx,z=VILLAGE.z+def.dz;
     g.position.set(x,terrainH(x,z),z);
     scene.add(g);
@@ -12080,13 +14162,16 @@ var _talkV=new THREE.Vector3();
       new THREE.MeshBasicMaterial({map:glowTex,color:0x10240f,transparent:true,
         opacity:0.3,depthWrite:false}));
     blob.rotation.x=-Math.PI/2;blob.renderOrder=1;scene.add(blob);
-    villagers.push({g:g,name:def.name,lines:def.lines,lineI:0,
+    var v={g:g,name:def.name,lines:def.lines,lineI:0,
       chatLines:def.chat||[],replyLines:def.reply||[],elder:!!def.elder,
       x:x,z:z,homeX:x,homeZ:z,tx:x,tz:z,heading:rand(0,6.28),
       state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:s,
-      legL:legL,legR:legR,armL:armL,armR:armR,cap:cap,
+      legL:p.legs[0].hip,legR:p.legs[1].hip,armL:armL,armR:armR,
+      cap:A_wrap(p.head),
       talkT:0,giftCd:0,staff:!!def.staff,atkCd:rand(0,0.6),swingT:0,blob:blob,
-      chatPartner:null,chatSpeaking:false});
+      chatPartner:null,chatSpeaking:false};
+    villagers.push(v);
+    A_register(p,v,{});
   }
   /* cada aldeao com seu chapeu e seu jeito de falar: os mais
      velhos de marrom-claro, os outros de vermelho com bolinhas.
@@ -12649,198 +14734,67 @@ function updateVillagers(dt){
    agua perto, entram nadando atras com a bocarra aberta. */
 var newGround=[],newAquatic=[],newBats=[];
 function makeBoar(x,z,scale){
-  var g=new THREE.Group(),fur=animalMat(0x5d4632),furDark=animalMat(0x3a2a1c);
-  var body=aMesh(new THREE.SphereGeometry(0.52,14,10),fur,0,0.72,0,g,true);
-  body.scale.set(0.85,0.88,1.35);
-  var bristles=aMesh(new THREE.ConeGeometry(0.34,1.15,8),furDark,0,1.12,-0.05,g);
-  bristles.rotation.x=Math.PI/2.25;bristles.scale.set(0.55,1,1);
-  var hump=aMesh(new THREE.SphereGeometry(0.4,12,9),fur,0,0.9,0.36,g,true);
-  hump.scale.set(0.8,0.78,0.92);
-  var head=new THREE.Group();head.position.set(0,0.72,0.72);g.add(head);
-  var skull=aMesh(new THREE.SphereGeometry(0.34,13,10),fur,0,0,0,head,true);
-  skull.scale.set(0.85,0.9,1.1);
-  var snout=aMesh(new THREE.CylinderGeometry(0.16,0.2,0.3,10),animalMat(0x8a6a52,0,'skin'),0,-0.08,0.36,head);
-  snout.rotation.x=Math.PI/2;
-  aMesh(new THREE.CylinderGeometry(0.15,0.15,0.07,10),MAT_PINK,0,-0.08,0.52,head).rotation.x=Math.PI/2;
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.04,8,6),MAT_DARK,0.17*sd,0.1,0.24,head);
-    eyeShine(head,0.185*sd,0.12,0.27,0.011);
-    aMesh(new THREE.SphereGeometry(0.033,7,5),MAT_DARK,0.062*sd,-0.08,0.565,head);
-    var ear=aMesh(new THREE.ConeGeometry(0.09,0.24,7),fur,0.2*sd,0.3,-0.05,head);
-    ear.rotation.z=sd*-0.35;
-    var tusk=aMesh(new THREE.ConeGeometry(0.035,0.3,6),MAT_CREAM,0.17*sd,-0.16,0.42,head);
-    tusk.rotation.x=-0.7;tusk.rotation.z=sd*-0.4;
-  });
-  var legs=[];
-  [[-0.28,0.42],[0.28,0.42],[-0.28,-0.44],[0.28,-0.44]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.55,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.09,0.065,0.55,7),fur,0,-0.27,0,leg);
-    aMesh(new THREE.BoxGeometry(0.13,0.08,0.17),furDark,0,-0.53,0.03,leg);
-    legs.push(leg);
-  });
-  var tail=aMesh(new THREE.CylinderGeometry(0.025,0.04,0.42,6),furDark,0,0.92,-0.72,g);
-  tail.rotation.x=0.9;
-  var tailTuft=aMesh(new THREE.ConeGeometry(0.07,0.22,6),furDark,0,0.72,-0.9,g);
-  tailTuft.rotation.x=0.9;
-  g.scale.setScalar(scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,head:head,legs:legs,tail:tail,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
+  var p=A_buildBoar();
+  var g=p.group;
+  g.scale.setScalar(0.95*scale);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
+    homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,
     chaseT:0,warnT:0,atkCd:0};
   newGround.push(a);registerAnimal(a,'javali','javali',98,{barY:1.55,drop:2});
+  A_register(p,a,{});
 }
 makeBoar(34,34,1.05);makeBoar(-38,-2,1.15);makeBoar(96,-40,1.0);makeBoar(-104,84,1.1);
 
 function makeArmadillo(x,z){
-  var g=new THREE.Group(),shellMat=animalMat(0x9a7a58,0,'shell'),skin=animalMat(0xc4a882);
-  var shell=aMesh(new THREE.SphereGeometry(0.42,14,10),shellMat,0,0.34,-0.03,g,true);
-  shell.scale.set(0.92,0.78,1.3);
-  for(var i=0;i<4;i++){
-    var band=aMesh(new THREE.TorusGeometry(0.4-i*0.015,0.035,6,16),animalMat(0x7d6244,0,'shell'),
-      0,0.36,-0.34+i*0.22,g);
-    band.scale.set(0.92,0.8,1);
-  }
-  var head=new THREE.Group();head.position.set(0,0.3,0.52);g.add(head);
-  var skull=aMesh(new THREE.ConeGeometry(0.16,0.42,9),skin,0,0,0.12,head,true);
-  skull.rotation.x=Math.PI/2.2;
-  var shield=aMesh(new THREE.SphereGeometry(0.15,10,7),shellMat,0,0.1,0.08,head);
-  shield.scale.set(0.95,0.42,1.15);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.032,7,6),MAT_DARK,0.1*sd,0.07,0.14,head);
-    var ear=aMesh(new THREE.ConeGeometry(0.055,0.2,6),skin,0.1*sd,0.18,-0.02,head);
-    ear.rotation.z=sd*-0.25;
-    var earInA=aMesh(new THREE.ConeGeometry(0.03,0.12,5),MAT_PINK,0.1*sd,0.17,0.015,head);
-    earInA.rotation.z=sd*-0.25;
-  });
-  aMesh(new THREE.SphereGeometry(0.045,7,6),MAT_PINK,0,-0.03,0.34,head);
-  var legs=[];
-  [[-0.24,0.3],[0.24,0.3],[-0.24,-0.34],[0.24,-0.34]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.26,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.06,0.05,0.26,7),skin,0,-0.13,0,leg);
-    if(lp[1]>0)[-0.045,0,0.045].forEach(function(tx){
-      var digClaw=aMesh(new THREE.ConeGeometry(0.02,0.11,5),MAT_ANTLER,tx,-0.25,0.07,leg);
-      digClaw.rotation.x=1.25;
-    });
-    legs.push(leg);
-  });
-  var tail=aMesh(new THREE.CylinderGeometry(0.02,0.07,0.62,7),shellMat,0,0.28,-0.68,g);
-  tail.rotation.x=1.25;
-  g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,head:head,legs:legs,tail:tail,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
+  var p=A_buildArmadillo();
+  var g=p.group;
+  g.scale.setScalar(0.72);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
+    homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:1,panic:0};
   newGround.push(a);registerAnimal(a,'tatu','tatu',46,{barY:1.0});
+  A_register(p,a,{wag:true});
 }
 makeArmadillo(-20,38);makeArmadillo(44,8);makeArmadillo(-70,-60);makeArmadillo(120,60);
 
 function makeSquirrel(x,z,tint){
-  var g=new THREE.Group(),fur=animalMat(tint);
-  var body=aMesh(new THREE.SphereGeometry(0.2,12,9),fur,0,0.26,0,g,true);
-  body.scale.set(0.85,0.95,1.15);
-  var belly=aMesh(new THREE.SphereGeometry(0.16,10,8),MAT_CREAM,0,0.22,0.08,g);
-  belly.scale.set(0.75,0.85,0.9);
-  var head=new THREE.Group();head.position.set(0,0.52,0.16);g.add(head);
-  aMesh(new THREE.SphereGeometry(0.16,12,9),fur,0,0,0,head,true);
-  var muzzle=aMesh(new THREE.SphereGeometry(0.09,9,7),MAT_CREAM,0,-0.05,0.12,head);
-  muzzle.scale.set(0.85,0.7,0.95);
-  aMesh(new THREE.SphereGeometry(0.028,7,6),MAT_DARK,0,-0.01,0.21,head);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.034,7,6),MAT_DARK,0.1*sd,0.05,0.11,head);
-    eyeShine(head,0.115*sd,0.07,0.14,0.011);
-    var ear=aMesh(new THREE.ConeGeometry(0.06,0.2,7),fur,0.1*sd,0.19,-0.02,head);
-    ear.rotation.z=sd*-0.2;
-    var tuft=aMesh(new THREE.ConeGeometry(0.025,0.14,5),MAT_DARK,0.13*sd,0.32,-0.02,head);
-    tuft.rotation.z=sd*-0.35;
-    aMesh(new THREE.SphereGeometry(0.06,8,6),fur,0.13*sd,0.07,0.18,g);
-    var cheekS=aMesh(new THREE.SphereGeometry(0.062,8,6),MAT_CREAM,0.12*sd,-0.045,0.08,head);
-    cheekS.scale.set(0.6,0.8,0.9);
-  });
-  var tail=new THREE.Group();tail.position.set(0,0.3,-0.2);g.add(tail);
-  var tailMesh=aMesh(new THREE.SphereGeometry(0.2,11,8),fur,0,0.3,-0.18,tail);
-  tailMesh.scale.set(0.75,1.7,0.85);tailMesh.rotation.x=-0.45;
-  var tailTipS=aMesh(new THREE.SphereGeometry(0.16,10,7),animalMat(0xe8c898),0,0.64,-0.36,tail);
-  tailTipS.scale.set(0.68,1.1,0.78);tailTipS.rotation.x=-0.45;
-  var acorn=aMesh(new THREE.SphereGeometry(0.055,9,7),animalMat(0xa8743a,0,'gloss'),0,0.17,0.3,g);
-  acorn.scale.set(1,1.3,1);
-  aMesh(new THREE.ConeGeometry(0.052,0.055,8),animalMat(0x6e4a26),0,0.255,0.3,g);
-  var legs=[];
-  [[-0.12,0.14],[0.12,0.14],[-0.13,-0.16],[0.13,-0.16]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.18,lp[1]);g.add(leg);
-    aMesh(new THREE.CylinderGeometry(0.04,0.035,0.18,6),fur,0,-0.09,0,leg);
-    legs.push(leg);
-  });
-  g.position.set(x,terrainH(x,z),z);scene.add(g);
-  var a={g:g,head:head,legs:legs,tail:tail,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
+  var p=A_buildSquirrel();
+  A_tint(p.group,0xa85f33,tint);
+  var g=p.group;
+  g.scale.setScalar(0.55);g.position.set(x,terrainH(x,z),z);scene.add(g);
+  var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
+    homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(0.5,3),phase:rand(0,6.28),scale:1,panic:0,hop:0};
   newGround.push(a);registerAnimal(a,'esquilo','esquilo',18,{barY:1.0});
+  A_register(p,a,{earFlick:true});
 }
 makeSquirrel(-7,10,0xb85e28);makeSquirrel(11,2,0x9a6a3a);makeSquirrel(-14,-12,0xc47a35);
 makeSquirrel(20,-20,0x8a5a30);makeSquirrel(-30,44,0xb85e28);
 
 function makeBat(cx,cz,height){
-  var g=new THREE.Group(),fur=animalMat(0x4a3a52),wingMat=animalMat(0x5d4666,0,'membrane');
-  var body=aMesh(new THREE.SphereGeometry(0.16,11,8),fur,0,0,0,g);
-  body.scale.set(0.85,0.9,1.25);
-  aMesh(new THREE.SphereGeometry(0.12,10,8),fur,0,0.06,0.18,g);
-  [-1,1].forEach(function(sd){
-    var ear=aMesh(new THREE.ConeGeometry(0.055,0.2,6),fur,0.08*sd,0.22,0.14,g);
-    ear.rotation.z=sd*-0.25;
-    var eye=aMesh(new THREE.SphereGeometry(0.028,7,6),
-      new THREE.MeshStandardMaterial({color:0xff5a4a,emissive:0xaa1a12,emissiveIntensity:0.9,roughness:0.4}),
-      0.06*sd,0.08,0.28,g);
-  });
-  [-1,1].forEach(function(sd){
-    var fangB=aMesh(new THREE.ConeGeometry(0.014,0.055,5),MAT_ANTLER,0.036*sd,-0.045,0.27,g);
-    fangB.rotation.x=Math.PI;
-  });
-  var noseLeaf=aMesh(new THREE.ConeGeometry(0.036,0.1,6),MAT_PINK,0,0.045,0.3,g);
-  noseLeaf.rotation.x=-0.45;
-  var wings=[];
-  [-1,1].forEach(function(sd){
-    var pivot=new THREE.Group();pivot.position.set(0.09*sd,0.06,0);g.add(pivot);
-    var wing=aMesh(new THREE.SphereGeometry(0.42,10,7),wingMat,0.5*sd,0,-0.06,pivot);
-    wing.scale.set(1.5,0.07,0.62);
-    var wing2=aMesh(new THREE.SphereGeometry(0.3,9,6),wingMat,0.95*sd,-0.02,-0.16,pivot);
-    wing2.scale.set(1.25,0.06,0.5);wing2.rotation.y=sd*-0.4;
-    [-0.16,-0.02,0.12].forEach(function(fz,fi){
-      var finger=aMesh(new THREE.CylinderGeometry(0.011,0.008,0.95,5),MAT_DARK,
-        0.58*sd,0.018,fz-0.04,pivot);
-      finger.rotation.z=sd*Math.PI/2;finger.rotation.y=sd*(fi-1)*0.24;
-    });
-    wings.push(pivot);
-  });
-  scene.add(g);
-  var a={g:g,wings:wings,cx:cx,cz:cz,height:height,radius:rand(9,16),
+  var p=A_buildBat();
+  var g=new THREE.Group();
+  p.group.position.y=-0.95; g.add(p.group);
+  g.scale.setScalar(0.42); scene.add(g);
+  var a={g:g,wings:A_wings(p),cx:cx,cz:cz,height:height,radius:rand(9,16),
     angle:rand(0,6.28),phase:rand(0,6.28),speed:rand(0.35,0.55)*(Math.random()<0.5?-1:1)};
   newBats.push(a);registerAnimal(a,'morcego','morcego',14,{barY:0.7,flying:true,drop:0});
+  A_register(p,a,{earFlick:true});
 }
 makeBat(-40,-18,7);makeBat(-96,-150,8);makeBat(144,86,7);makeBat(2,-45,9);makeBat(-84,56,8);
 
 function makeFish(lake,tint){
-  var g=new THREE.Group(),skin=animalMat(tint,tint,'scale');
-  var body=aMesh(new THREE.SphereGeometry(0.22,12,9),skin,0,0,0,g);
-  body.scale.set(0.55,0.85,1.7);
-  var belly=aMesh(new THREE.SphereGeometry(0.18,10,7),MAT_CREAM,0,-0.07,0.03,g);
-  belly.scale.set(0.45,0.6,1.5);
-  var tail=new THREE.Group();tail.position.set(0,0,-0.34);g.add(tail);
-  var tailFin=aMesh(new THREE.ConeGeometry(0.17,0.34,7),skin,0,0,-0.14,tail);
-  tailFin.rotation.x=-Math.PI/2;tailFin.scale.set(0.22,1,1);
-  [-1,1].forEach(function(lobe){
-    var fork=aMesh(new THREE.ConeGeometry(0.11,0.26,6),skin,0,0.1*lobe,-0.24,tail);
-    fork.rotation.x=-Math.PI/2;fork.rotation.z=lobe*0.55;fork.scale.set(0.2,1,1);
-  });
-  var dorsal=aMesh(new THREE.ConeGeometry(0.11,0.24,6),skin,0,0.22,-0.05,g);
-  dorsal.scale.set(0.25,1,1);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.035,7,6),MAT_DARK,0.1*sd,0.05,0.28,g);
-    eyeShine(g,0.122*sd,0.075,0.305,0.011);
-    aMesh(new THREE.BoxGeometry(0.018,0.05,0.6),MAT_CREAM,0.112*sd,0.015,-0.03,g);
-    var fin=aMesh(new THREE.ConeGeometry(0.09,0.22,6),skin,0.15*sd,-0.05,0.08,g);
-    fin.rotation.z=sd*1.15;fin.scale.set(0.3,1,1);
-  });
-  scene.add(g);
-  var a={g:g,tail:tail,lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
+  var p=A_buildFish();
+  A_tint(p.group,0xe88a4a,tint,0.3,2.4);
+  var g=new THREE.Group();
+  p.group.position.y=-0.85; g.add(p.group);
+  g.scale.setScalar(0.55); scene.add(g);
+  var a={g:g,tail:A_wrap(p.tail),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.3,0.72),speed:rand(0.14,0.3)*(Math.random()<0.5?-1:1),
     jumpCd:rand(2,9),jumpT:-1,x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
   newAquatic.push(a);registerAnimal(a,'peixe','peixe',12,{barY:0.75,aquatic:true});
+  A_register(p,a,{wingIdle:true});
 }
 LAKES.forEach(function(L,li){
   var tints=[0xe88a2e,0x3aa8a0,0xf2c94c,0xd96a8a];
@@ -12848,145 +14802,50 @@ LAKES.forEach(function(L,li){
 });
 
 function makeDuck(lake,male){
+  var p=A_buildDuck();
+  if(!male){ /* patinha marrom, sem a cabeca verde do macho */
+    A_recolor(p.group,0x3f7d5c,0x8a6a48);
+    A_tint(p.group,0xf2ead8,0xd8bd96);
+  }
   var g=new THREE.Group();
-  var fur=animalMat(male?0x8a7a68:0xa8845e,0,'feather');
-  var body=aMesh(new THREE.SphereGeometry(0.34,13,10),fur,0,0.12,0,g,true);
-  body.scale.set(0.85,0.78,1.35);
-  var chest=aMesh(new THREE.SphereGeometry(0.26,11,8),
-    animalMat(male?0x7a3a28:0xc4a06e,0,'feather'),0,0.14,0.3,g);
-  chest.scale.set(0.8,0.85,1);
-  var head=new THREE.Group();head.position.set(0,0.44,0.42);g.add(head);
-  aMesh(new THREE.SphereGeometry(0.19,12,9),
-    animalMat(male?0x1e7a4a:0xa8845e,0,'feather'),0,0.08,0,head,true);
-  var bill=aMesh(new THREE.BoxGeometry(0.2,0.06,0.26),
-    animalMat(0xf2b83f,0,'gloss'),0,0.02,0.24,head);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.032,7,6),MAT_DARK,0.12*sd,0.14,0.12,head);
-    eyeShine(head,0.138*sd,0.16,0.145,0.01);
-    var speculum=aMesh(new THREE.SphereGeometry(0.16,9,7),
-      animalMat(male?0x2e5aa8:0x6a7a8a,0,'feather'),0.37*sd,0.24,-0.14,g);
-    speculum.scale.set(0.2,0.42,1.05);speculum.rotation.z=sd*0.18;
-    var wing=aMesh(new THREE.SphereGeometry(0.26,10,7),fur,0.3*sd,0.2,-0.08,g);
-    wing.scale.set(0.35,0.55,1.35);wing.rotation.z=sd*0.18;
-  });
-  if(male){
-    var ring=aMesh(new THREE.TorusGeometry(0.155,0.036,7,18),MAT_CREAM,0,-0.07,0.01,head);
-    ring.rotation.x=1.2;ring.scale.set(1,1,0.8);
-  }
-  var tail=aMesh(new THREE.ConeGeometry(0.14,0.34,7),fur,0,0.28,-0.48,g);
-  tail.rotation.x=-1.15;
-  if(male){
-    var curl=aMesh(new THREE.ConeGeometry(0.055,0.2,6),fur,0,0.44,-0.52,g);
-    curl.rotation.x=-2.0;
-  }
-  scene.add(g);
-  var a={g:g,head:head,lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
+  p.group.position.y=-0.35; g.add(p.group);
+  g.scale.setScalar(0.58); scene.add(g);
+  var a={g:g,head:A_wrap(p.head),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.35,0.68),speed:rand(0.05,0.1)*(Math.random()<0.5?-1:1),
     x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
   newAquatic.push(a);registerAnimal(a,'pato','pato',26,{barY:1.05,aquatic:true});
+  A_register(p,a,{wag:true,wingIdle:true});
 }
 makeDuck(LAKES[0],true);makeDuck(LAKES[0],false);
 makeDuck(LAKES[1],true);makeDuck(LAKES[2],false);
 makeDuck(LAKES[4],true);makeDuck(LAKES[5],false);
 
 function makeTurtle(lake){
-  var g=new THREE.Group(),skin=animalMat(0x6a9a52,0,'skin'),shellMat=animalMat(0x4d7a38,0,'shell');
-  var shell=aMesh(new THREE.SphereGeometry(0.46,14,10),shellMat,0,0.1,-0.03,g,true);
-  shell.scale.set(0.95,0.55,1.25);
-  for(var i=0;i<5;i++){
-    var plate=aMesh(new THREE.CylinderGeometry(0.14,0.16,0.06,6),
-      animalMat(0x7ab84e,0,'shell'),((i%3)-1)*0.22,0.34,-0.3+Math.floor(i/3)*0.42+(i===4?0.2:0),g);
-  }
-  var rimT=aMesh(new THREE.TorusGeometry(0.46,0.055,7,22),shellMat,0,0.07,-0.03,g);
-  rimT.rotation.x=Math.PI/2;rimT.scale.set(0.98,1.28,0.62);
-  var plastron=aMesh(new THREE.SphereGeometry(0.42,12,8),MAT_CREAM,0,-0.03,-0.02,g);
-  plastron.scale.set(0.88,0.3,1.18);
-  var head=new THREE.Group();head.position.set(0,0.16,0.55);g.add(head);
-  aMesh(new THREE.CylinderGeometry(0.07,0.09,0.3,8),skin,0,0,0.05,head).rotation.x=Math.PI/2.3;
-  aMesh(new THREE.SphereGeometry(0.12,10,8),skin,0,0.05,0.24,head,true);
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.SphereGeometry(0.028,7,6),MAT_DARK,0.08*sd,0.1,0.32,head);
-    eyeShine(head,0.095*sd,0.12,0.34,0.009);
-    aMesh(new THREE.BoxGeometry(0.02,0.02,0.15),
-      animalMat(0xf2c94c,0,'skin'),0.07*sd,0.145,0.24,head);
-  });
-  var legs=[];
-  [[-0.42,0.34],[0.42,0.34],[-0.42,-0.38],[0.42,-0.38]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],0.02,lp[1]);g.add(leg);
-    var flip=aMesh(new THREE.SphereGeometry(0.17,9,7),skin,(lp[0]>0?0.12:-0.12),-0.04,0,leg);
-    flip.scale.set(1.25,0.3,0.75);
-    if(lp[1]>0)[-0.05,0.03].forEach(function(tz){
-      var clawT=aMesh(new THREE.ConeGeometry(0.02,0.08,5),MAT_ANTLER,
-        (lp[0]>0?0.32:-0.32),-0.06,tz,leg);
-      clawT.rotation.z=(lp[0]>0?-1:1)*1.25;
-    });
-    legs.push(leg);
-  });
-  scene.add(g);
-  var a={g:g,head:head,legs:legs,lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
+  var p=A_buildTurtle();
+  var g=new THREE.Group();
+  p.group.position.y=-0.15; g.add(p.group);
+  g.scale.setScalar(0.5); scene.add(g);
+  var a={g:g,head:A_wrap(p.head),legs:A_legs(p),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.3,0.6),speed:rand(0.025,0.05)*(Math.random()<0.5?-1:1),
     x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
   newAquatic.push(a);registerAnimal(a,'tartaruga','tartaruga',44,{barY:1.0,aquatic:true});
+  A_register(p,a,{});
 }
 makeTurtle(LAKES[0]);makeTurtle(LAKES[1]);makeTurtle(LAKES[3]);
 makeTurtle(LAKES[4]);makeTurtle(LAKES[6]);
 
 function makeGator(x,z,lake){
-  var g=new THREE.Group(),skin=animalMat(0x4d6e38,0,'scale'),skinDark=animalMat(0x38522a,0,'scale');
-  var body=aMesh(new THREE.SphereGeometry(0.55,14,10),skin,0,0.1,-0.25,g,true);
-  body.scale.set(0.95,0.55,2.1);
-  for(var i=0;i<6;i++){
-    var ridge=aMesh(new THREE.ConeGeometry(0.11,0.22,5),skinDark,
-      (i%2?0.16:-0.16),0.42,-1.05+i*0.36,g);
-    ridge.scale.set(1,1,0.6);
-  }
-  [-1,1].forEach(function(sd){
-    aMesh(new THREE.BoxGeometry(0.03,0.08,1.75),
-      animalMat(0x8aa86a,0,'scale'),0.5*sd,0.1,-0.28,g);
-  });
-  var head=new THREE.Group();head.position.set(0,0.14,0.95);g.add(head);
-  var skull=aMesh(new THREE.BoxGeometry(0.52,0.3,0.85),skin,0,0,0.3,head,true);
-  var snout=aMesh(new THREE.BoxGeometry(0.42,0.22,0.55),skin,0,-0.03,0.92,head);
-  var jaw=new THREE.Group();jaw.position.set(0,-0.14,0.05);head.add(jaw);
-  aMesh(new THREE.BoxGeometry(0.4,0.1,1.15),animalMat(0x8aa86a,0,'scale'),0,-0.03,0.62,jaw);
-  for(var t2=0;t2<7;t2++){
-    [-1,1].forEach(function(sd){
-      var tooth=aMesh(new THREE.ConeGeometry(0.028,0.13,5),MAT_CREAM,
-        0.2*sd,-0.17,0.55+t2*0.11,head);
-      tooth.rotation.x=Math.PI;
-      var tooth2=aMesh(new THREE.ConeGeometry(0.024,0.11,5),MAT_CREAM,
-        0.18*sd,0.05,0.35+t2*0.12,jaw);
-    });
-  }
-  [-1,1].forEach(function(sd){
-    var bump=aMesh(new THREE.SphereGeometry(0.11,9,7),skin,0.19*sd,0.2,0.28,head);
-    var eye=aMesh(new THREE.SphereGeometry(0.055,8,6),
-      new THREE.MeshStandardMaterial({color:0xffc94d,emissive:0xaa6a12,emissiveIntensity:0.7,roughness:0.35}),
-      0.19*sd,0.28,0.34,head);
-    aMesh(new THREE.SphereGeometry(0.04,7,6),skinDark,0.11*sd,0.12,1.16,head);
-    eyeShine(head,0.215*sd,0.325,0.385,0.014);
-  });
-  var tail=new THREE.Group();tail.position.set(0,0.08,-1.35);g.add(tail);
-  var tailMesh=aMesh(new THREE.ConeGeometry(0.34,1.9,9),skin,0,0,-0.9,tail);
-  tailMesh.rotation.x=-Math.PI/2.1;tailMesh.scale.set(0.85,1,0.55);
-  for(var ri=0;ri<4;ri++){
-    var tailRidge=aMesh(new THREE.ConeGeometry(0.085-ri*0.012,0.17-ri*0.02,5),
-      skinDark,0,0.17-ri*0.025,-0.4-ri*0.4,tail);
-    tailRidge.scale.set(1,1,0.55);
-  }
-  var legs=[];
-  [[-0.5,0.55],[0.5,0.55],[-0.5,-0.85],[0.5,-0.85]].forEach(function(lp){
-    var leg=new THREE.Group();leg.position.set(lp[0],-0.02,lp[1]);g.add(leg);
-    var limb=aMesh(new THREE.CylinderGeometry(0.11,0.085,0.55,7),skin,
-      (lp[0]>0?0.18:-0.18),-0.12,0,leg);
-    limb.rotation.z=(lp[0]>0?-1:1)*0.9;
-    legs.push(leg);
-  });
+  var p=A_buildGator();
+  var g=new THREE.Group();
+  p.group.position.y=-0.22; g.add(p.group);
+  g.scale.setScalar(0.98);
   g.position.set(x,WATER_Y-0.2,z);scene.add(g);
-  var a={g:g,head:head,jaw:jaw,tail:tail,legs:legs,lake:lake,homeX:x,homeZ:z,
+  var a={g:g,head:A_wrap(p.head),jaw:A_jaw(p.head,-0.14),tail:A_wrap(p.tail),
+    legs:A_legs(p),lake:lake,homeX:x,homeZ:z,
     x:x,z:z,tx:x,tz:z,heading:Math.atan2(lake.x-x,lake.z-z),state:'rest',
     t:rand(2,5),phase:rand(0,6.28),chaseT:0,atkCd:0,warned:false};
   newAquatic.push(a);registerAnimal(a,'jacare','jacaré',112,{barY:1.15,aquatic:true,drop:3});
+  A_register(p,a,{});
 }
 makeGator(30.8,-35.1,LAKES[0]);   /* jacare do lago principal, na margem leste */
 makeGator(-67,62,LAKES[1]);
@@ -13744,7 +15603,7 @@ var _hatT=new THREE.Vector3();
 function owlReturnPerch(o){
   if(!o||!o.perchGroup)return;
   o.perchGroup.add(o.g);
-  o.g.position.set(0,2.66,0);o.g.rotation.set(0,0,0);o.g.scale.setScalar(1);
+  o.g.position.set(0,2.66,0);o.g.rotation.set(0,0,0);o.g.scale.setScalar(o.owlScale||0.62);
   o.hatMode=false;
   if(o.wings)o.wings.forEach(function(w){w.m.rotation.z=w.sd*0.14;});
 }
@@ -13772,7 +15631,7 @@ function updateHatOwl(dt){
       o.hatMode=true;
       scene.add(o.g);
       o.g.position.set(o.homeX,terrainH(o.homeX,o.homeZ)+2.66,o.homeZ);
-      o.g.rotation.set(0,o.perchYaw||0,0);o.g.scale.setScalar(0.8);
+      o.g.rotation.set(0,o.perchYaw||0,0);o.g.scale.setScalar((o.owlScale||0.62)*0.8);
       hatOwl.from.copy(o.g.position);hatOwl.k=0;hatOwl.mode='in';
       showBuildMsg('A coruja acordou e veio voando... vai pousar no chapéu!',4600);
       rustle(0.09,0.7,1300);
@@ -14781,45 +16640,22 @@ function limbBetween(parent,p1,p2,r1,r2,mat){
 }
 var albino=null;
 (function buildAlbino(){
-  makeDeer(0,-170,1.16,0xf7f3ea,true);
-  var a=animals.deer.pop();
-  var ai=allAnimals.indexOf(a);if(ai>=0)allAnimals.splice(ai,1);
-  var mats=[],remove=[];
-  a.g.traverse(function(o){
+  var p=A_buildAlbino();
+  /* tronco inclinado imponente e patas retinhas, como aprovado */
+  p.body.rotation.x=p.extra.baseLean||0;
+  p.legs.forEach(function(l){ l.hip.rotation.x=l.baseX||0; });
+  var g=p.group;
+  g.scale.setScalar(1.1);g.position.set(0,terrainH(0,-170),-170);scene.add(g);
+  var a={g:g,neck:p.neck,neckBaseX:p.extra.neckBaseX,head:p.head,
+    legs:A_legs(p),tail:A_wrap(p.tail),ears:A_ears(p),
+    homeX:0,homeZ:-170,x:0,z:-170,tx:0,tz:-170,
+    heading:0,state:'graze',t:3,phase:rand(0,6.28),scale:1.16};
+  var mats=[];
+  g.traverse(function(o){
     if(!o.isMesh)return;
-    if(o.material===MAT_ANTLER){remove.push(o);return;} /* galhada comum sai */
     o.material=o.material.clone();
     o.material.transparent=true;
-    var c=o.material.color;
-    if(c&&c.getHex()===0x7a5228)c.setHex(0xe9e1d2);      /* faixa do dorso clarinha */
-    if(c&&c.getHex()===0xf7f3ea){c.setHex(0xfdfaf2);
-      o.material.emissive=new THREE.Color(0xffffff);
-      o.material.emissiveIntensity=0.42;}                /* pelo branco brilhando */
-    if(c&&c.getHex()===0xf2e3c2){o.material.emissive=new THREE.Color(0xffffff);
-      o.material.emissiveIntensity=0.3;}
-    if(c&&c.getHex()===0x2e2015){c.setHex(0x9a4a5e);     /* olhinhos rosados de albino */
-      o.material.emissive=new THREE.Color(0xcc5a72);
-      o.material.emissiveIntensity=0.55;}
     mats.push(o.material);
-  });
-  remove.forEach(function(o){if(o.parent)o.parent.remove(o);});
-  /* galhada bonita: tronco curvado subindo e abrindo, com pontas */
-  var ivory=new THREE.MeshStandardMaterial({color:0xf6ead0,
-    emissive:0xffe9b8,emissiveIntensity:0.6,roughness:0.35,flatShading:true,
-    transparent:true});
-  mats.push(ivory);
-  [-1,1].forEach(function(sd){
-    function P(x,y,z){return new THREE.Vector3(x*sd,y,z);}
-    var base=P(0.12,0.15,-0.03),p1=P(0.2,0.44,-0.1),
-        p2=P(0.35,0.76,-0.22),p3=P(0.46,1.08,-0.34),p4=P(0.5,1.32,-0.44);
-    limbBetween(a.head,base,p1,0.04,0.032,ivory);
-    limbBetween(a.head,p1,p2,0.032,0.026,ivory);
-    limbBetween(a.head,p2,p3,0.026,0.02,ivory);
-    limbBetween(a.head,p3,p4,0.02,0.011,ivory);
-    limbBetween(a.head,base,P(0.26,0.36,0.16),0.024,0.01,ivory);
-    limbBetween(a.head,p1,P(0.34,0.72,0.04),0.022,0.009,ivory);
-    limbBetween(a.head,p2,P(0.55,1.02,-0.1),0.02,0.008,ivory);
-    limbBetween(a.head,p3,P(0.66,1.34,-0.26),0.016,0.007,ivory);
   });
   /* brilho branco bem forte: halo grande, halo do corpo, chao
      aceso, luz de verdade e faisquinhas girando em volta */
@@ -14827,36 +16663,37 @@ var albino=null;
     color:0xffffff,transparent:true,opacity:0.5,depthWrite:false,
     blending:THREE.AdditiveBlending}));
   haloBig.position.y=1.5;haloBig.scale.set(8.2,8.2,1);haloBig.renderOrder=8;
-  a.g.add(haloBig);
+  g.add(haloBig);
   var haloBody=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,
     color:0xffffff,transparent:true,opacity:0.65,depthWrite:false,
     blending:THREE.AdditiveBlending}));
   haloBody.position.y=1.35;haloBody.scale.set(4.2,3.4,1);haloBody.renderOrder=8;
-  a.g.add(haloBody);
+  g.add(haloBody);
   var groundGlow=new THREE.Mesh(new THREE.CircleGeometry(2.9,26),
     new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.24,
       depthWrite:false,blending:THREE.AdditiveBlending}));
   groundGlow.rotation.x=-Math.PI/2;groundGlow.position.y=0.06;
-  groundGlow.renderOrder=3;a.g.add(groundGlow);
+  groundGlow.renderOrder=3;g.add(groundGlow);
   var light=new THREE.PointLight(0xffffff,8,17,1.6);
-  light.position.y=2.1;a.g.add(light);
+  light.position.y=2.1;g.add(light);
   var sparkN=52,sparkPos=new Float32Array(sparkN*3);
-  for(var i=0;i<sparkN;i++){
+  for(var si=0;si<sparkN;si++){
     var sa=rand(0,6.28),sr=rand(0.7,2.3);
-    sparkPos[i*3]=Math.cos(sa)*sr;
-    sparkPos[i*3+1]=rand(0.25,3.1);
-    sparkPos[i*3+2]=Math.sin(sa)*sr;
+    sparkPos[si*3]=Math.cos(sa)*sr;
+    sparkPos[si*3+1]=rand(0.25,3.1);
+    sparkPos[si*3+2]=Math.sin(sa)*sr;
   }
   var sparkGeo=new THREE.BufferGeometry();
   sparkGeo.setAttribute('position',new THREE.BufferAttribute(sparkPos,3));
   var sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({map:glowTex,
     color:0xffffff,size:0.19,transparent:true,opacity:0.95,depthWrite:false,
     blending:THREE.AdditiveBlending}));
-  sparks.renderOrder=8;a.g.add(sparks);
-  a.g.visible=false;
+  sparks.renderOrder=8;g.add(sparks);
+  g.visible=false;
   albino={a:a,mats:mats,haloBig:haloBig,haloBody:haloBody,
     groundGlow:groundGlow,light:light,sparks:sparks,
     mode:'away',t:0,fade:0,watched:0,gifted:false,x:0,z:0};
+  A_register(p,a,{});
 })();
 function albinoSetFade(k){
   albino.fade=k;
@@ -14908,13 +16745,13 @@ function updateAlbino(dt){
   var distP=Math.hypot(player.pos.x-albino.x,player.pos.z-albino.z);
   /* respira, mexe a orelha e o rabinho, olhando para ele */
   var br=1+Math.sin(elapsed*1.6)*0.012;
-  a.g.scale.set(1.16,1.16*br,1.16);
+  a.g.scale.set(1.1,1.1*br,1.1);
   a.g.position.y=terrainH(albino.x,albino.z);
   a.heading=angleLerp(a.heading,
     Math.atan2(player.pos.x-albino.x,player.pos.z-albino.z),
     1-Math.exp(-2.2*dt));
   a.g.rotation.y=a.heading;
-  if(a.neck)a.neck.rotation.x=lerp(a.neck.rotation.x,0.05,1-Math.exp(-3*dt));
+  if(a.neck)a.neck.rotation.x=lerp(a.neck.rotation.x,a.neckBaseX||0.05,1-Math.exp(-3*dt));
   if(a.tail)a.tail.rotation.z=Math.sin(elapsed*2.6)*0.35;
   if(a.ears)a.ears.forEach(function(e,i){
     e.rotation.x=Math.sin(elapsed*1.9+i*2.4)>0.92?0.5:Math.sin(elapsed*2.2+i)*0.07;
@@ -15178,6 +17015,7 @@ function frame(now){
     updateAmbient(dt);
     updateWaterFx(dt);
     updateAnimals(dt);
+    A_updateLife(dt); /* pelo/pena, piscada e joelho dos modelos novos */
     updatePredators(dt);
     updateBuild(dt);       /* construcao, sobrevivencia, replantio */
     updateExpansion(dt);   /* raposas, sapos, corujas, caverna viva */
