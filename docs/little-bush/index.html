@@ -687,6 +687,59 @@
       right:calc(env(safe-area-inset-right,0px) + 58px)}
     body.noFs #topRight{right:calc(env(safe-area-inset-right,0px) + 12px)}
   }
+  /* pilha de baixo: botoes de interacao (contexto, conversar, cesta)
+     e a legenda dos acontecimentos moram na parte inferior da tela,
+     empilhados no centro entre o joystick e os botoes de acao, sem
+     tampar o meio da floresta. Na vertical a pilha assenta logo acima
+     dos controles; deitado e em tela larga ela desce ate a beirinha.
+     Quem aparece empurra os de cima um degrau, sem sobrepor. */
+  :root{--safe-bottom:max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px));
+    --stack-base:266px;--stack-step:42px}
+  @media (orientation:landscape) and (max-height:560px){
+    :root{--stack-base:10px;--stack-step:36px}
+    #btnTalk{font-size:10.5px;padding:5px 11px;min-height:27px;max-width:46vw}
+    #btnContext,#btnCozy{max-width:46vw}
+    #buildMsg{max-width:min(46vw,340px)}
+    #freeBar{width:min(54vw,470px)}
+    /* colocando peca livre: conversar/cesta e a legenda sobem para
+       cima da barrinha de posicionar, que ja mora na beirinha */
+    body:has(#freeBar.show) #btnTalk,
+    body:has(#freeBar.show) #btnCozy{
+      bottom:calc(var(--safe-bottom) + 58px)}
+    body:has(#freeBar.show) #buildMsg{
+      bottom:calc(var(--safe-bottom) + 58px)}
+    body:has(#freeBar.show):has(#btnTalk.show) #buildMsg,
+    body:has(#freeBar.show):has(#btnCozy.show) #buildMsg{
+      bottom:calc(var(--safe-bottom) + 94px)}
+  }
+  @media (min-width:761px) and (min-height:561px){
+    :root{--stack-base:16px;--stack-step:42px}
+  }
+  #btnContext,#btnTalk,#btnCozy{
+    bottom:calc(var(--safe-bottom) + var(--stack-base));
+    transition:opacity .22s,transform .22s,visibility .22s,bottom .22s}
+  body:has(#btnContext.show) #btnTalk{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step))}
+  body:has(#btnContext.show) #btnCozy,
+  body:has(#btnTalk.show) #btnCozy{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step))}
+  body:has(#btnContext.show):has(#btnTalk.show) #btnCozy{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step)*2)}
+  /* legenda dos acontecimentos: logo acima dos botoes que estiverem
+     na tela, sempre na parte de baixo */
+  #buildMsg{bottom:calc(var(--safe-bottom) + var(--stack-base) + 2px);
+    transition:opacity .3s,transform .3s,bottom .25s}
+  body:has(#btnContext.show) #buildMsg,
+  body:has(#btnTalk.show) #buildMsg,
+  body:has(#btnCozy.show) #buildMsg{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step) + 6px)}
+  body:has(#btnContext.show):has(#btnTalk.show) #buildMsg,
+  body:has(#btnContext.show):has(#btnCozy.show) #buildMsg,
+  body:has(#btnTalk.show):has(#btnCozy.show) #buildMsg{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step)*2 + 6px)}
+  body:has(#btnContext.show):has(#btnTalk.show):has(#btnCozy.show) #buildMsg{
+    bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step)*3 + 6px)}
+  body.pixel #btnTalk{border-radius:7px;box-shadow:2px 2px 0 rgba(0,0,0,.45)}
 </style>
 </head>
 <body>
@@ -11891,16 +11944,19 @@ function updateAnimalCombat(dt){
 
 /* ---------- vila dos aldeoes cogumelo ----------
    Bichinhos cogumelo de metade do tamanho do jogador, como na
-   foto: corpo palido e comprido, chapeu escuro com lamelas por
-   baixo, colar de contas laranja em alguns, cajado no mais velho.
+   foto: corpo palido e comprido, lamelas por baixo do chapeu,
+   colar de contas laranja em alguns, cajado no mais velho.
+   Chapeus de cores variadas: os mais velhos usam marrom-claro,
+   desbotado de tanto viver; os outros, vermelho vivo com
+   bolinhas brancas, cada um num tom de vermelho.
    Moram numa vilazinha de casas cogumelo e falam portugues:
-   chega perto e toca em Conversar. */
+   chega perto e toca em Conversar, e eles tambem conversam
+   entre si, cada um do seu jeito. */
 var villagers=[],talkTarget=null,talkBubbleEl=null,btnTalkEl=null;
 var villageAlarmT=0; /* respiro do grito de defesa da vila */
 var _talkV=new THREE.Vector3();
 (function(){
-  var capMats=[0x4a3a2c,0x5d4630,0x6e3b2a,0x3f4a3a,0x7a4a3a,0x54423a,0x8a5a34]
-    .map(function(c){return animalMat(c,0,'bone');});
+  var spotMatElder=animalMat(0xe6d3ae,0,'bone'); /* bolinha apagada dos velhos */
   var bodyMat=animalMat(0xe9dcc4,0,'skin');
   var gillMat=animalMat(0xd8c4a4,0,'bone');
   var beadMat=animalMat(0xe07a2e,0,'gloss');
@@ -11945,18 +12001,29 @@ var _talkV=new THREE.Vector3();
       var ch=aMesh(new THREE.SphereGeometry(0.032,8,6),cheekMat,0.085*sd,0.845,0.095,g);
       ch.scale.set(1,0.7,0.4);
     });
-    /* chapeu escuro com lamelas: disco de lamelas + copa achatada */
+    /* chapeu com lamelas: disco de lamelas + copa achatada.
+       Marrom-claro nos mais velhos (def.elder), vermelho com
+       bolinhas brancas nos outros, tom variando por aldeao. */
+    var capMat=animalMat(def.cap||0xc93a2a,0,'bone');
     var cap=new THREE.Group();cap.position.y=1.0;g.add(cap);
     var gills=aMesh(new THREE.CylinderGeometry(0.05,0.3,0.09,14),gillMat,0,0,0,cap);
     gills.scale.z=0.94;
     var dome=aMesh(new THREE.SphereGeometry(0.32,14,9,0,Math.PI*2,0,Math.PI*0.55),
-      capMats[i%capMats.length],0,0.015,0,cap,true);
+      capMat,0,0.015,0,cap,true);
     dome.scale.set(1,0.72,0.94);
-    var tip=aMesh(new THREE.ConeGeometry(0.05,0.11,8),capMats[i%capMats.length],0,0.25,0,cap);
+    var tip=aMesh(new THREE.ConeGeometry(0.05,0.11,8),capMat,0,0.25,0,cap);
     tip.rotation.z=rand(-0.16,0.16);
-    for(var sp2=0;sp2<4;sp2++){
-      var spot=aMesh(new THREE.SphereGeometry(rand(0.028,0.05),7,5),MAT_CREAM,
-        rand(-0.2,0.2),0.16+rand(0,0.05),rand(-0.18,0.18),cap);
+    /* bolinhas deitadas na curva da copa: muitas e branquinhas
+       no vermelho; poucas e apagadas no marrom dos velhos */
+    var nSpots=def.elder?3:8;
+    for(var sp2=0;sp2<nSpots;sp2++){
+      var sa=rand(0,6.28),sr=rand(0.05,0.24);
+      var spot=aMesh(new THREE.SphereGeometry(
+          def.elder?rand(0.026,0.04):rand(0.034,0.058),7,5),
+        def.elder?spotMatElder:MAT_CREAM,
+        Math.cos(sa)*sr,
+        0.015+Math.sqrt(Math.max(0,0.32*0.32-sr*sr))*0.72+0.004,
+        Math.sin(sa)*sr*0.94,cap);
       spot.scale.y=0.35;
     }
     if(def.beads){ /* colar de contas laranja e verde, como na foto */
@@ -11980,7 +12047,7 @@ var _talkV=new THREE.Vector3();
       var lamp=aMesh(new THREE.CylinderGeometry(0.055,0.075,0.16,8),
         new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa63e,emissiveIntensity:1.15}),
         0,1.52,0,staff);
-      aMesh(new THREE.ConeGeometry(0.1,0.1,8),capMats[0],0,1.64,0,staff);
+      aMesh(new THREE.ConeGeometry(0.1,0.1,8),capMat,0,1.64,0,staff);
       armR.rotation.x=-0.5;armR.rotation.z=0.3;
     }
     if(def.leafHat){ /* folhinha verde por cima do chapeu */
@@ -11996,52 +12063,129 @@ var _talkV=new THREE.Vector3();
         opacity:0.3,depthWrite:false}));
     blob.rotation.x=-Math.PI/2;blob.renderOrder=1;scene.add(blob);
     villagers.push({g:g,name:def.name,lines:def.lines,lineI:0,
+      chatLines:def.chat||[],replyLines:def.reply||[],elder:!!def.elder,
       x:x,z:z,homeX:x,homeZ:z,tx:x,tz:z,heading:rand(0,6.28),
       state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:s,
       legL:legL,legR:legR,armL:armL,armR:armR,cap:cap,
-      talkT:0,giftCd:0,staff:!!def.staff,atkCd:rand(0,0.6),swingT:0,blob:blob});
+      talkT:0,giftCd:0,staff:!!def.staff,atkCd:rand(0,0.6),swingT:0,blob:blob,
+      chatPartner:null,chatSpeaking:false});
   }
+  /* cada aldeao com seu chapeu e seu jeito de falar: os mais
+     velhos de marrom-claro, os outros de vermelho com bolinhas.
+     chat = assunto que ele puxa com os vizinhos; reply = o que
+     ele responde quando puxam assunto com ele. {nome} vira o
+     nome de quem esta conversando com ele. */
   var defs=[
-    {name:'Vô Micélio',dx:0,dz:2,s:1.08,beads:true,staff:true,lines:[
+    {name:'Vô Micélio',dx:0,dz:2,s:1.08,beads:true,staff:true,elder:true,cap:0xc9a06b,lines:[
       'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Micélio, o mais velho daqui.',
       'A gente conversa em português mesmo, que nem você. Hmm, hmm!',
       'Quando a tempestade vem, a gente se esconde embaixo das folhas grandes.',
       'Os vagalumes contam pra gente onde você andou. Eles falam baixinho.',
       'Na minha época, aldeão só fazia hmm. Hoje a gente conversa de verdade. Evolução!',
-      'Lobo e urso aqui não entram, não. Se chegarem perto, a gente desce o cajado!']},
-    {name:'Dona Lamela',dx:-5.5,dz:-3,s:1.0,beads:true,lines:[
+      'Lobo e urso aqui não entram, não. Se chegarem perto, a gente desce o cajado!'],
+     chat:[
+      'Hmm, hmm... {nome}, você já reparou como a pracinha fica bonita no fim da tarde?',
+      'Na minha época, {nome}, aldeão só fazia hmm. Hoje a gente conversa. Evolução, hmm!',
+      'Meu chapéu já foi vermelhinho que nem o dos jovens. O tempo pintou ele de marrom-claro.',
+      'Senta um pouquinho, {nome}. Quem tem pressa não ouve a floresta.'],
+     reply:[
+      'Hmm, hmm. Palavra sábia, {nome}. Palavra sábia.',
+      'Isso me lembra uma história antiga... mas conto outro dia, hmm.',
+      'O cajado concorda com você. Ele quase nunca concorda com ninguém.',
+      'Devagar e sempre, {nome}. É assim que cogumelo velho chega longe.']},
+    {name:'Dona Lamela',dx:-5.5,dz:-3,s:1.0,beads:true,elder:true,cap:0xb98a5a,lines:[
       'Oi, oi! Eu sou a Dona Lamela. Quer uma frutinha? A gente colhe todo dia.',
       'Minha casinha é aquela de chapéu vermelho. Não repara a bagunça!',
       'Se ouvir uivo de lobo, vem pra vila. Aqui ninguém mexe com a gente.',
-      'O Brumel com chapéu de cogumelo... você é quase um de nós, sabia?']},
-    {name:'Tico',dx:4.5,dz:-4,s:0.82,satchel:true,lines:[
+      'O Brumel com chapéu de cogumelo... você é quase um de nós, sabia?'],
+     chat:[
+      'Oi, oi, {nome}! Já comeu hoje? Tem frutinha fresquinha lá em casa.',
+      '{nome}, meu chapéu marrom-claro combina com a casinha, não combina?',
+      'Colhi umas frutinhas tão bonitas hoje... passo na sua casa e deixo umas, tá?',
+      'Se ouvir uivo de lobo, corre pra minha casa, {nome}. Lá ninguém mexe com a gente.'],
+     reply:[
+      'Ai, que bom ouvir isso, {nome}! Quer uma frutinha pra comemorar?',
+      'Você é um amor, {nome}. A vila inteira sabe disso.',
+      'Hmm, hmm... quer dizer, pois é, pois é! Costume antigo, desculpa.',
+      'Passa lá em casa depois, {nome}. Não repara a bagunça!']},
+    {name:'Tico',dx:4.5,dz:-4,s:0.82,satchel:true,cap:0xc93a2a,lines:[
       'Eu sou o Tico! Eu coleciono esporos dourados, igualzinho a você!',
       'Já achei três. Três! O Vô Micélio achou um só, hehe.',
       'A cachoeira faz um barulhão lá longe. Um dia eu vou nadar lá.',
       'Corre comigo? Eu sou rapidinho nas perninhas curtas!',
-      'Hmm! Quer dizer... oi! Às vezes eu falo que nem aldeão antigo.']},
-    {name:'Bia',dx:6,dz:3.5,s:0.88,leafHat:true,lines:[
+      'Hmm! Quer dizer... oi! Às vezes eu falo que nem aldeão antigo.'],
+     chat:[
+      '{nome}! {nome}! Achei outro esporo dourado! Quer ver? Quer ver?',
+      'Corre comigo até a pracinha, {nome}? Eu sou rapidinho nas perninhas curtas!',
+      'Meu chapéu vermelho de bolinhas é o mais bonito da vila, né, {nome}? Né?',
+      'Um dia eu vou nadar na cachoeira, {nome}. Um dia!'],
+     reply:[
+      'Sério, {nome}?! Me conta de novo, me conta de novo!',
+      'Hehe, eu sabia! Eu sempre sei dessas coisas.',
+      'Hmm! Quer dizer... uau! Às vezes eu falo que nem aldeão antigo.',
+      'Isso merece uma corridinha de comemoração, {nome}!']},
+    {name:'Bia',dx:6,dz:3.5,s:0.88,leafHat:true,cap:0xd84a30,lines:[
       'Oi! Eu sou a Bia. Gostou da minha folhinha no chapéu?',
       'A gente planta cogumelinhos em volta da vila pra ela crescer bonita.',
       'Quando chove, o cheiro da terra fica tão bom... você também gosta?',
-      'Se plantar um cogumelo trampolim perto daqui, eu pulo junto!']},
-    {name:'Zé Esporo',dx:-6.5,dz:4,s:0.98,lines:[
+      'Se plantar um cogumelo trampolim perto daqui, eu pulo junto!'],
+     chat:[
+      'Oi, {nome}! Plantei uns cogumelinhos novos perto da pracinha. Quer ver?',
+      'Minha folhinha no chapéu tá verdinha hoje, {nome}. Ela gosta de sol.',
+      'Quando chove, o cheiro da terra fica tão bom... você também gosta, {nome}?',
+      'As bolinhas do meu chapéu parecem florzinhas, não parecem, {nome}?'],
+     reply:[
+      'Que lindo, {nome}! A floresta inteira deve ter sorrido.',
+      'Eu planto um cogumelinho pra comemorar, {nome}.',
+      'Hmm, hmm... quer dizer, que bom, que bom!',
+      'Conta mais, {nome}. Eu adoro ouvir você.']},
+    {name:'Zé Esporo',dx:-6.5,dz:4,s:0.98,cap:0xb83226,lines:[
       'Zé Esporo, ao seu dispor. Eu cuido da horta da vila.',
       'Fruta boa é fruta dividida. Passa aqui quando a bolsa estiver vazia.',
       'O tatu dorme ali perto. Casco duro, coração mole.',
       'Trabalho de aldeão é assim: colhe, planta, conversa, repete.',
-      'Eu já morei numa vila sem chapéu. Não recomendo. Sol na cabeça o dia todo!']},
-    {name:'Lili',dx:1.5,dz:-6.5,s:0.74,beads:true,lines:[
+      'Eu já morei numa vila sem chapéu. Não recomendo. Sol na cabeça o dia todo!'],
+     chat:[
+      '{nome}, a horta tá dando fruta que é uma beleza. Passa lá e pega umas.',
+      'Trabalho de aldeão é assim, {nome}: colhe, planta, conversa, repete.',
+      'O tatu dorme ali perto de novo, {nome}. Casco duro, coração mole.',
+      'Fruta boa é fruta dividida, {nome}. Guarda isso.'],
+     reply:[
+      'Pois é, {nome}. Falou tudo.',
+      'Hmm. Concordo. E olha que eu não concordo fácil.',
+      'Isso aí rende uma boa colheita, {nome}.',
+      'Anotado, {nome}. Na cabeça, que papel aqui molha.']},
+    {name:'Lili',dx:1.5,dz:-6.5,s:0.74,beads:true,cap:0xe05238,lines:[
       'Eu sou a Lili, a menorzinha da vila!',
       'Seu chapéu é de cogumelo igual ao nosso. Você é nosso primo?',
       'À noite eu conto vagalumes até dormir. Ontem contei quarenta!',
-      'Não pisa nos cogumelinhos bebês, tá? Eles estão crescendo.']},
-    {name:'Seu Chapéu',dx:-2,dz:6.5,s:1.02,satchel:true,lines:[
+      'Não pisa nos cogumelinhos bebês, tá? Eles estão crescendo.'],
+     chat:[
+      '{nome}, {nome}! Ontem contei quarenta vagalumes antes de dormir!',
+      'Meu chapéu vermelho é o menorzinho da vila, {nome}. Igual a mim!',
+      'Não pisa nos cogumelinhos bebês, tá, {nome}? Eles estão crescendo.',
+      'Você acha que um dia meu chapéu fica marrom-claro que nem o do Vô, {nome}?'],
+     reply:[
+      'Uau, {nome}! Me conta mais, me conta mais!',
+      'Hehe! Você é engraçado, {nome}.',
+      'Hmm, hmm! Quer dizer... que legal!',
+      'Quando eu crescer, vou ser igualzinha a você, {nome}.']},
+    {name:'Seu Chapéu',dx:-2,dz:6.5,s:1.02,satchel:true,elder:true,cap:0xbe9668,lines:[
       'Seu Chapéu, viajante da floresta. Já andei até o lago grande!',
       'Lá tem uma gruta com cristais que brilham. Bonito demais da conta.',
       'O vento aqui sopra sempre pro mesmo lado. A gente se orienta por ele.',
       'Se um dia for até o topo da cachoeira, me conta como é lá de cima.',
-      'Uma vez eu tentei trocar fruta por esmeralda. Ninguém aqui sabe o que é esmeralda.']}
+      'Uma vez eu tentei trocar fruta por esmeralda. Ninguém aqui sabe o que é esmeralda.'],
+     chat:[
+      '{nome}, já andei até o lago grande! Bonito demais da conta.',
+      'O vento aqui sopra sempre pro mesmo lado, {nome}. A gente se orienta por ele.',
+      'Meu chapéu marrom-claro já viu muita estrada, {nome}. Muita estrada.',
+      'Uma vez tentei trocar fruta por esmeralda, {nome}. Ninguém sabia o que era esmeralda.'],
+     reply:[
+      'Isso me lembra uma viagem que fiz uma vez, {nome}...',
+      'Pois é, {nome}. Quem anda muito, vê muito.',
+      'Hmm, hmm. Verdade verdadeira, {nome}.',
+      'Um dia a gente vai junto até a cachoeira, {nome}. Combinado?']}
   ];
   defs.forEach(makeVillager);
 
@@ -12227,8 +12371,85 @@ function villagerMurmur(){ /* "hmm, hmm" de aldeão, em português claro */
     o.start(t0+i*0.16);o.stop(t0+i*0.16+0.16);
   }
 }
+
+/* aldeoes conversando entre si: de vez em quando dois vizinhos
+   se encontram na pracinha, ficam de frente um pro outro e batem
+   papo com as frases da personalidade de cada um, balaozinho por
+   cima da cabecinha de quem esta falando. Para se o jogador
+   chamar um deles para conversar ou se lobo/urso aparecer. */
+var villagerChat=null,villagerChatCd=7;
+function endVillagerChat(cd){
+  if(villagerChat){
+    [villagerChat.a,villagerChat.b].forEach(function(v){
+      v.chatPartner=null;v.chatSpeaking=false;
+      if(v.state==='chat'){v.state='idle';v.t=rand(1.5,4);}
+    });
+    villagerChat=null;
+  }
+  villagerChatCd=(cd===undefined?rand(14,26):cd);
+}
+function pickChatLine(v,partner,pool,avoid){
+  if(!pool||!pool.length)pool=['Hmm, hmm!'];
+  var txt=pool[Math.floor(Math.random()*pool.length)];
+  if(pool.length>1&&txt===avoid)
+    txt=pool[(pool.indexOf(txt)+1)%pool.length];
+  return txt.split('{nome}').join(partner.name);
+}
+function setChatTurn(){
+  var c=villagerChat,cur=c.lines[c.turn];
+  c.a.chatSpeaking=(cur.v===c.a);c.b.chatSpeaking=(cur.v===c.b);
+  if(talkBubbleEl)talkBubbleEl.innerHTML='<b>'+cur.v.name+':</b> '+cur.text;
+  if(Math.hypot(player.pos.x-cur.v.x,player.pos.z-cur.v.z)<18)villagerMurmur();
+}
+function startVillagerChat(){
+  var free=villagers.filter(function(v){return v.talkT<=0;});
+  if(free.length<2)return false;
+  var a=free[Math.floor(Math.random()*free.length)],b=null,bd=1e9;
+  free.forEach(function(v){
+    if(v===a)return;
+    var d=Math.hypot(v.x-a.x,v.z-a.z);
+    if(d<bd){bd=d;b=v;}
+  });
+  if(!b)return false;
+  a.chatPartner=b;b.chatPartner=a;a.state='chat';b.state='chat';
+  villagerChat={a:a,b:b,phase:'meet',t:0,turn:0,lines:null};
+  return true;
+}
+function updateVillagerChat(dt,threat){
+  if(threat){if(villagerChat)endVillagerChat(10);return;}
+  if(villagerChat){
+    var c=villagerChat;
+    if(c.a.talkT>0||c.b.talkT>0){endVillagerChat();return;}
+    if(c.phase==='meet'){
+      c.t+=dt;
+      if(Math.hypot(c.a.x-c.b.x,c.a.z-c.b.z)<1.25){
+        var l1=pickChatLine(c.a,c.b,c.a.chatLines);
+        var l2=pickChatLine(c.b,c.a,c.b.replyLines);
+        var l3=pickChatLine(c.a,c.b,c.a.replyLines,l1);
+        var l4=pickChatLine(c.b,c.a,c.b.replyLines,l2);
+        c.lines=[{v:c.a,text:l1},{v:c.b,text:l2},
+                 {v:c.a,text:l3},{v:c.b,text:l4}];
+        c.phase='talk';c.turn=0;c.t=3.6;setChatTurn();
+      }else if(c.t>16)endVillagerChat(6); /* nao se encontraram */
+    }else{
+      c.t-=dt;
+      if(c.t<=0){
+        c.turn++;
+        if(c.turn>=c.lines.length)endVillagerChat();
+        else{c.t=3.6;setChatTurn();}
+      }
+    }
+    return;
+  }
+  /* so puxa conversa com o jogador por perto da vila, para ele ver */
+  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<30){
+    villagerChatCd-=dt;
+    if(villagerChatCd<=0&&!startVillagerChat())villagerChatCd=4;
+  }
+}
 function talkToVillager(v){
   if(!v)return;
+  if(villagerChat)endVillagerChat(rand(16,28)); /* jogador chamou: a conversa entre eles espera */
   v.talkT=4.2;v.state='talk';
   v.heading=Math.atan2(player.pos.x-v.x,player.pos.z-v.z);
   var line;
@@ -12267,6 +12488,7 @@ function updateVillagers(dt){
     showBuildMsg('Os aldeões estão defendendo a vila do '+
       (threat.kind==='wolf'?'lobo':'urso')+'!',4200);
   }
+  updateVillagerChat(dt,threat);
   var nearest=null,nd=1e9;
   for(var i=0;i<villagers.length;i++){
     var v=villagers[i];
@@ -12305,6 +12527,18 @@ function updateVillagers(dt){
       v.talkT-=dt;
       v.heading=angleLerp(v.heading,Math.atan2(dxP,dzP),1-Math.exp(-6*dt));
       if(v.talkT<=0)v.state='idle';
+    }else if(v.chatPartner){
+      /* conversa entre aldeoes: anda ate o vizinho e fica de
+         frente para ele, batendo papo na pracinha */
+      var dxC=v.chatPartner.x-v.x,dzC=v.chatPartner.z-v.z;
+      var distC=Math.hypot(dxC,dzC);
+      v.heading=angleLerp(v.heading,Math.atan2(dxC,dzC),1-Math.exp(-6*dt));
+      if(distC>1.2){
+        var chatSp=1.35*v.scale;
+        v.x+=Math.sin(v.heading)*chatSp*dt;
+        v.z+=Math.cos(v.heading)*chatSp*dt;
+        moving=true;
+      }
     }else if(distP<3.2&&state==='normal'){
       /* para e olha para o jogador que chegou perto */
       v.heading=angleLerp(v.heading,Math.atan2(dxP,dzP),1-Math.exp(-4*dt));
@@ -12341,6 +12575,7 @@ function updateVillagers(dt){
     var bob=moving?Math.abs(Math.sin(v.phase))*(defending?0.085:0.05)
       :Math.sin(elapsed*1.8+v.phase)*0.012;
     var hop=v.talkT>3.7?Math.sin((4.2-v.talkT)/0.5*Math.PI)*0.09:0;
+    if(v.chatSpeaking)hop+=Math.abs(Math.sin(elapsed*5+v.phase))*0.03;
     v.g.position.set(v.x,terrainH(v.x,v.z)+bob+hop,v.z);
     /* contrarrotacao no passinho: ombros contra as perninhas */
     v.g.rotation.y=v.heading+(moving?Math.sin(v.phase)*0.09:0);
@@ -12355,7 +12590,7 @@ function updateVillagers(dt){
       v.armL.rotation.x=lerp(-2.1-swing*0.3,-0.7,hitK);
     }else if(v.staff){v.armR.rotation.x=-0.5+swing*0.25;v.armL.rotation.x=-swing*0.8;}
     else{v.armL.rotation.x=-swing*0.85;v.armR.rotation.x=swing*0.85;}
-    if(v.talkT>0){ /* acena conversando */
+    if(v.talkT>0||v.chatSpeaking){ /* acena conversando */
       v.armL.rotation.z=-0.13-Math.max(0,Math.sin(elapsed*6))*0.7;
     }else v.armL.rotation.z=-0.13;
     v.cap.rotation.z=Math.sin(v.phase*0.5)*0.045+(moving?Math.sin(v.phase)*0.03:0);
@@ -12374,12 +12609,14 @@ function updateVillagers(dt){
   var speaking=null;
   for(var j=0;j<villagers.length;j++)
     if(villagers[j].talkT>0){speaking=villagers[j];break;}
+  if(!speaking&&villagerChat&&villagerChat.phase==='talk')
+    speaking=villagerChat.lines[villagerChat.turn].v;
   if(talkBubbleEl){
     if(speaking&&started){
       _talkV.set(speaking.x,terrainH(speaking.x,speaking.z)+1.45*speaking.scale,speaking.z);
       _talkV.project(camera);
       if(_talkV.z<1){
-        talkBubbleEl.style.left=((_talkV.x*0.5+0.5)*window.innerWidth)+'px';
+        talkBubbleEl.style.left=clamp((_talkV.x*0.5+0.5)*window.innerWidth,96,Math.max(96,window.innerWidth-96))+'px';
         talkBubbleEl.style.top=((-_talkV.y*0.5+0.5)*window.innerHeight-8)+'px';
         talkBubbleEl.classList.add('show');
       }else talkBubbleEl.classList.remove('show');
