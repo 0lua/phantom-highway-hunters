@@ -481,7 +481,7 @@
   #btnCozy:active{transform:translate(-50%,0) scale(.95)}
   body:not(.playing) #btnCozy{display:none}
   /* conversar com os aldeoes cogumelo: botaozinho pequeno e o
-     balaozinho de fala em portugues por cima da cabecinha */
+     balaozinho de fala por cima da cabecinha */
   #btnTalk{position:fixed;z-index:7;left:50%;transform:translate(-50%,10px);
     bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 158px);
     font-family:inherit;font-size:11.5px;letter-spacing:.02em;color:#ffe9bd;cursor:pointer;
@@ -1305,19 +1305,23 @@ function pixelBudget(){
   return isLandscape()?440000:240000;
 }
 function pixelRatioCap(){
-  if(!qualityHigh)return isLandscape()?1.35:1.05;
-  return isLandscape()?2.25:1.5;
+  if(!qualityHigh)return isLandscape()?1.5:1.4;
+  return isLandscape()?2.1:2.0;
 }
-/* modo liso (sem pixel art) com teto de pixels: a imagem continua
-   suave, mas nao renderiza em resolucao cheia a toa e nao esquenta
-   o celular nem trava em tela grande */
+/* modo liso (sem pixel art): resolucao de verdade, perto da tela
+   fisica do celular. Antes o teto era tao baixo (520 mil pixels
+   deitado, 350 mil em pe) que o jogo renderizava bem abaixo da
+   tela e ampliava borrado, mesmo com pixel art e contorno
+   desligados. Agora a qualidade alta renderiza ~1,35 milhao de
+   pixels deitado e ~1,15 milhao em pe; se o celular nao aguentar,
+   o alivio automatico desce degraus e volta quando sobra forca. */
 function smoothBudget(){
-  if(!qualityHigh)return isLandscape()?340000:270000;
-  return isLandscape()?520000:350000;
+  if(!qualityHigh)return isLandscape()?780000:650000;
+  return isLandscape()?1350000:1150000;
 }
 function smoothPixelRatio(){
   var byBudget=Math.sqrt(smoothBudget()/Math.max(1,window.innerWidth*window.innerHeight));
-  return Math.max(0.55,Math.min(window.devicePixelRatio||1,pixelRatioCap(),byBudget));
+  return Math.max(0.85,Math.min(window.devicePixelRatio||1,pixelRatioCap(),byBudget));
 }
 function applyPixelRatio(){renderer.setPixelRatio(smoothPixelRatio());}
 function applyRenderSize(){
@@ -1328,6 +1332,8 @@ function applyRenderSize(){
   detailLand=land?1:0;
   if(typeof postMat!=='undefined'&&postMat&&postMat.uniforms.uDetail)
     postMat.uniforms.uDetail.value=detailLand;
+  if(typeof postMat!=='undefined'&&postMat&&postMat.uniforms.uSharp)
+    postMat.uniforms.uSharp.value=pixelMode?0:(qualityHigh?0.38:0.3);
   if(pixelMode){
     renderer.setPixelRatio(1);
     /* teto de pixels: tela grande nao pesa, celular fica nitido */
@@ -1399,17 +1405,18 @@ var postOn=true,postRT=null,postScene=null,postCam=null,postMat=null;
 try{
   postRT=new THREE.WebGLRenderTarget(320,240,{
     type:THREE.HalfFloatType,
+    samples:2,
     depthTexture:new THREE.DepthTexture(320,240)
   });
-  postRT.texture.minFilter=THREE.NearestFilter;
-  postRT.texture.magFilter=THREE.NearestFilter;
+  postRT.texture.minFilter=THREE.LinearFilter;
+  postRT.texture.magFilter=THREE.LinearFilter;
   postMat=new THREE.ShaderMaterial({
     depthTest:false,depthWrite:false,
     uniforms:{
       tColor:{value:postRT.texture},tDepth:{value:postRT.depthTexture},
       texel:{value:new THREE.Vector2(1/320,1/240)},
       camNear:{value:camera.near},camFar:{value:camera.far},
-      inkAmt:{value:1},uDetail:{value:detailLand},
+      inkAmt:{value:1},uDetail:{value:detailLand},uSharp:{value:0.38},
       uBloom:{value:1},uMotion:{value:0}
     },
     vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.0,1.0); }',
@@ -1417,7 +1424,7 @@ try{
       'varying vec2 vUv;',
       'uniform sampler2D tColor; uniform sampler2D tDepth;',
       'uniform vec2 texel; uniform float camNear; uniform float camFar; uniform float inkAmt; uniform float uDetail;',
-      'uniform float uBloom; uniform float uMotion;',
+      'uniform float uBloom; uniform float uMotion; uniform float uSharp;',
       'float viewDist(vec2 uv){',
       ' float d=texture2D(tDepth,uv).x;',
       ' return (camNear*camFar)/max(camFar-d*(camFar-camNear),0.0001); }',
@@ -1430,26 +1437,27 @@ try{
       /* desfoque de lente leve: fundo longe + bordas do quadro. Na
          horizontal (uDetail=1) ele quase some e comeca bem mais
          longe, para os detalhes distantes continuarem legiveis */
-      ' float coc=smoothstep(mix(42.0,72.0,uDetail),mix(110.0,185.0,uDetail),dist)*mix(0.55,0.2,uDetail);',
+      ' float coc=smoothstep(mix(58.0,95.0,uDetail),mix(150.0,240.0,uDetail),dist)*mix(0.2,0.07,uDetail);',
       ' vec2 fromC=uv-vec2(0.5);',
-      ' float radial=smoothstep(mix(0.34,0.54,uDetail),mix(0.72,0.98,uDetail),length(fromC))*mix(0.6,0.16,uDetail);',
-      ' float blurAmt=clamp(coc+radial,0.0,mix(0.72,0.32,uDetail));',
-      ' vec2 br=texel*(1.0+blurAmt*3.2);',
+      ' float radial=smoothstep(mix(0.42,0.62,uDetail),mix(0.8,1.05,uDetail),length(fromC))*mix(0.22,0.05,uDetail);',
+      ' float blurAmt=clamp(coc+radial,0.0,mix(0.28,0.1,uDetail));',
+      ' vec2 br=texel*(1.0+blurAmt*2.0);',
       ' vec3 blurred=(texture2D(tColor,uv+vec2(br.x,0.0)).rgb',
       '  +texture2D(tColor,uv-vec2(br.x,0.0)).rgb',
       '  +texture2D(tColor,uv+vec2(0.0,br.y)).rgb',
       '  +texture2D(tColor,uv-vec2(0.0,br.y)).rgb)*0.25;',
       ' vec3 col=mix(center,blurred,blurAmt);',
+      ' col+=(center-blurred)*uSharp*(1.0-blurAmt);',
       /* borrao de movimento radial: so as bordas esticam ao correr ou
          girar a camera, o centro (personagem) fica nitido */
       ' if(uMotion>0.003){',
       '  vec3 mcol=col;',
       '  for(int i=1;i<=4;i++){',
       '   float f=float(i)*0.25;',
-      '   mcol+=texture2D(tColor,uv-fromC*uMotion*0.055*f).rgb;',
+      '   mcol+=texture2D(tColor,uv-fromC*uMotion*0.03*f).rgb;',
       '  }',
       '  float edge=smoothstep(0.16,0.62,length(fromC));',
-      '  col=mix(col,mcol*0.2,edge*clamp(uMotion,0.0,1.0)*0.8);',
+      '  col=mix(col,mcol*0.2,edge*clamp(uMotion,0.0,1.0)*0.45);',
       ' }',
       /* bloom leve: so o que passa do limiar (sol, lanterna, fogueira,
          vagalume) espalha um brilho macio, em HDR antes da grade */
@@ -1543,7 +1551,7 @@ var sunDir=new THREE.Vector3(0.26,0.2,-0.95).normalize();
 var sun=new THREE.DirectionalLight(0xffd2a0,3.1);
 sun.position.copy(sunDir).multiplyScalar(90);
 sun.castShadow=true;
-sun.shadow.mapSize.set(isLandscape()?1536:1024,isLandscape()?1536:1024);
+sun.shadow.mapSize.set(isLandscape()?2048:1536,isLandscape()?2048:1536);
 sun.shadow.camera.left=-46;sun.shadow.camera.right=46;sun.shadow.camera.top=46;sun.shadow.camera.bottom=-46;
 sun.shadow.camera.near=20;sun.shadow.camera.far=190;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.03;
 scene.add(sun); scene.add(sun.target);
@@ -1911,8 +1919,8 @@ var cirrusMat=new THREE.MeshBasicMaterial({map:glowTex,color:0xffd9c8,transparen
    raio seguro em volta dela, e se lobo ou urso chegar no raio de
    defesa os aldeoes saem correndo para atacar e espantar. */
 var VILLAGE={x:-118,z:118};
-var VILLAGE_SAFE_R=30;    /* lobo nao passa daqui para dentro */
-var VILLAGE_DEFEND_R=44;  /* aldeao ataca predador que entrar aqui */
+var VILLAGE_SAFE_R=36;    /* lobo nao passa daqui para dentro */
+var VILLAGE_DEFEND_R=50;  /* aldeao ataca predador que entrar aqui */
 var LAKE={x:2,z:-45,rx:36,rz:22};
 /* caverna dos ursos a oeste: boca virada para a clareira */
 var CAVE={x:-48,z:-26,r:12.5,y:4.4,mouth:Math.atan2(48,38)};
@@ -1985,7 +1993,7 @@ function terrainH(x,z){
   /* pracinha da vila dos aldeoes cogumelo aplainada, para as
      casinhas assentarem retinhas e eles andarem sem ladeira */
   h=lerp(h,4.35+0.12*Math.sin(x*0.16)*Math.cos(z*0.14),
-    smooth(31,15.5,Math.sqrt((x-VILLAGE.x)*(x-VILLAGE.x)+(z-VILLAGE.z)*(z-VILLAGE.z))));
+    smooth(39,22,Math.sqrt((x-VILLAGE.x)*(x-VILLAGE.x)+(z-VILLAGE.z)*(z-VILLAGE.z))));
   var ld=lakeDist(x,z);
   /* margem larga, baixa e irregular: a terra desce devagar de longe
      e a altura da beirinha varia com o ruido, sem o anel liso e
@@ -2712,7 +2720,7 @@ function scatter(count,minR,maxR,avoid){
       +Math.abs(terrainH(x,z+1.3)-terrainH(x,z-1.3))>3.4)continue;    /* parede do planalto, sem arvore flutuando */
     if(Math.hypot(x-CLIFF.x,z-CLIFF.z)<CLIFF.r+4.5)continue;
     if(Math.hypot(x-CAVE.x,z-CAVE.z)<CAVE.r+3.5)continue;      /* dentro da caverna, não */
-    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<20.5)continue;     /* pracinha da vila livre */
+    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<27.5)continue;     /* pracinha da vila livre */
     var bad=false;
     for(var i=0;i<PILLARS.length;i++)if(Math.hypot(x-PILLARS[i].x,z-PILLARS[i].z)<PILLARS[i].r+2.5)bad=true;
     if(bad)continue;
@@ -8634,7 +8642,8 @@ fxPanel.addEventListener('click',function(e){
     qualityHigh=!qualityHigh;onResize();
     if('environmentIntensity' in scene)
       scene.environmentIntensity=qualityHigh?0.28:0.14;
-    sun.shadow.mapSize.set(qualityHigh?1536:1024,qualityHigh?1536:1024);
+    sun.shadow.mapSize.set(qualityHigh?2048:1024,qualityHigh?2048:1024);
+    if(postRT){postRT.samples=qualityHigh?2:0;postRT.dispose();}
     if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
     setRow('quality',qualityHigh,qualityHigh?'alta':'leve');
     toast(qualityHigh?'Qualidade alta: sombras e brilho completos.':'Qualidade leve: mais leve para o celular.');
@@ -10243,8 +10252,8 @@ function onResize(){
   camera.updateProjectionMatrix();
   applyRenderSize();
   /* deitou o celular: sombra mais fina para acompanhar o detalhe */
-  if(qualityHigh&&isLandscape()&&sun.shadow.mapSize.x<1536){
-    sun.shadow.mapSize.set(1536,1536);
+  if(qualityHigh&&isLandscape()&&sun.shadow.mapSize.x<2048){
+    sun.shadow.mapSize.set(2048,2048);
     if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
   }
 }
@@ -12669,7 +12678,7 @@ function A_buildVillager(def){
     bolsinha:!!def.satchel,cajado:!!def.staff};
   var capHex='#'+('000000'+(def.cap||0xc93a2a).toString(16)).slice(-6);
   var M={
-    body:A_furMat("#e9dcc4",{seed:389}),
+    body:A_furMat(def.body||"#e9dcc4",{seed:389}),
     gill:A_mat(0xd8c4a4,{rough:0.9}),
     cap:A_furMat(capHex,{seed:397}),
     spot:A_mat(0xfff4dc,{rough:0.85}),
@@ -12685,6 +12694,9 @@ function A_buildVillager(def){
     vine:A_mat(0x5a7a3a,{rough:0.9}),
     flowerCenter:A_mat(0xf2b84e,{rough:0.8}),
     staffWood:A_mat(0x6e5136,{rough:0.85}),
+    leather:A_mat(0x7a4a2a,{rough:0.7}),
+    leatherDark:A_mat(0x5d3820,{rough:0.72}),
+    metal:new THREE.MeshStandardMaterial({color:0xb8bcc2,roughness:0.35,metalness:0.65}),
     lamp:A_mat(0xffd98a,{rough:0.35,emissive:0xffa63e,ei:1.15})
   };
   M.cap.roughness=0.62;
@@ -12745,18 +12757,42 @@ function A_buildVillager(def){
   });
   /* corpinho de coxinha, esculpido liso: gordinho e redondinho
      embaixo, afinando pro peitinho mais magrinho */
-  var torso=lathe([[0.001,0.15],[0.15,0.16],[0.225,0.24],[0.262,0.36],[0.252,0.47],
-    [0.208,0.58],[0.162,0.68],[0.136,0.77],[0.122,0.84],[0.09,0.89],[0.001,0.91]],M.body,30);
+  /* corpinho normal: gordinho embaixo. O Vo do cajado e o contrario:
+     tronco invertido, cinturinha embaixo e a parte gordinha pra cima.
+     So o formato do tronco, sem peitorais marcados por cima */
+  var torsoPts=def.strong
+    ? [[0.001,0.15],[0.125,0.16],[0.165,0.26],[0.18,0.4],[0.205,0.54],
+       [0.255,0.67],[0.29,0.77],[0.265,0.845],[0.16,0.9],[0.001,0.92]]
+    : [[0.001,0.15],[0.15,0.16],[0.225,0.24],[0.262,0.36],[0.252,0.47],
+       [0.208,0.58],[0.162,0.68],[0.136,0.77],[0.122,0.84],[0.09,0.89],[0.001,0.91]];
+  var torso=lathe(torsoPts,M.body,30);
   torso.scale.set(opts.belly,1,0.86*opts.belly);
   inner.add(torso);
   /* bracinhos compridos e finos, meio abertinhos por cima da
      barriguinha, nunca dentro dela (ver armSpread) */
   var arms=[];
   [-1,1].forEach(function(side){
-    var arm=new THREE.Group(); arm.position.set(side*(0.185*opts.belly+0.015),0.78,0); inner.add(arm);
-    arm.add(ell(0.062,0.07,0.058,M.body,0,0.01,0));
-    arm.add(ell(0.05,0.245*opts.armLen,0.044,M.body,0,-0.21*opts.armLen,0));
-    arm.add(ell(0.0468,0.0688,0.033,M.body,0,-0.45*opts.armLen,0));
+    var armMul=def.strong?1.45:1;
+    var arm=new THREE.Group();
+    arm.position.set(side*((def.strong?0.25:0.185)*opts.belly+0.015),0.78,0); inner.add(arm);
+    arm.add(ell(0.062*armMul,0.07*armMul,0.058*armMul,M.body,0,0.01,0));
+    arm.add(ell(0.05*armMul,0.245*opts.armLen,0.044*armMul,M.body,0,-0.21*opts.armLen,0));
+    arm.add(ell(0.0468*armMul,0.0688,0.033*armMul,M.body,0,-0.45*opts.armLen,0));
+    /* pulseira de cipo no bracinho: marca de quem luta pra proteger
+       a vila, tipo os guerreiros (no Vo vai no braco livre) */
+    if(def.warrior&&side===-1){
+      var braceR=0.052*armMul+0.008;
+      var brace=mesh(new THREE.TorusGeometry(braceR,0.017*armMul,10,24),M.vine,
+        0,-0.355*opts.armLen,0);
+      brace.rotation.x=Math.PI/2;
+      arm.add(brace);
+      var brace2=mesh(new THREE.TorusGeometry(braceR,0.011*armMul,8,24),M.leafLight,
+        0,-0.325*opts.armLen,0);
+      brace2.rotation.x=Math.PI/2;
+      arm.add(brace2);
+      arm.add(ell(0.026,0.026,0.02,M.bead,0,-0.355*opts.armLen,braceR+0.008));
+      windLeaf(arm,0.035*armMul,-0.37*opts.armLen,braceR*0.75,0.5,-0.6,0.11,0.036,M.leafLight,0.7);
+    }
     arm.userData.side=side; arm.userData.arm=true;
     arms.push(arm);
   });
@@ -12770,6 +12806,43 @@ function A_buildVillager(def){
     inner.add(tube([[0.15*opts.belly,0.84,0.09],[0.02,0.72,0.21*opts.belly],
       [-0.16*opts.belly,0.62,0.2*opts.belly],[bagX+0.03,0.56,0.09]],0.018,M.vine,16));
     windLeaf(inner,bagX,0.5,0.1,-0.5,-0.55,0.13,0.042,M.leafLight,0.6);
+  }
+  /* cinto de ferramentas do Beto, no lugar da bolsinha: cinturao de
+     couro com fivela, pochetinha, martelo, chave e chave de fenda */
+  if(def.tools){
+    var beltY=0.475, bb=opts.belly;
+    var toolBelt=mesh(new THREE.TorusGeometry(0.262,0.038,12,36),M.leather,0,beltY,0);
+    toolBelt.rotation.x=Math.PI/2;
+    toolBelt.scale.set(bb,0.86*bb,1);
+    inner.add(toolBelt);
+    inner.add(ell(0.055,0.045,0.03,M.metal,0,beltY,0.252*bb));
+    inner.add(ell(0.028,0.022,0.034,M.leatherDark,0,beltY,0.252*bb));
+    var pouch=ell(0.085,0.1,0.052,M.leatherDark,-0.205*bb,0.395,0.155*bb);
+    pouch.rotation.y=0.55; inner.add(pouch);
+    var pouchFlap=ell(0.088,0.045,0.055,M.leather,-0.205*bb,0.475,0.155*bb);
+    pouchFlap.rotation.y=0.55; inner.add(pouchFlap);
+    var hammer=new THREE.Group();
+    hammer.position.set(0.275*bb,0.47,0.1*bb);
+    hammer.rotation.set(0.08,-0.4,0.22);
+    inner.add(hammer);
+    hammer.add(tube([[0,0.03,0],[0.01,-0.2,0]],0.022,M.staffWood,8));
+    hammer.add(ell(0.088,0.046,0.046,M.metal,0,0.055,0));
+    hammer.add(ell(0.04,0.032,0.04,M.metal,-0.095,0.045,0));
+    var loop=mesh(new THREE.TorusGeometry(0.045,0.014,8,18),M.leatherDark,0.26*bb,0.5,0.1*bb);
+    loop.rotation.y=-0.4; inner.add(loop);
+    var wrench=new THREE.Group();
+    wrench.position.set(-0.125*bb,0.46,0.225*bb);
+    wrench.rotation.set(-0.06,0.25,-0.18);
+    inner.add(wrench);
+    wrench.add(tube([[0,0.02,0],[0,-0.17,0]],0.017,M.metal,8));
+    var jaw=mesh(new THREE.TorusGeometry(0.04,0.016,8,18,4.2),M.metal,0,0.055,0);
+    jaw.rotation.z=2.35; wrench.add(jaw);
+    var driverTool=new THREE.Group();
+    driverTool.position.set(0.14*bb,0.45,0.215*bb);
+    driverTool.rotation.set(-0.05,-0.25,0.15);
+    inner.add(driverTool);
+    driverTool.add(ell(0.03,0.068,0.03,M.bead,0,0.01,0));
+    driverTool.add(tube([[0,-0.05,0],[0,-0.17,0]],0.011,M.metal,6));
   }
   /* cajado em pe, encaixadinho na maozinha direita: a mao segura
      no ponto certo e ele acompanha sem deitar (ver
@@ -12804,10 +12877,15 @@ function A_buildVillager(def){
      o Vo do cajado usa apenas a capa de verdade nas costas: tecido
      curvo dos ombros ate embaixo, com forro, bainha de cipo, fecho
      na frente e folhinhas por cima. */
-  var wearsDress=!!def.female, wearsCapeOnly=def.outfit==="capa";
+  var wearsCapeOnly=def.outfit==="capa";
+  var wearsDress=!wearsCapeOnly&&!!def.female;
   if(wearsDress||wearsCapeOnly){
     var leafMats=[M.leaf,M.leafLight,M.leafDark];
     var accent=wearsDress?M.petal:null;
+    /* cada femea com seu vestido: avental, rodado, top+saia, camadas ou xale */
+    var dressStyle=def.dressStyle||"avental";
+    var accentMod=dressStyle==="rodado"||dressStyle==="topSaia"?4
+      :dressStyle==="camadas"?5:9;
     var belly=opts.belly;
     /* base solida da roupinha, um tiquinho maior que o corpinho */
     function garment(pts,mat){
@@ -12832,7 +12910,7 @@ function A_buildVillager(def){
         var side=Math.abs(Math.sin(a));
         var lenI=len*(1-0.42*Math.pow(side,6))*(0.93+((i*37+matShift*11)%10)*0.014);
         var widI=wid*(0.94+((i*53+matShift*7)%10)*0.012);
-        var mat=(accent&&i%6===3)?accent:leafMats[(i*7+matShift*3)%3];
+        var mat=(accent&&i%accentMod===3)?accent:leafMats[(i*7+matShift*3)%3];
         outfitLeaves.push({parent:parent||inner,mat:mat,
           x:Math.sin(a)*radius*belly,y:y+(yOff||0),
           z:Math.cos(a)*radius*0.86*belly,ang:a,tilt:tilt,
@@ -12842,15 +12920,30 @@ function A_buildVillager(def){
     /* parte de cima da roupinha das aldeas: base solida do peitinho
        ate a cintura, com golinha de cipo. O Vo nao usa nada disso,
        so a capa. */
-    if(wearsDress){
+    if(wearsDress&&dressStyle==="topSaia"){
+      /* topzinho da mais nova: so o peitinho coberto, barriguinha de fora */
+      garment([[0.205,0.64],[0.222,0.67],[0.20,0.715],[0.178,0.76],
+        [0.158,0.805],[0.135,0.84],[0.105,0.825]],M.leaf);
+      trimRing(0.652,0.215,0.02,M.petal);
+      trimRing(0.828,0.132,0.018,M.vine);
+      /* alcinhas de cipo por cima dos ombrinhos */
+      [-1,1].forEach(function(sd){
+        inner.add(tube([[sd*0.11*belly,0.81,0.12*belly],[sd*0.165*belly,0.855,0],
+          [sd*0.11*belly,0.81,-0.12*belly]],0.016,M.vine,12));
+      });
+    }else if(wearsDress){
+      /* gola mais baixinha, pra roupinha nao cobrir o rostinho */
       garment([[0.235,0.435],[0.285,0.45],[0.283,0.50],[0.252,0.58],[0.205,0.68],
-        [0.172,0.77],[0.155,0.845],[0.128,0.875],[0.10,0.86]],M.leaf);
-      trimRing(0.862,0.142,0.019,M.vine);
+        [0.172,0.77],[0.148,0.815],[0.12,0.835],[0.095,0.82]],M.leaf);
+      trimRing(0.825,0.135,0.019,M.vine);
     }
     /* fileiras de folhas da parte de cima da roupinha das aldeas */
     function tunicRows(matShift){
-      var rows=[[0.85,0.17,-0.45,0.15,16,0.056],[0.79,0.19,-0.36,0.16,17,0.06],
-        [0.72,0.22,-0.38,0.165,18,0.064],[0.65,0.25,-0.42,0.16,19,0.066]];
+      var rows=dressStyle==="topSaia"
+        ? [[0.81,0.165,-0.45,0.11,16,0.056],[0.76,0.19,-0.38,0.11,17,0.06],
+           [0.715,0.212,-0.4,0.10,18,0.062]]
+        : [[0.815,0.165,-0.45,0.13,16,0.056],[0.755,0.19,-0.36,0.15,17,0.06],
+           [0.685,0.22,-0.38,0.155,18,0.064],[0.615,0.25,-0.42,0.15,19,0.066]];
       rows.forEach(function(row,ri){
         leafRow(row[4],row[0],row[1],row[2],row[3],row[5],ri*0.19,matShift+ri);
       });
@@ -12892,7 +12985,7 @@ function A_buildVillager(def){
       inner.add(pivot);
       function capeY(t){ return lerp(0.90,hemY,t); }
       function capeR(t){
-        return lerp(0.15,hemR,Math.pow(t,0.75))+Math.sin(t*Math.PI)*0.02;
+        return lerp(def.strong?0.27:0.15,hemR,Math.pow(t,0.75))+Math.sin(t*Math.PI)*0.02;
       }
       var arc=2.96, cols=28, rowsN=8;
       var pos=[], idx=[];
@@ -12946,28 +13039,76 @@ function A_buildVillager(def){
         leafRow(count,capeY(t),r,-(0.30+0.14*t),longCape?0.19:0.175,0.068,
           0,ri+2,Math.PI,2.85,pivot,-0.87,1.6); /* capa balanca mais que tudo */
       });
-      /* cordinha com fecho de frutinha segurando a capa na frente */
-      inner.add(tube([[-0.145*belly,0.862,0.015],[-0.085*belly,0.822,0.115*belly],
-        [0,0.81,0.132*belly],[0.085*belly,0.822,0.115*belly],
-        [0.145*belly,0.862,0.015]],0.016,M.vine,20));
-      var clasp=ell(0.042,0.042,0.034,M.bead,0,0.808,0.138*belly);
+      /* tirinha de cipo atravessando o peito e segurando a capa,
+         bem visivel, com fecho de frutinha no meio */
+      inner.add(tube([[-0.26*belly,0.83,0.03],[-0.20*belly,0.775,0.20*belly],
+        [0,0.745,0.265*belly],[0.20*belly,0.775,0.20*belly],
+        [0.26*belly,0.83,0.03]],0.027,M.vine,24));
+      inner.add(tube([[-0.24*belly,0.815,0.07],[-0.12*belly,0.762,0.235*belly],
+        [0.02*belly,0.732,0.272*belly],[0.16*belly,0.755,0.225*belly],
+        [0.245*belly,0.815,0.07]],0.012,M.leafLight,24));
+      var clasp=ell(0.046,0.046,0.036,M.bead,0,0.743,0.29*belly);
       clasp.castShadow=false; inner.add(clasp);
-      outfitLeaves.push({parent:inner,mat:M.leafLight,x:-0.045*belly,y:0.80,
-        z:0.125*belly,ang:-0.4,tilt:-0.45,len:0.12,wid:0.042,phase:rand(0,7),amp:0.95});
-      outfitLeaves.push({parent:inner,mat:M.leaf,x:0.045*belly,y:0.80,
-        z:0.125*belly,ang:0.4,tilt:-0.45,len:0.12,wid:0.042,phase:rand(0,7),amp:0.95});
+      outfitLeaves.push({parent:inner,mat:M.leafLight,x:-0.05*belly,y:0.728,
+        z:0.265*belly,ang:-0.35,tilt:-0.5,len:0.13,wid:0.044,phase:rand(0,7),amp:0.95});
+      outfitLeaves.push({parent:inner,mat:M.leaf,x:0.05*belly,y:0.728,
+        z:0.265*belly,ang:0.35,tilt:-0.5,len:0.13,wid:0.044,phase:rand(0,7),amp:0.95});
       /* a capa inteira balanca de leve no vento, a partir dos ombros */
       windLeaves.push({g:pivot,bx:0.10,phase:rand(0,7),amp:0.55,minX:0.02});
     }
+    function bow(x,y,z,scale){
+      [-1,1].forEach(function(sd){
+        var loop=ell(0.055*scale,0.036*scale,0.024*scale,M.petal,
+          x+sd*0.055*scale,y,z);
+        loop.rotation.z=sd*0.45; loop.castShadow=false; inner.add(loop);
+      });
+      var knot=ell(0.028*scale,0.028*scale,0.026*scale,M.bead,x,y,z+0.012);
+      knot.castShadow=false; inner.add(knot);
+    }
     if(wearsDress){
-      /* aldeas: roupinha longa de folhas, ate pertinho dos pezinhos */
       tunicRows(def.dressShift||0);
-      skirt(def.dressHem||0.11,def.dressR||0.40,def.dressFlare||0.20);
-      belt();
+      skirt(def.dressHem||0.1,def.dressR||0.41,def.dressFlare==null?0.2:def.dressFlare);
+      if(dressStyle==="topSaia"){
+        /* saia com cinturinha de petala e lacinho, barriguinha de fora */
+        trimRing(0.54,0.30,0.03,M.petal);
+        bow(0,0.545,0.272*belly,1);
+      }else{
+        belt();
+      }
+      if(dressStyle==="avental"){
+        /* Dona Lamela: vestido longo e reto com aventalzinho na frente */
+        var apron=ell(0.155*belly,0.21,0.045,M.leafLight,0,0.36,0.295*belly);
+        apron.rotation.x=-0.12; inner.add(apron);
+        var pocket=ell(0.09*belly,0.07,0.03,M.leaf,0,0.28,0.335*belly);
+        pocket.rotation.x=-0.12; inner.add(pocket);
+        inner.add(tube([[-0.13*belly,0.53,0.26*belly],[-0.1*belly,0.44,0.31*belly],
+          [0,0.415,0.335*belly],[0.1*belly,0.44,0.31*belly],
+          [0.13*belly,0.53,0.26*belly]],0.014,M.vine,16));
+      }else if(dressStyle==="rodado"){
+        /* Bia: vestido rodado, manguinhas bufantes e lacinho na cintura */
+        [-1,1].forEach(function(sd){
+          inner.add(ell(0.088,0.072,0.078,M.leafLight,sd*0.205*belly,0.8,0));
+          outfitLeaves.push({parent:inner,mat:M.leaf,x:sd*0.24*belly,y:0.79,
+            z:0.03,ang:sd*1.25,tilt:-0.85,len:0.16,wid:0.055,phase:rand(0,7),amp:0.8});
+        });
+        bow(0.1*belly,0.535,0.285*belly,1.05);
+      }else if(dressStyle==="camadas"){
+        /* Nina: saia em camadas com barrinhas de petala e faixa atravessada */
+        trimRing(0.37,0.378,0.02,M.petal);
+        trimRing(0.25,0.412,0.02,M.petal);
+        inner.add(tube([[-0.13*belly,0.80,0.155*belly],[-0.02*belly,0.685,0.20*belly],
+          [0.15*belly,0.555,0.235*belly]],0.032,M.petal,16));
+        bow(-0.13*belly,0.815,0.17*belly,0.85);
+      }else if(dressStyle==="xale"){
+        /* Dona Cora: xale de folhas nos ombros, aberto na frente */
+        leafRow(15,0.83,0.21,-0.35,0.17,0.065,0,5,Math.PI,3.4);
+        leafRow(17,0.75,0.27,-0.4,0.18,0.068,0,6,Math.PI,3.5);
+        trimRing(0.832,0.148,0.02,M.petal);
+      }
     }else{
       /* Vo Micelio, o do cajado: apenas a capa longa nas costas,
          sem roupinha por baixo */
-      cape(0.12,0.45,true);
+      cape(0.12,def.strong?0.54:0.45,true);
     }
   }
   /* junta as folhinhas da roupinha por cor, desenhadas de uma vez so */
@@ -13001,23 +13142,28 @@ function A_buildVillager(def){
       leafInstances.push({mesh:im,records:grp.records});
     });
   })();
-  /* cabecinha escondida na sombra do chapeu, so os olhinhos */
-  var head=new THREE.Group(); head.position.set(0,0.9,0.01); inner.add(head);
-  head.add(ell(0.1196,0.1365,0.117,M.body,0,0,0));
+  /* cabecinha maiorzinha e mais pra frente, com o rostinho bem
+     visivel: olhinhos grandes, nariginho de botao e bochechas */
+  var head=new THREE.Group(); head.position.set(0,0.92,0.035); inner.add(head);
+  head.add(ell(0.135,0.15,0.13,M.body,0,0,0));
+  var nose=ell(0.015,0.012,0.013,M.cheek,0,-0.03,0.13);
+  nose.castShadow=false; head.add(nose);
   var eyes=[];
   [-1,1].forEach(function(side){
-    var eg=new THREE.Group(); eg.position.set(side*0.05,0,0.115); head.add(eg);
-    var e1=ell(0.021,0.021,0.0105,M.eye,0,0,0); e1.castShadow=false; eg.add(e1);
-    var e2=ell(0.006,0.006,0.003,M.shine,0.007,0.008,0.009); e2.castShadow=false; eg.add(e2);
+    var eg=new THREE.Group(); eg.position.set(side*0.056,0.012,0.122); head.add(eg);
+    var e1=ell(0.025,0.027,0.012,M.eye,0,0,0); e1.castShadow=false; eg.add(e1);
+    var e2=ell(0.0075,0.0075,0.0035,M.shine,0.008,0.01,0.01); e2.castShadow=false; eg.add(e2);
     eyes.push(eg);
     if(opts.bochechas){
-      var ch=ell(0.032,0.0224,0.0128,M.cheek,side*0.085,-0.055,0.095);
+      var ch=ell(0.036,0.025,0.014,M.cheek,side*0.095,-0.062,0.105);
       ch.castShadow=false; head.add(ch);
     }
   });
   /* chapeu com lamelas: disco de lamelas + copa com pontinha e
      bolinhas brancas deitadas na curva da copa */
-  var capG=new THREE.Group(); capG.position.y=0.1; head.add(capG);
+  /* chapeu bem encaixado na cabeca, descido sobre o topo dela
+     e so um tiquinho inclinado pra tras, pra nao esconder o rostinho */
+  var capG=new THREE.Group(); capG.position.y=0.08; capG.rotation.x=-0.06; head.add(capG);
   var gills=lathe([[0.001,-0.045],[0.19,-0.045],[0.285,-0.012],[0.3,0.028],[0.18,0.05],[0.001,0.052]],M.gill,30);
   gills.scale.z=0.94; capG.add(gills);
   var dome=piece(capG,
@@ -13052,7 +13198,11 @@ function A_buildVillager(def){
     ears:[],eyes:eyes,tail:null,wings:arms,
     extra:{villager:true,inner:inner,windLeaves:windLeaves,
       leafInstances:leafInstances,staffObj:staffObj,handAnchor:handAnchor,
-      armSpread:0.46+0.08*opts.belly,phase:rand(0,7)}};
+      armSpread:0.46+0.08*opts.belly,
+      /* Vo: braco livre pertinho do corpo, pose normalzinha; so o braco
+         que segura o cajado fica aberto na pose de segurar */
+      armSpreadL:def.strong?0.16:0.46+0.08*opts.belly,
+      armRestXL:def.strong?-0.14:0,phase:rand(0,7)}};
 }
 /* folhinhas da roupinha, da capa e dos acessorios balancando no
    vento, com rajadas: cada folha tem seu ritmo e nenhuma
@@ -14519,8 +14669,9 @@ function H_angDiff(a,b){ return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
    enrolada com lamelas por baixo, portinha em arco de madeira e
    janelinhas redondas e em arco acesas por dentro. */
 var H_winGlowMats=[], H_lanternGlows=[];
-/* casas maiores: 1,38x a escala anterior (porta de 1,34 vira 1,85) */
-var H_SCALE=1.38;
+/* casas maiores: 1,55x a escala original, vila um pouquinho
+   maior a pedido do Paulo (aldeoes cresceram junto) */
+var H_SCALE=1.55;
 var H_furCache={};
 function H_cachedFur(hex,seedN){
   var key=hex+"_"+seedN;
@@ -15228,10 +15379,14 @@ function C_lathe(pts,mat,seg){
   return C_mesh(new THREE.LatheGeometry(v,seg||24),mat,0,0,0);
 }
 var CMAT={
-  squirrel:A_furMat("#b06a34",{seed:17}),
+  /* pelagem do Fagulha igualzinha a do esquilo do jogo:
+     mesmos tons e mesma textura de pelinhos fininhos */
+  squirrel:A_furMat("#a85f33",{seed:281}),
   squirrelDark:A_furMat("#8a4f24",{seed:19}),
-  belly:A_furMat("#f3dfc2",{seed:23}),
-  tailTip:A_furMat("#d99a58",{seed:29}),
+  belly:A_furMat("#f6e3c2",{seed:283}),
+  tailTip:A_furMat("#b06a38",{seed:293}),
+  innerEar:A_mat(0xf0c0a0,{rough:0.9}),
+  hay:A_furMat("#dcbd7a",{seed:307}),
   wood:H_woodMat(),
   woodDark:A_mat(0x8a6a4a,{rough:0.85,map:H_woodTex}),
   woodLight:A_mat(0xd8b088,{rough:0.8,map:H_woodTex}),
@@ -15519,7 +15674,7 @@ function C_squirrel(){
     ear.rotation.z=-0.22*s;
     var earMesh=C_ell(0.085,0.17,0.05,CMAT.squirrelDark,0,0.13,0);
     ear.add(earMesh);
-    ear.add(C_ell(0.05,0.11,0.028,CMAT.cheek,0,0.12,0.035));
+    ear.add(C_ell(0.05,0.11,0.028,CMAT.innerEar,0,0.12,0.035));
     ear.add(C_tube([[0,0.26,0],[0.02*s,0.4,-0.02],[0.05*s,0.5,-0.05]],0.02,CMAT.squirrelDark,6));
     head.add(ear);
     if(s<0) head.userData.earL=ear; else head.userData.earR=ear;
@@ -15530,20 +15685,98 @@ function C_squirrel(){
     new THREE.Vector3(0,-0.05,0.05),new THREE.Vector3(0,0.22,-0.28),
     new THREE.Vector3(0,0.58,-0.44),new THREE.Vector3(0,0.95,-0.4),
     new THREE.Vector3(0,1.2,-0.18),new THREE.Vector3(0,1.3,0.1)]);
-  for(var ti=0;ti<=12;ti++){
-    var tt=ti/12, tp=tailCurve.getPoint(tt);
-    var ts=0.16+Math.sin(tt*Math.PI*0.92)*0.21;
-    var tm=C_ell(ts*0.8,ts*1.35,ts,tt>0.82?CMAT.tailTip:CMAT.squirrel,tp.x,tp.y,tp.z);
-    tm.rotation.x=-0.5+tt*0.85;
-    tail.add(tm);
+  /* rabo de UMA peca lisa so, inchando no meio e afinando na ponta,
+     com a mesma cobertura de pelinhos fininhos e penteados do jogo */
+  var tailProfile=[[0,0.14],[0.1,0.24],[0.28,0.33],[0.5,0.365],
+    [0.7,0.33],[0.86,0.23],[0.96,0.12],[1,0.02]];
+  function tailRadius(t){
+    for(var i=1;i<tailProfile.length;i++){
+      if(t<=tailProfile[i][0]){
+        var a=tailProfile[i-1], b=tailProfile[i];
+        var u=(t-a[0])/(b[0]-a[0]);
+        u=0.5-0.5*Math.cos(u*Math.PI);
+        return a[1]+(b[1]-a[1])*u;
+      }
+    }
+    return 0.02;
   }
+  function tailFrame(t){
+    var c=tailCurve.getPointAt(t);
+    var tan=tailCurve.getTangentAt(t).normalize();
+    var side=new THREE.Vector3(1,0,0);
+    var norm=new THREE.Vector3(0,tan.z,-tan.y).normalize();
+    return {c:c,tan:tan,side:side,norm:norm};
+  }
+  var tSegs=56, tRadial=22, tPos=[], tUv=[], tIdx=[];
+  for(var ti=0;ti<=tSegs;ti++){
+    var tt=ti/tSegs, fr=tailFrame(tt), tr=tailRadius(tt);
+    for(var tj=0;tj<=tRadial;tj++){
+      var ta=tj/tRadial*Math.PI*2;
+      var ox=Math.cos(ta)*fr.side.x+Math.sin(ta)*fr.norm.x;
+      var oy=Math.cos(ta)*fr.side.y+Math.sin(ta)*fr.norm.y;
+      var oz=Math.cos(ta)*fr.side.z+Math.sin(ta)*fr.norm.z;
+      tPos.push(fr.c.x+ox*tr*0.94,fr.c.y+oy*tr,fr.c.z+oz*tr);
+      tUv.push(tj/tRadial*3,tt*4);
+    }
+  }
+  for(var ta2=0;ta2<tSegs;ta2++)for(var tb2=0;tb2<tRadial;tb2++){
+    var tq=ta2*(tRadial+1)+tb2;
+    tIdx.push(tq,tq+tRadial+1,tq+1, tq+1,tq+tRadial+1,tq+tRadial+2);
+  }
+  var tailGeo=new THREE.BufferGeometry();
+  tailGeo.setAttribute("position",new THREE.Float32BufferAttribute(tPos,3));
+  tailGeo.setAttribute("uv",new THREE.Float32BufferAttribute(tUv,2));
+  tailGeo.setIndex(tIdx);
+  tailGeo.computeVertexNormals();
+  tail.add(C_mesh(tailGeo,CMAT.tailTip,0,0,0));
+  var hairGeo=new THREE.ConeGeometry(0.032,1,5);
+  hairGeo.translate(0,0.5,0);
+  var hairRings=44, hairAround=22;
+  var hairs=new THREE.InstancedMesh(hairGeo,C_std(0xffffff,1),hairRings*hairAround);
+  var hairShades=[0xa85f33,0xb96f3a,0xc47a42].map(function(c){ return new THREE.Color(c); });
+  var hm4=new THREE.Matrix4(), hbasis=new THREE.Matrix4();
+  var hx=new THREE.Vector3(), hy=new THREE.Vector3(),
+      hz=new THREE.Vector3(), hPos=new THREE.Vector3();
+  C_seed=997;
+  var hi2=0;
+  for(var ring=0;ring<hairRings;ring++){
+    var ht=0.025+(ring/(hairRings-1))*0.955;
+    var hfr=tailFrame(ht), hr=tailRadius(ht);
+    for(var ha=0;ha<hairAround;ha++){
+      var hang=(ha+(ring%2?0.5:0))/hairAround*Math.PI*2+(C_rnd()-0.5)*0.14;
+      var out=new THREE.Vector3(
+        Math.cos(hang)*hfr.side.x+Math.sin(hang)*hfr.norm.x,
+        Math.cos(hang)*hfr.side.y+Math.sin(hang)*hfr.norm.y,
+        Math.cos(hang)*hfr.side.z+Math.sin(hang)*hfr.norm.z);
+      hy.copy(hfr.tan).addScaledVector(out,0.24).normalize();
+      hx.crossVectors(hy,out).normalize();
+      if(hx.lengthSq()<0.01) hx.copy(hfr.side);
+      hz.crossVectors(hx,hy).normalize();
+      var hLen=(0.18+0.11*Math.sin(Math.PI*Math.min(1,ht*1.12)))*(0.88+C_rnd()*0.3);
+      if(ht>0.86) hLen*=1-(ht-0.86)/0.14*0.55;
+      hbasis.makeBasis(
+        hx.multiplyScalar(1.3+C_rnd()*0.4),
+        hy.multiplyScalar(hLen),
+        hz.multiplyScalar(0.45));
+      hPos.copy(hfr.c).addScaledVector(out,hr*0.64);
+      hPos.x*=0.94;
+      hm4.copy(hbasis).setPosition(hPos);
+      hairs.setMatrixAt(hi2,hm4);
+      hairs.setColorAt(hi2,hairShades[Math.floor(C_rnd()*hairShades.length)]);
+      hi2++;
+    }
+  }
+  hairs.instanceMatrix.needsUpdate=true;
+  if(hairs.instanceColor) hairs.instanceColor.needsUpdate=true;
+  hairs.castShadow=false; hairs.frustumCulled=false;
+  tail.add(hairs);
   /* patinhas com pivô */
   function leg(x,z,front){
     var l=new THREE.Group(); l.position.set(x,0.52,z);
     var upper=C_ell(0.13,0.24,0.16,CMAT.squirrel,0,-0.16,0);
     l.add(upper);
-    l.add(C_tube([[0,-0.3,0],[0,-0.46,0.02]],0.07,CMAT.squirrelDark,6));
-    l.add(C_ell(0.085,0.055,0.15,CMAT.squirrelDark,0,-0.5,0.06));
+    l.add(C_tube([[0,-0.3,0],[0,-0.46,0.02]],0.07,CMAT.squirrel,6));
+    l.add(C_ell(0.085,0.055,0.15,CMAT.belly,0,-0.5,0.06));
     bodyG.add(l);
     return l;
   }
@@ -15830,13 +16063,168 @@ function H_cartCargo(rig,loadP){
     item.o.scale.setScalar(Math.max(0.001,pop));
   });
 }
+
+/* ---------- estabulo do Fagulha ----------
+   Casinha aberta pra pracinha, igual a do modelo aprovado:
+   caminha de feno pra ele dormir, cocho de agua, potinho de
+   nozes, cerquinha com portaozinho e telhado de cogumelo.
+   Ele nao fica mais grudado na carroca: dorme aqui, a equipe
+   busca ele pra patrulha e devolve ele pra dormir depois. */
+var STABLE={dx:7.6,dz:10,yaw:Math.atan2(-7.6,-10),scale:1.3};
+function stableWorld(lx,lz){
+  var fx=Math.sin(STABLE.yaw),fz=Math.cos(STABLE.yaw);
+  var rx=Math.cos(STABLE.yaw),rz=-Math.sin(STABLE.yaw);
+  return {x:VILLAGE.x+STABLE.dx+(rx*lx+fx*lz)*STABLE.scale,
+          z:VILLAGE.z+STABLE.dz+(rz*lx+fz*lz)*STABLE.scale};
+}
+function H_buildStable(){
+  var cx=VILLAGE.x+STABLE.dx,cz=VILLAGE.z+STABLE.dz;
+  var g=new THREE.Group();
+  g.position.set(cx,terrainH(cx,cz)-0.03,cz);
+  g.rotation.y=STABLE.yaw;
+  g.scale.setScalar(STABLE.scale);
+  scene.add(g);
+  var floor=C_mesh(new THREE.CircleGeometry(1,36),
+    A_furMat("#b48c5e",{seed:353}),0,0.02,-0.1);
+  floor.rotation.x=-Math.PI/2; floor.castShadow=false;
+  floor.scale.set(1.65,1.45,1);
+  g.add(floor);
+  /* caminha de feno bem fofinha no fundo */
+  g.add(C_ell(0.78,0.2,0.72,CMAT.hay,0,0.12,-0.42));
+  g.add(C_ell(0.6,0.16,0.55,CMAT.hay,0.12,0.24,-0.4));
+  C_seed=331;
+  for(var hi=0;hi<26;hi++){
+    var ha=C_rnd()*Math.PI*2, hr=Math.sqrt(C_rnd())*0.62;
+    var straw=C_tube([[Math.cos(ha)*hr,0.3,-0.42+Math.sin(ha)*hr*0.85],
+      [Math.cos(ha)*hr+0.14,0.34+C_rnd()*0.05,-0.42+Math.sin(ha)*hr*0.85+0.08]],0.014,CMAT.hay,4);
+    straw.castShadow=false; g.add(straw);
+  }
+  /* parede do fundo e laterais baixinhas de tabuas */
+  g.add(C_ell(1.35,0.85,0.09,CMAT.wood,0,0.85,-1.12));
+  [-1,1].forEach(function(sd){
+    g.add(C_ell(0.09,0.72,1.05,CMAT.wood,1.28*sd,0.72,-0.15));
+    for(var pi=0;pi<4;pi++){
+      g.add(C_tube([[1.3*sd,0.06,-0.95+pi*0.52],[1.3*sd,1.34,-0.95+pi*0.52]],0.045,CMAT.woodDark,5));
+    }
+  });
+  for(var bi=0;bi<5;bi++){
+    g.add(C_tube([[-1.05+bi*0.52,0.08,-1.14],[-1.05+bi*0.52,1.62,-1.14]],0.05,CMAT.woodDark,5));
+  }
+  /* postes da frente e vigas */
+  [-1,1].forEach(function(sd){
+    g.add(C_tube([[1.28*sd,0,0.95],[1.3*sd,1.15,0.97],[1.28*sd,2.0,0.95]],0.085,CMAT.woodDark,8));
+    g.add(C_tube([[1.28*sd,1.95,0.95],[1.3*sd,2.05,-0.1],[1.28*sd,1.9,-1.1]],0.06,CMAT.woodDark,10));
+  });
+  g.add(C_tube([[-1.35,2.02,0.95],[0,2.14,0.98],[1.35,2.02,0.95]],0.065,CMAT.woodDark,12));
+  /* telhado de cogumelo bem grandao, inclinado pra frente */
+  var roof=C_lathe([[0.001,0.62],[0.8,0.56],[1.45,0.34],[1.85,0.08],[1.92,-0.06],
+    [1.7,-0.13],[1.05,-0.05],[0.4,0.02],[0.001,0.05]],CMAT.capRed,30);
+  roof.position.set(0,2.02,-0.08); roof.scale.set(1,1,0.82); roof.rotation.x=0.1;
+  g.add(roof);
+  C_seed=337;
+  for(var si=0;si<9;si++){
+    var sa=C_rnd()*Math.PI*2, sr2=0.5+C_rnd()*1.15;
+    var spot=C_ell(0.15+C_rnd()*0.13,0.04,0.15+C_rnd()*0.13,CMAT.spot,
+      Math.cos(sa)*sr2,2.66-sr2*sr2*0.2,Math.sin(sa)*sr2*0.82-0.08);
+    spot.rotation.set(Math.sin(sa)*sr2*0.35,0,-Math.cos(sa)*sr2*0.35);
+    spot.castShadow=false;
+    g.add(spot);
+  }
+  /* cerquinha baixa na frente, com portaozinho aberto de um lado */
+  [-1.05,-0.55,0.95].forEach(function(x){
+    g.add(C_tube([[x,0,1.05],[x+0.02,0.5,1.05],[x,0.72,1.05]],0.05,CMAT.woodDark,6));
+    g.add(C_ell(0.07,0.055,0.07,CMAT.wood,x,0.74,1.05));
+  });
+  g.add(C_tube([[-1.28,0.56,1.03],[-0.8,0.6,1.03],[-0.32,0.56,1.03]],0.035,CMAT.wood,10));
+  g.add(C_tube([[0.72,0.56,1.03],[1.0,0.6,1.03],[1.28,0.56,1.03]],0.035,CMAT.wood,10));
+  var gate=new THREE.Group(); gate.position.set(0.7,0,1.05); gate.rotation.y=-0.85; g.add(gate);
+  [-0.42,0].forEach(function(x){
+    gate.add(C_tube([[x,0,0],[x,0.62,0]],0.04,CMAT.woodDark,5));
+  });
+  gate.add(C_tube([[-0.5,0.5,0],[-0.2,0.55,0],[0.06,0.5,0]],0.032,CMAT.wood,8));
+  gate.add(C_tube([[-0.5,0.24,0],[-0.2,0.28,0],[0.06,0.24,0]],0.03,CMAT.wood,8));
+  /* cocho de agua e potinho de nozes */
+  var trough=new THREE.Group(); trough.position.set(-0.92,0,0.55); trough.rotation.y=0.25; g.add(trough);
+  trough.add(C_ell(0.34,0.16,0.2,CMAT.woodDark,0,0.16,0));
+  var water=C_ell(0.29,0.05,0.15,C_std(0x7ec8e8,0.15),0,0.27,0);
+  water.castShadow=false; trough.add(water);
+  var bowl=new THREE.Group(); bowl.position.set(0.88,0,0.6); g.add(bowl);
+  bowl.add(C_lathe([[0.001,0],[0.2,0],[0.27,0.1],[0.29,0.2],[0.24,0.22],[0.001,0.16]],CMAT.basket,18));
+  C_seed=347;
+  for(var ni=0;ni<8;ni++){
+    var na=C_rnd()*Math.PI*2, nr=Math.sqrt(C_rnd())*0.16;
+    bowl.add(C_ell(0.055,0.065,0.055,C_std(0x8a5a30,0.7),Math.cos(na)*nr,0.24,Math.sin(na)*nr));
+  }
+  /* lanterninha pendurada e plaquinha com nozinha */
+  g.add(C_tube([[1.05,2.0,0.95],[1.05,1.78,0.98]],0.018,CMAT.rope,4));
+  var lampMat=A_mat(0xffe2a8,{rough:0.35,emissive:0xffbe5a,ei:0.7});
+  H_winGlowMats.push(lampMat);
+  var lamp=C_ell(0.09,0.12,0.09,lampMat,1.05,1.66,0.98);
+  lamp.castShadow=false; g.add(lamp);
+  var halo=A_glowSprite(0xffc46b,1.1,0);
+  halo.position.set(1.05,1.66,0.98); g.add(halo);
+  H_lanternGlows.push(halo);
+  g.add(C_ell(0.13,0.045,0.13,CMAT.capRed,1.05,1.8,0.98));
+  var sign=C_mesh(new THREE.CylinderGeometry(0.24,0.24,0.05,22),CMAT.woodLight,-1.02,1.62,1.0);
+  sign.rotation.x=Math.PI/2; sign.scale.set(1.3,1,1); g.add(sign);
+  g.add(C_ell(0.075,0.095,0.035,C_std(0x8a5a30,0.7),-1.02,1.6,1.05));
+  g.add(C_ell(0.085,0.04,0.035,CMAT.woodDark,-1.02,1.7,1.05));
+  /* montinho de feno reserva do lado de fora */
+  g.add(C_ell(0.45,0.34,0.45,CMAT.hay,1.75,0.26,-0.5));
+  g.add(C_ell(0.32,0.26,0.32,CMAT.hay,1.62,0.5,-0.42));
+  /* pecinha miuda nao projeta sombra: alivia o celular */
+  g.traverse(function(o){
+    if(!o.isMesh||!o.geometry)return;
+    if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+    var bs=o.geometry.boundingSphere;
+    var sc=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z));
+    if(bs&&bs.radius*sc<0.16)o.castShadow=false;
+  });
+  /* colisores das paredes e postes; aldeao nao atravessa o estabulo */
+  var backP=stableWorld(0,-1.12);
+  colliders.push({x:backP.x,z:backP.z,r:1.55,top:terrainH(cx,cz)+3.4});
+  [-1,1].forEach(function(sd){
+    var sideP=stableWorld(1.28*sd,-0.15);
+    colliders.push({x:sideP.x,z:sideP.z,r:0.85,top:terrainH(cx,cz)+2.2});
+    var postP=stableWorld(1.28*sd,0.95);
+    colliders.push({x:postP.x,z:postP.z,r:0.42,top:terrainH(cx,cz)+2.8});
+  });
+  H_avoidCircles.push({x:cx,z:cz,r:2.35});
+  return g;
+}
+/* Fagulha andando sozinho entre o estabulo e a carroca */
+function H_sqWalk(rig,dt,speed){
+  if(!rig.sqPath||rig.sqWp>=rig.sqPath.length){
+    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*4));
+    return true;
+  }
+  var target=rig.sqPath[rig.sqWp];
+  var dx=target.x-rig.sqX,dz=target.z-rig.sqZ,d=Math.hypot(dx,dz);
+  if(d<0.18){ rig.sqWp++; return rig.sqWp>=rig.sqPath.length; }
+  rig.sqHeading=angleLerp(rig.sqHeading,Math.atan2(dx,dz),1-Math.exp(-3.2*dt));
+  var step=Math.min(d,speed*dt);
+  rig.sqX+=dx/d*step; rig.sqZ+=dz/d*step;
+  rig.sqPhase+=step*3.4;
+  rig.sqSpeedK+=(1-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+  return false;
+}
+function H_sqGoHome(rig){
+  rig.sqMode='home';
+  rig.sqPath=[stableWorld(0.2,2.2),stableWorld(0.2,0.7),stableWorld(0,-0.42)];
+  rig.sqWp=0;
+}
 function H_buildCart(){
   var g=new THREE.Group(); g.rotation.order='YXZ'; scene.add(g);
   /* carroca aprovada, com o Fagulha de arreio na frente */
   var ct=C_cart(); g.add(ct.group);
-  var sq=C_squirrel(); sq.group.position.set(0,0,2.17); g.add(sq.group);
-  var harness=C_harness(); harness.position.set(0,0,2.17); g.add(harness);
-  var reins=C_reins(); reins.position.set(0,0,0.55); g.add(reins);
+  /* Fagulha solto da carroca: dorme no estabulo e so ganha o
+     arreio quando a equipe busca ele pra patrulha */
+  var sq=C_squirrel(); scene.add(sq.group);
+  var harness=C_harness(); harness.visible=false; scene.add(harness);
+  var reins=C_reins(); reins.visible=false; scene.add(reins);
+  var bed=stableWorld(0,-0.42);
+  sq.group.position.set(bed.x,terrainH(bed.x,bed.z),bed.z);
+  sq.group.rotation.y=STABLE.yaw;
   /* brilho das lanterninhas da carroca acende junto com a vila */
   H_winGlowMats.push(C_lanternMat);
   [-1,1].forEach(function(sd){
@@ -15858,13 +16246,18 @@ function H_buildCart(){
   var rig={g:g,sq:sq,ct:ct,harness:harness,reins:reins,
     wheels:[ct.wheelL,ct.wheelR],cargo:ct.cargo,loadP:1,
     x:px,z:pz,heading:CART_PARK.yaw,phase:0,speedK:0,
+    sqMode:'stable',sqX:bed.x,sqZ:bed.z,sqHeading:STABLE.yaw,
+    sqPhase:0,sqSpeedK:0,sqSleepK:1,hitchK:0,sqBob:0,sqPath:null,sqWp:0,
     collider:{x:px,z:pz,r:1.35,top:terrainH(px,pz)+1.9},
+    sqCollider:{x:bed.x,z:bed.z,r:0.75,top:terrainH(bed.x,bed.z)+1.6},
     avoid:{x:px,z:pz,r:1.3,dyn:true}};
   colliders.push(rig.collider);
+  colliders.push(rig.sqCollider);
   H_avoidCircles.push(rig.avoid);
   H_cartCargo(rig,1); /* estacionada na pracinha, cheia da ultima colheita */
   return rig;
 }
+H_buildStable();
 cartRig=H_buildCart();
 function H_cartAlign(dt){
   var rig=cartRig;
@@ -15883,8 +16276,21 @@ function H_cartAlign(dt){
   rig.collider.x=rig.x+fx*0.9; rig.collider.z=rig.z+fz*0.9;
   rig.collider.top=terrainH(rig.x,rig.z)+1.9;
   rig.avoid.x=rig.x+fx*0.9; rig.avoid.z=rig.z+fz*0.9;
+  /* Fagulha onde ele estiver: caminha do estabulo, andando
+     sozinho ou atrelado na frente da carroca */
+  var sqY=terrainH(rig.sqX,rig.sqZ);
+  rig.sq.group.position.set(rig.sqX,sqY+rig.sqBob,rig.sqZ);
+  rig.sq.group.rotation.y=rig.sqHeading;
+  rig.harness.position.set(rig.sqX,sqY+rig.sqBob+rig.sq.bodyG.position.y,rig.sqZ);
+  rig.harness.rotation.y=rig.sqHeading;
+  rig.harness.rotation.x=rig.sq.bodyG.rotation.x;
+  rig.reins.position.set(rig.x+fx*0.55,terrainH(rig.x,rig.z)+rig.sqBob*0.7,rig.z+fz*0.55);
+  rig.reins.rotation.y=rig.heading;
+  rig.sqCollider.x=rig.sqX; rig.sqCollider.z=rig.sqZ;
+  rig.sqCollider.top=sqY+1.6;
 }
 function H_startPatrol(){
+  if(cartRig.sqMode!=='stable')return false; /* Fagulha ainda nao voltou pra caminha */
   var free=villagers.filter(function(v){
     return !v.sleeping&&!v.inside&&!v.homeState&&!v.patrol&&
       v.talkT<=0&&!v.chatPartner&&!v.elder&&
@@ -15904,35 +16310,50 @@ function H_startPatrol(){
     members.unshift(tico);
     members=members.slice(0,3);
   }
-  /* rumo pra floresta, longe de lago e da caverna */
+  /* rumo pra floresta, longe de lago e da caverna, saindo pelos
+     vaos entre as casinhas e o estabulo, sem atravessar parede */
   var route=null,gather=null;
-  for(var tries=0;tries<24&&!route;tries++){
-    var a=rand(0,Math.PI*2),dist=rand(38,47);
+  var houseAng=[-2.52,-0.745,2.63,0.588,-1.52,1.89,-0.157,-3.04,1.22,0.92];
+  for(var tries=0;tries<48&&!route;tries++){
+    var a=rand(0,Math.PI*2),dist=rand(40,49);
+    var blocked=false;
+    for(var hai=0;hai<houseAng.length;hai++){
+      var da=Math.atan2(Math.sin(a-houseAng[hai]),Math.cos(a-houseAng[hai]));
+      if(Math.abs(da)<0.36){blocked=true;break;}
+    }
+    if(blocked)continue;
     var gx=VILLAGE.x+Math.cos(a)*dist,gz=VILLAGE.z+Math.sin(a)*dist;
-    var mx=VILLAGE.x+Math.cos(a)*dist*0.55,mz=VILLAGE.z+Math.sin(a)*dist*0.55;
+    var mx=VILLAGE.x+Math.cos(a)*dist*0.62,mz=VILLAGE.z+Math.sin(a)*dist*0.62;
     if(Math.abs(gx)>205||Math.abs(gz)>205)continue;
     if(lakeDist(gx,gz)<1.2||lakeDist(mx,mz)<1.14)continue;
     if(Math.hypot(gx-CAVE.x,gz-CAVE.z)<20)continue;
-    var px2=-Math.sin(a),pz2=Math.cos(a),off=rand(-5,5);
+    var px2=-Math.sin(a),pz2=Math.cos(a),off=rand(-3,3);
     route=[
-      {x:VILLAGE.x+Math.cos(a)*17.5,z:VILLAGE.z+Math.sin(a)*17.5},
+      {x:VILLAGE.x+Math.cos(a)*23.5,z:VILLAGE.z+Math.sin(a)*23.5},
       {x:mx+px2*off,z:mz+pz2*off},
       {x:gx,z:gz}
     ];
     gather={x:gx,z:gz};
   }
   if(!route)return false;
-  H_cartCargo(cartRig,0); /* sai vazia, volta cheia */
-  patrol={members:members,phase:'out',wp:0,route:route,gather:gather,
-    gatherT:0,hurry:false,gathered:false,
+  /* a equipe busca o Fagulha no estabulo, coloca o arreio e os
+     varais, esvazia a carroca da colheita anterior e so entao sai */
+  var rig=cartRig;
+  var hitched={x:rig.x+Math.sin(rig.heading)*2.17,
+               z:rig.z+Math.cos(rig.heading)*2.17};
+  rig.sqMode='fetch';
+  rig.sqPath=[stableWorld(0.2,0.7),stableWorld(0.2,2.2),hitched];
+  rig.sqWp=0;
+  patrol={members:members,phase:'fetch',wp:0,route:route,gather:gather,
+    gatherT:0,hurry:false,gathered:false,fetchT:30,hitchT:0,unhitchT:0,
     returnRoute:[route[1],route[0],
       {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}]};
   members.forEach(function(v,idx){
     v.patrol=patrol; v.patrolSlot=idx; v.picking=false;
     if(v.basket)v.basket.visible=false;
   });
-  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<34)
-    showBuildMsg('Lá vai a patrulha da vila com a carroça do esquilo buscar frutas na floresta!',5200);
+  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42)
+    showBuildMsg('A equipe da vila foi buscar o Fagulha no estábulo pra patrulha!',5200);
   return true;
 }
 function H_endPatrolMembers(){
@@ -15949,37 +16370,55 @@ function H_cancelPatrol(){
   /* perigo: aldeoes correm pra defender e o esquilo volta sozinho
      com a carroca pra pracinha */
   if(!patrol)return;
+  if(patrol.phase==='fetch'||patrol.phase==='hitch'||patrol.phase==='unhitch'){
+    /* ainda nao saiu (ou ja voltou): tira o arreio e o Fagulha
+       volta sozinho pra caminha do estabulo */
+    H_endPatrolMembers();
+    patrol=null; patrolTimer=rand(60,110);
+    H_sqGoHome(cartRig);
+    return;
+  }
   H_endPatrolMembers();
   var a=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
   patrol.phase='return'; patrol.hurry=true; patrol.wp=0;
   patrol.returnRoute=[
-    {x:VILLAGE.x+Math.sin(a)*17.5,z:VILLAGE.z+Math.cos(a)*17.5},
+    {x:VILLAGE.x+Math.sin(a)*23.5,z:VILLAGE.z+Math.cos(a)*23.5},
     {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
 }
 function H_animateCartRig(dt){
   /* Fagulha trotando, arreio e cabresto acompanhando o corpinho,
      lanterninhas e bandeirinha balancando, pezinho sobe andando */
-  var rig=cartRig,sq=rig.sq,ct=rig.ct,k=rig.speedK,t=elapsed;
-  var trot=rig.phase*2.4;
-  sq.legs[0].rotation.x=Math.sin(trot)*0.62*k;
-  sq.legs[3].rotation.x=Math.sin(trot)*0.62*k;
-  sq.legs[1].rotation.x=Math.sin(trot+Math.PI)*0.62*k;
-  sq.legs[2].rotation.x=Math.sin(trot+Math.PI)*0.62*k;
-  sq.bodyG.position.y=Math.abs(Math.sin(trot))*0.05*k+Math.sin(t*2)*0.008;
-  sq.bodyG.rotation.x=Math.sin(trot*2)*0.02*k;
-  sq.head.rotation.x=Math.sin(trot+0.6)*0.07*k+Math.sin(t*1.4)*0.03;
-  sq.head.rotation.y=Math.sin(t*0.7)*0.14*(1-k)+Math.sin(t*1.1)*0.05*k;
-  sq.tail.rotation.x=Math.sin(t*2.2)*0.06+Math.sin(trot)*0.09*k;
+  var rig=cartRig,sq=rig.sq,ct=rig.ct,k=rig.speedK,sk=rig.sqSpeedK,t=elapsed;
+  var trot=rig.sqPhase*2.4;
+  /* soninho na caminha do estabulo: corpinho baixinho, cabecinha
+     caida, patinhas dobradas e respiracao tranquila */
+  var sleepTarget=rig.sqMode==='stable'?1:0;
+  rig.sqSleepK+=(sleepTarget-rig.sqSleepK)*(1-Math.exp(-dt*2.2));
+  var sl=rig.sqSleepK;
+  if(rig.sqMode==='stable')
+    rig.sqHeading=angleLerp(rig.sqHeading,STABLE.yaw,1-Math.exp(-dt*2));
+  /* arreio e varais entram/saem devagarinho, com a equipe ajudando */
+  var hitchTarget=rig.sqMode==='hitched'?1:0;
+  rig.hitchK+=(hitchTarget-rig.hitchK)*(1-Math.exp(-dt*1.8));
+  rig.harness.visible=rig.sqMode==='hitched'||rig.sqMode==='unhitching';
+  rig.reins.visible=rig.harness.visible;
+  sq.legs[0].rotation.x=Math.sin(trot)*0.62*sk+1.05*sl;
+  sq.legs[1].rotation.x=Math.sin(trot+Math.PI)*0.62*sk+1.05*sl;
+  sq.legs[2].rotation.x=Math.sin(trot+Math.PI)*0.62*sk-0.85*sl;
+  sq.legs[3].rotation.x=Math.sin(trot)*0.62*sk-0.85*sl;
+  sq.bodyG.position.y=Math.abs(Math.sin(trot))*0.05*sk+Math.sin(t*2)*0.008
+    -0.20*sl+Math.sin(t*1.6)*0.012*sl;
+  rig.sqBob=Math.abs(Math.sin(trot))*0.03*sk;
+  sq.bodyG.rotation.x=Math.sin(trot*2)*0.02*sk;
+  sq.head.rotation.x=Math.sin(trot+0.6)*0.07*sk+Math.sin(t*1.4)*0.03*(1-sl)+0.38*sl;
+  sq.head.rotation.y=(Math.sin(t*0.7)*0.14*(1-sk)+Math.sin(t*1.1)*0.05*sk)*(1-sl);
+  sq.tail.rotation.x=Math.sin(t*2.2)*0.06+Math.sin(trot)*0.09*sk-0.3*sl;
   sq.tail.rotation.z=Math.sin(t*1.7)*0.07;
-  sq.earL.rotation.x=Math.sin(t*3.1)*0.06;
-  sq.earR.rotation.x=Math.sin(t*3.1+1.3)*0.06;
-  rig.harness.position.y=sq.bodyG.position.y;
-  rig.harness.rotation.x=sq.bodyG.rotation.x;
+  sq.earL.rotation.x=Math.sin(t*3.1)*0.06*(1-sl)+0.25*sl;
+  sq.earR.rotation.x=Math.sin(t*3.1+1.3)*0.06*(1-sl)+0.25*sl;
   var bridle=rig.harness.userData.bridle;
   if(bridle){ bridle.rotation.x=sq.head.rotation.x;
     bridle.rotation.y=sq.head.rotation.y; }
-  rig.reins.position.y=Math.abs(Math.sin(trot))*0.035*k;
-  rig.reins.rotation.x=Math.sin(trot)*0.012*k;
   ct.group.position.y=Math.abs(Math.sin(trot+0.4))*0.03*k;
   ct.group.rotation.z=Math.sin(trot)*0.012*k;
   ct.group.rotation.x=Math.sin(trot*0.5)*0.008*k;
@@ -15990,20 +16429,75 @@ function H_animateCartRig(dt){
   ct.pile.position.y=0.05+Math.abs(Math.sin(trot+1))*0.015*k;
   ct.flag.rotation.y=Math.sin(t*3.2)*0.14*(0.35+k);
   ct.flag.rotation.z=Math.sin(t*4.1)*0.05*(0.35+k);
-  ct.shafts.rotation.x=-0.02*k-Math.abs(Math.sin(trot))*0.032*k+0.42*(1-k)*0;
-  ct.stand.rotation.x+=((-1.25*k)-ct.stand.rotation.x)*(1-Math.exp(-dt*4));
+  /* varais descansando pra baixo sem o Fagulha; levantam quando
+     a equipe atrela ele na carroca */
+  ct.shafts.rotation.x=lerp(0.38,-0.02,rig.hitchK)-Math.abs(Math.sin(trot))*0.032*k;
+  ct.stand.rotation.x+=((-1.25*rig.hitchK)-ct.stand.rotation.x)*(1-Math.exp(-dt*4));
 }
 function H_updatePatrol(dt){
   var rig=cartRig;
   if(!patrol){
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    if(rig.sqMode==='home'){
+      if(H_sqWalk(rig,dt,1.7))rig.sqMode='stable';
+    }else{
+      rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    }
     H_animateCartRig(dt);
     H_cartAlign(dt);
     return;
   }
   var P=patrol;
+  if(P.phase==='fetch'){
+    /* Fagulha vindo do estabulo ate a frente da carroca */
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    P.fetchT-=dt;
+    if(H_sqWalk(rig,dt,1.7)||P.fetchT<=0){
+      rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
+      rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
+      rig.sqHeading=rig.heading;
+      rig.sqMode='hitched';
+      P.phase='hitch'; P.hitchT=2.4;
+      if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42)
+        showBuildMsg('A equipe tá colocando o arreio e os varais no Fagulha!',4200);
+    }
+    H_animateCartRig(dt);
+    H_cartAlign(dt);
+    return;
+  }
+  if(P.phase==='hitch'){
+    /* atrelando e esvaziando a carroca da colheita anterior */
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    H_cartCargo(rig,Math.max(0,rig.loadP-dt*0.45));
+    P.hitchT-=dt;
+    if(P.hitchT<=0){
+      H_cartCargo(rig,0); /* sai vazia, volta cheia */
+      P.phase='out'; P.wp=0;
+      if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42)
+        showBuildMsg('Lá vai a patrulha da vila com a carroça do esquilo buscar frutas na floresta!',5200);
+    }
+    H_animateCartRig(dt);
+    H_cartAlign(dt);
+    return;
+  }
+  if(P.phase==='unhitch'){
+    /* de volta: tira o arreio e o Fagulha volta pra caminha */
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    P.unhitchT-=dt*(P.hurry?1.8:1);
+    if(P.unhitchT<=0){
+      H_endPatrolMembers();
+      patrol=null; patrolTimer=rand(110,180);
+      H_sqGoHome(rig);
+    }
+    H_animateCartRig(dt);
+    H_cartAlign(dt);
+    return;
+  }
   if(P.phase==='gather'){
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
     P.gatherT-=dt;
     /* a carga vai enchendo enquanto eles colhem e carregam */
     if(P.gatherT<6.5)H_cartCargo(rig,Math.min(1,rig.loadP+dt*0.22));
@@ -16028,15 +16522,20 @@ function H_updatePatrol(dt){
         if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<30)
           showBuildMsg('A patrulha achou um cantinho cheio de frutas. Colhendo...',4200);
       }else{
-        /* chegou de volta na pracinha */
+        /* chegou de volta na pracinha: desatrela o Fagulha, que
+           depois volta sozinho pra caminha do estabulo */
         var hadMembers=P.members.length>0;
         var leader=P.members[0];
-        H_endPatrolMembers();
         rig.x=VILLAGE.x+CART_PARK.dx; rig.z=VILLAGE.z+CART_PARK.dz;
         rig.heading=CART_PARK.yaw;
-        patrol=null; patrolTimer=rand(110,180);
+        rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
+        rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
+        rig.sqHeading=rig.heading;
+        rig.sqMode='unhitching';
+        P.phase='unhitch'; P.unhitchT=2.2;
+        P.members.forEach(function(v){ v.riding=false; v.rideY=0; v.picking=false; });
         if(hadMembers&&started&&
-           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<34){
+           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42){
           showBuildMsg('A patrulha voltou com a carroça cheia de frutas!',5200);
           if(leader&&Math.hypot(player.pos.x-leader.x,player.pos.z-leader.z)<14){
             _c.set(leader.x,terrainH(leader.x,leader.z)+1.0,leader.z);
@@ -16054,7 +16553,12 @@ function H_updatePatrol(dt){
   rig.x+=Math.sin(rig.heading)*step;
   rig.z+=Math.cos(rig.heading)*step;
   rig.speedK+=(1-rig.speedK)*(1-Math.exp(-dt*3));
+  rig.sqSpeedK+=(1-rig.sqSpeedK)*(1-Math.exp(-dt*3));
   rig.phase+=step*3.4;
+  rig.sqPhase=rig.phase;
+  rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
+  rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
+  rig.sqHeading=rig.heading;
   rig.wheels.forEach(function(w){ w.rotation.x+=step/0.46; });
   H_animateCartRig(dt);
   H_cartAlign(dt);
@@ -16064,6 +16568,31 @@ function H_updatePatrol(dt){
 function H_patrolMove(v,dt){
   var P=v.patrol;
   if(!P)return false;
+  if(P.phase==='fetch'||P.phase==='hitch'||P.phase==='unhitch'){
+    /* equipe buscando o Fagulha, atrelando ou desatrelando:
+       condutor espera no portaozinho e depois fica do ladinho
+       dele; os outros dois mexem no arreio e nos varais */
+    v.riding=false; v.rideY=0;
+    var tx,tz;
+    if(v.patrolSlot===0&&P.phase==='fetch'){
+      var gp=stableWorld(0.2,2.35); tx=gp.x; tz=gp.z;
+    }else if(v.patrolSlot===0){
+      tx=cartRig.sqX+Math.cos(cartRig.sqHeading)*1.0;
+      tz=cartRig.sqZ-Math.sin(cartRig.sqHeading)*1.0;
+    }else{
+      var sd=v.patrolSlot===1?1:-1;
+      var cfx=Math.sin(cartRig.heading),cfz=Math.cos(cartRig.heading);
+      var crx=Math.cos(cartRig.heading),crz=-Math.sin(cartRig.heading);
+      tx=cartRig.x+crx*1.15*sd+cfx*1.6;
+      tz=cartRig.z+crz*1.15*sd+cfz*1.6;
+    }
+    var dd0=H_walkTo(v,tx,tz,2.6*v.scale+0.3,dt);
+    v.picking=P.phase!=='fetch'&&v.patrolSlot>0&&dd0<0.45;
+    if(dd0<0.45)
+      v.heading=angleLerp(v.heading,
+        Math.atan2(cartRig.sqX-v.x,cartRig.sqZ-v.z),1-Math.exp(-5*dt));
+    return dd0>0.35;
+  }
   if(P.phase==='gather'){
     v.riding=false; v.rideY=0;
     var ga=v.patrolSlot/3*Math.PI*2+0.7;
@@ -16081,14 +16610,18 @@ function H_patrolMove(v,dt){
   v.picking=false; v.g.rotation.x=0;
   if(v.patrolSlot===0){
     /* condutor montado no Fagulha, segurando as redeas */
-    var sfx=Math.sin(cartRig.heading),sfz=Math.cos(cartRig.heading);
-    var saddleX=cartRig.x+sfx*2.23,saddleZ=cartRig.z+sfz*2.23;
+    var sfx=Math.sin(cartRig.sqHeading),sfz=Math.cos(cartRig.sqHeading);
+    var saddleX=cartRig.sqX+sfx*0.06,saddleZ=cartRig.sqZ+sfz*0.06;
+    if(cartRig.sqMode!=='hitched'){
+      v.riding=false; v.rideY=0;
+      return H_walkTo(v,saddleX,saddleZ,3.4*v.scale+0.4,dt)>0.3;
+    }
     if(!v.riding&&Math.hypot(saddleX-v.x,saddleZ-v.z)>0.55){
       v.rideY=0;
       return H_walkTo(v,saddleX,saddleZ,3.4*v.scale+0.4,dt)>0.3;
     }
     v.riding=true;
-    v.x=saddleX; v.z=saddleZ; v.heading=cartRig.heading;
+    v.x=saddleX; v.z=saddleZ; v.heading=cartRig.sqHeading;
     v.rideY=0.86+cartRig.sq.bodyG.position.y*0.9;
     if(v.basket)v.basket.visible=false;
     return true;
@@ -16116,7 +16649,7 @@ function H_patrolMove(v,dt){
    Chapeus: os mais velhos em tons terrosos (marrom, bege e
    cinza), as meninas em rosa e lilas clarinhos e os meninos
    vermelho de bolinhas brancas.
-   Moram numa vilazinha de casas cogumelo e falam portugues:
+   Moram numa vilazinha de casas cogumelo e conversam com o jogador:
    chega perto e toca em Conversar, e eles tambem conversam
    entre si, cada um do seu jeito. */
 var villagers=[],talkTarget=null,talkBubbleEl=null,btnTalkEl=null;
@@ -16133,25 +16666,27 @@ var _talkV=new THREE.Vector3();
     var p=A_buildVillager(def);
     var g=p.group;
     var armL=p.wings[0],armR=p.wings[1];
-    /* bracinhos meio abertinhos, por cima da barriguinha */
-    armL.rotation.z=-p.extra.armSpread;
+    /* bracinhos meio abertinhos, por cima da barriguinha; o braco
+       livre do Vo fica pertinho do corpo, pose normalzinha */
+    armL.rotation.z=-(p.extra.armSpreadL!=null?p.extra.armSpreadL:p.extra.armSpread);
     armR.rotation.z=p.extra.armSpread;
     if(def.staff)armR.rotation.x=-0.35; /* maozinha firme no cajado em pe */
-    g.scale.setScalar(0.62*s); /* proporcao aprovada no cantinho separado */
+    g.scale.setScalar(0.72*s); /* um pouquinho maiores a pedido do Paulo */
     var x=VILLAGE.x+def.dx,z=VILLAGE.z+def.dz;
     g.position.set(x,terrainH(x,z),z);
     scene.add(g);
-    var blob=new THREE.Mesh(new THREE.CircleGeometry(0.42,18),
+    var blob=new THREE.Mesh(new THREE.CircleGeometry(0.49,18),
       new THREE.MeshBasicMaterial({map:glowTex,color:0x10240f,transparent:true,
         opacity:0.3,depthWrite:false}));
     blob.rotation.x=-Math.PI/2;blob.renderOrder=1;scene.add(blob);
     var v={g:g,name:def.name,lines:def.lines,lineI:0,
-      chatLines:def.chat||[],replyLines:def.reply||[],elder:!!def.elder,
+      chatLines:def.chat||[],replyLines:def.reply||[],elder:!!def.elder,defender:!!def.defender,
       x:x,z:z,homeX:x,homeZ:z,tx:x,tz:z,heading:rand(0,6.28),
       state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:s,
       legL:p.legs[0].hip,legR:p.legs[1].hip,armL:armL,armR:armR,
       cap:A_wrap(p.head),
       talkT:0,giftCd:0,staff:!!def.staff,armSpread:p.extra.armSpread,
+      armSpreadL:p.extra.armSpreadL,armRestXL:p.extra.armRestXL||0,
       atkCd:rand(0,0.6),swingT:0,blob:blob,
       chatPartner:null,chatSpeaking:false};
     villagers.push(v);
@@ -16163,9 +16698,10 @@ var _talkV=new THREE.Vector3();
      ele responde quando puxam assunto com ele. {nome} vira o
      nome de quem esta conversando com ele. */
   var defs=[
-    {name:'Vô Micélio',dx:0,dz:2,s:1.08,staff:true,elder:true,cap:0x8a6a4a,outfit:'capa',lines:[
-      'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Micélio, o mais velho daqui.',
-      'A gente conversa em português mesmo, que nem você. Hmm, hmm!',
+    {name:'Vô Micélio',dx:0,dz:2.5,s:1.26,staff:true,elder:true,defender:true,strong:true,warrior:true,body:'#dcc39e',cap:0x8a6a4a,outfit:'capa',lines:[
+      'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Micélio, marido da Lamela, pai do Zé e vô da Bia, do Beto e da Lili.',
+      'Shh... o Fagulha tá dormindo no estábulo dele. Não acorda o bichinho, hmm.',
+      'Senta um pouquinho comigo, guardião. A pracinha fica bonita a essa hora. Hmm, hmm!',
       'Quando a tempestade vem, a gente se esconde embaixo das folhas grandes.',
       'Os vagalumes contam pra gente onde você andou. Eles falam baixinho.',
       'Na minha época, aldeão só fazia hmm. Hoje a gente conversa de verdade. Evolução!',
@@ -16180,8 +16716,8 @@ var _talkV=new THREE.Vector3();
       'Isso me lembra uma história antiga... mas conto outro dia, hmm.',
       'O cajado concorda com você. Ele quase nunca concorda com ninguém.',
       'Devagar e sempre, {nome}. É assim que cogumelo velho chega longe.']},
-    {name:'Dona Lamela',dx:-5.5,dz:-3,s:1.0,elder:true,cap:0xb8a6b8,female:true,dressHem:0.085,dressR:0.40,dressFlare:0.18,dressShift:2,lines:[
-      'Oi, oi! Eu sou a Dona Lamela. Quer uma frutinha? A gente colhe todo dia.',
+    {name:'Dona Lamela',dx:-7,dz:-4,s:1.0,elder:true,body:'#dcc39e',cap:0xb8a6b8,female:true,dressStyle:'avental',dressHem:0.075,dressR:0.39,dressFlare:0.14,dressShift:2,lines:[
+      'Oi, oi! Eu sou a Dona Lamela, esposa do Vô Micélio e vó da Bia, do Beto e da Lili. Quer uma frutinha?',
       'Minha casinha é aquela de chapéu vermelho. Não repara a bagunça!',
       'Se ouvir uivo de lobo, vem pra vila. Aqui ninguém mexe com a gente.',
       'O Brumel com chapéu de cogumelo... você é quase um de nós, sabia?'],
@@ -16195,8 +16731,9 @@ var _talkV=new THREE.Vector3();
       'Você é um amor, {nome}. A vila inteira sabe disso.',
       'Hmm, hmm... quer dizer, pois é, pois é! Costume antigo, desculpa.',
       'Passa lá em casa depois, {nome}. Não repara a bagunça!']},
-    {name:'Tico',dx:4.5,dz:-4,s:0.82,satchel:true,cap:0xc93a2a,lines:[
-      'Eu sou o Tico! Eu coleciono esporos dourados, igualzinho a você!',
+    {name:'Tico',dx:5.5,dz:-5,s:0.82,satchel:true,warrior:true,cap:0xc93a2a,lines:[
+      'Eu sou o Tico, filho do Tio Teo e primo da Bia, do Beto e da Lili! Eu coleciono esporos dourados, igualzinho a você!',
+      'Eu sou o condutor da patrulha! Vou montado no Fagulha segurando as rédeas.',
       'Já achei três. Três! O Vô Micélio achou um só, hehe.',
       'A cachoeira faz um barulhão lá longe. Um dia eu vou nadar lá.',
       'Corre comigo? Eu sou rapidinho nas perninhas curtas!',
@@ -16211,8 +16748,8 @@ var _talkV=new THREE.Vector3();
       'Hehe, eu sabia! Eu sempre sei dessas coisas.',
       'Hmm! Quer dizer... uau! Às vezes eu falo que nem aldeão antigo.',
       'Isso merece uma corridinha de comemoração, {nome}!']},
-    {name:'Bia',dx:6,dz:3.5,s:0.88,cap:0xf0a8bc,female:true,flor:true,dressHem:0.11,dressR:0.41,dressFlare:0.20,dressShift:1,lines:[
-      'Oi! Eu sou a Bia. Gostou da minha folhinha no chapéu?',
+    {name:'Bia',dx:7.5,dz:3,s:0.88,cap:0xf0a8bc,female:true,flor:true,dressStyle:'rodado',dressHem:0.17,dressR:0.45,dressFlare:0.32,dressShift:1,lines:[
+      'Oi! Eu sou a Bia, filha do Zé e irmã do Beto e da Lili. Gostou da minha folhinha no chapéu?',
       'A gente planta cogumelinhos em volta da vila pra ela crescer bonita.',
       'Quando chove, o cheiro da terra fica tão bom... você também gosta?',
       'Se plantar um cogumelo trampolim perto daqui, eu pulo junto!'],
@@ -16226,8 +16763,8 @@ var _talkV=new THREE.Vector3();
       'Eu planto um cogumelinho pra comemorar, {nome}.',
       'Hmm, hmm... quer dizer, que bom, que bom!',
       'Conta mais, {nome}. Eu adoro ouvir você.']},
-    {name:'Zé Esporo',dx:-6.5,dz:4,s:0.98,cap:0xb83226,lines:[
-      'Zé Esporo, ao seu dispor. Eu cuido da horta da vila.',
+    {name:'Zé Esporo',dx:-8,dz:5,s:0.98,defender:true,warrior:true,cap:0xb83226,lines:[
+      'Zé Esporo, ao seu dispor. Filho do Vô Micélio com a Dona Lamela e pai da Bia, do Beto e da Lili. Eu cuido da horta da vila.',
       'Fruta boa é fruta dividida. Passa aqui quando a bolsa estiver vazia.',
       'O tatu dorme ali perto. Casco duro, coração mole.',
       'Trabalho de aldeão é assim: colhe, planta, conversa, repete.',
@@ -16242,8 +16779,8 @@ var _talkV=new THREE.Vector3();
       'Hmm. Concordo. E olha que eu não concordo fácil.',
       'Isso aí rende uma boa colheita, {nome}.',
       'Anotado, {nome}. Na cabeça, que papel aqui molha.']},
-    {name:'Lili',dx:1.5,dz:-6.5,s:0.74,cap:0xc9a8e0,female:true,flor:true,dressHem:0.14,dressR:0.39,dressFlare:0.22,dressShift:0,lines:[
-      'Eu sou a Lili, a menorzinha da vila!',
+    {name:'Lili',dx:2,dz:-8,s:0.74,cap:0xc9a8e0,female:true,flor:true,dressStyle:'topSaia',dressHem:0.22,dressR:0.40,dressFlare:0.28,dressShift:0,lines:[
+      'Eu sou a Lili, a mais nova da família! Filha caçula do Zé, irmãzinha da Bia e do Beto.',
       'Seu chapéu é de cogumelo igual ao nosso. Você é nosso primo?',
       'À noite eu conto vagalumes até dormir. Ontem contei quarenta!',
       'Não pisa nos cogumelinhos bebês, tá? Eles estão crescendo.'],
@@ -16257,8 +16794,8 @@ var _talkV=new THREE.Vector3();
       'Hehe! Você é engraçado, {nome}.',
       'Hmm, hmm! Quer dizer... que legal!',
       'Quando eu crescer, vou ser igualzinha a você, {nome}.']},
-    {name:'Tio Teo',dx:-2,dz:6.5,s:1.02,satchel:true,elder:true,cap:0xb3a58f,lines:[
-      'Tio Teo, viajante da floresta. Já andei até o lago grande!',
+    {name:'Tio Teo',dx:-3,dz:8.5,s:1.02,satchel:true,elder:true,defender:true,warrior:true,body:'#dcc39e',cap:0xb3a58f,lines:[
+      'Tio Teo, irmão mais novo do Vô Micélio, tio de todo mundo e pai do Tico. Viajante da floresta, já andei até o lago grande!',
       'Lá tem uma gruta com cristais que brilham. Bonito demais da conta.',
       'O vento aqui sopra sempre pro mesmo lado. A gente se orienta por ele.',
       'Se um dia for até o topo da cachoeira, me conta como é lá de cima.',
@@ -16272,20 +16809,73 @@ var _talkV=new THREE.Vector3();
       'Isso me lembra uma viagem que fiz uma vez, {nome}...',
       'Pois é, {nome}. Quem anda muito, vê muito.',
       'Hmm, hmm. Verdade verdadeira, {nome}.',
-      'Um dia a gente vai junto até a cachoeira, {nome}. Combinado?']}
+      'Um dia a gente vai junto até a cachoeira, {nome}. Combinado?']},
+    {name:'Nina',dx:9.5,dz:-3.5,s:0.8,cap:0xe88bb0,female:true,flor:true,dressStyle:'camadas',dressHem:0.13,dressR:0.42,dressFlare:0.22,dressShift:3,lines:[
+      'Oi! Eu sou a Nina, cheguei faz pouco tempo na vila! Vim de outra clareira.',
+      'Não sou parente de ninguém aqui, sou vizinha e amiga da Bia. A gente colhe frutinhas juntas.',
+      'Hoje eu colhi um monte de frutinhas! Quer uma?',
+      'Minha roupinha de folhas em camadas balança tanto no vento... adoro!',
+      'Volta pra colher frutinhas comigo um dia, tá?'],
+     chat:[
+      '{nome}, hoje eu colhi um monte de frutinhas! Quer ver minha cestinha?',
+      'Minha roupinha em camadas balança tanto no vento, {nome}... você também gosta?',
+      'Cheguei faz pouco tempo na vila, {nome}, mas já me sinto em casa.',
+      'A Bia me ensinou onde ficam as frutinhas mais doces, {nome}. É segredo nosso!'],
+     reply:[
+      'Que legal, {nome}! Me conta mais!',
+      'Hehe, você é engraçado, {nome}.',
+      'Hmm, hmm... quer dizer, pois é! Ainda tô aprendendo o costume daqui.',
+      'Isso merece uma frutinha de comemoração, {nome}!']},
+    {name:'Beto',dx:4.6,dz:11.4,s:0.94,cap:0xe07a2e,tools:true,warrior:true,lines:[
+      'E aí! Eu sou o Beto, filho do Zé e irmão da Bia e da Lili. Cuido do estábulo do Fagulha.',
+      'Fagulha já comeu as nozes dele hoje. Dormindo que nem um anjo na caminha de feno.',
+      'Se precisar consertar alguma coisa, meu cinto de ferramentas tá aqui: martelo, chave e tudo.',
+      'Um dia eu vou sair de patrulha igual ao Tico. Por enquanto, deixo a carroça prontinha.',
+      'Vai com Deus pela trilha, guardião!'],
+     chat:[
+      '{nome}, já viu o estábulo do Fagulha? Fui eu que ajudei a arrumar a cerquinha.',
+      'Meu cinto de ferramentas tem martelo, chave e chave de fenda, {nome}. Pronto pra qualquer conserto!',
+      'O Fagulha já comeu as nozes dele hoje, {nome}. Tá dormindo que nem um anjo.',
+      'Um dia eu saio de patrulha igual ao Tico, {nome}. Um dia!'],
+     reply:[
+      'Pode deixar comigo, {nome}. Eu conserto!',
+      'Hmm, hmm. Anotado, {nome}.',
+      'Isso aí o Vô Micélio ia gostar de ouvir, {nome}.',
+      'Se quebrar, eu arrumo. Se não quebrar, eu arrumo também, hehe.']},
+    {name:'Dona Cora',dx:-9.5,dz:1.5,s:1.0,elder:true,body:'#dcc39e',cap:0xa89a8c,female:true,dressStyle:'xale',dressHem:0.065,dressR:0.43,dressFlare:0.16,dressShift:4,lines:[
+      'Ora, que visita boa! Eu sou a Dona Cora, vizinha antiga da família e amiga da Dona Lamela.',
+      'Minhas florzinhas estão lindas essa estação. Cuido delas todo dia cedinho.',
+      'A vila cresceu, com casinha nova e gente nova, mas continua aconchegante.',
+      'Não sou parente de ninguém aqui, mas a família do Vô Micélio me adotou de coração.',
+      'Leva uma florzinha pra viagem, guardião. Pra enfeitar o caminho.'],
+     chat:[
+      '{nome}, minhas florzinhas estão lindas essa estação, não estão?',
+      'A vila cresceu, {nome}, mas continua aconchegante. Casinha nova, gente nova...',
+      'A Lamela e eu tomamos um chazinho juntas toda tarde, {nome}. Amizade antiga.',
+      'Cuidado pra não pisar nas florzinhas, {nome}. Elas são delicadas que nem a gente.'],
+     reply:[
+      'Que bom ouvir isso, {nome}. Leva uma florzinha pra viagem.',
+      'Hmm, hmm. Palavra boa, {nome}.',
+      'Você é um amor, {nome}. A vila inteira sabe disso.',
+      'Passa aqui cedinho um dia, {nome}, pra ver as flores abrindo.']}
   ];
   defs.forEach(makeVillager);
 
-  /* casinhas cogumelo aprovadas em volta da pracinha, portas
-     viradas pra pracinha: classica vermelha, alta de pagode,
-     chapeu largo, saiote, redondinha e a mae com casinhas filhas */
+  /* vila maior, mas espacosa: 9 casinhas cogumelo bem espalhadas
+     em volta da pracinha, com bastante grama e caminho entre uma
+     e outra, nada apertado. Portas viradas pra pracinha: classica
+     vermelha, alta de pagode, chapeu largo, saiote, redondinha,
+     a mae com casinhas filhas e as tres novas dos moradores novos */
   var houseDefs=[
-    {cap:'#d84a30',seed:701,stemH:2.35,stemR:1.18,capR:2.2,capH:1.35,pos:[-11.5,-8]},
-    {cap:'#a06a3c',seed:719,tall:true,stemH:3.0,stemR:1.08,capR:1.95,capH:1.18,pos:[10.8,-9.5]},
-    {cap:'#7d8c46',seed:733,stemH:2.0,stemR:1.28,capR:2.8,capH:0.95,pos:[-12.8,7.4]},
-    {cap:'#bc6a80',seed:751,skirt:true,stemH:2.4,stemR:1.12,capR:2.1,capH:1.24,pos:[12.2,8.1]},
-    {cap:'#8a5a9e',seed:769,stemH:2.0,stemR:1.38,capR:2.15,capH:1.55,pos:[0.7,-15.5]},
-    {cap:'#d98a3e',seed:787,kids:true,stemH:2.25,stemR:1.16,capR:2.15,capH:1.28,pos:[-4.7,14.8]}
+    {cap:'#d84a30',seed:701,stemH:2.35,stemR:1.18,capR:2.2,capH:1.35,pos:[-14,-10]},
+    {cap:'#a06a3c',seed:719,tall:true,stemH:3.0,stemR:1.08,capR:1.95,capH:1.18,pos:[13,-12]},
+    {cap:'#7d8c46',seed:733,stemH:2.0,stemR:1.28,capR:2.8,capH:0.95,pos:[-16,9]},
+    {cap:'#bc6a80',seed:751,skirt:true,stemH:2.4,stemR:1.12,capR:2.1,capH:1.24,pos:[15,10]},
+    {cap:'#8a5a9e',seed:769,stemH:2.0,stemR:1.38,capR:2.15,capH:1.55,pos:[1,-19]},
+    {cap:'#d98a3e',seed:787,kids:true,stemH:2.25,stemR:1.16,capR:2.15,capH:1.28,pos:[-6,18]},
+    {cap:'#e8a0b4',seed:797,skirt:true,stemH:2.2,stemR:1.1,capR:2.05,capH:1.2,pos:[19,-3]},
+    {cap:'#a9743f',seed:809,tall:true,stemH:2.8,stemR:1.05,capR:1.9,capH:1.12,pos:[-19,-2]},
+    {cap:'#9a7ab8',seed:823,stemH:2.15,stemR:1.22,capR:2.25,capH:1.3,pos:[7,19]}
   ];
   function registerHouse(built,def,x,z,yaw,anim,scaleK){
     var dirX=Math.sin(yaw),dirZ=Math.cos(yaw);
@@ -16319,7 +16909,7 @@ var _talkV=new THREE.Vector3();
       }
     });
     registerHouse(built,def,x,z,yaw,built.animated,H_SCALE);
-    colliders.push({x:x,z:z,r:def.stemR*1.16*H_SCALE,top:y+4.4});
+    colliders.push({x:x,z:z,r:def.stemR*1.16*H_SCALE,top:y+4.9});
     H_avoidCircles.push({x:x,z:z,r:def.stemR*1.14*H_SCALE+0.32});
     if(built.animated.kids){
       built.group.updateMatrixWorld(true);
@@ -16335,8 +16925,8 @@ var _talkV=new THREE.Vector3();
         rec.outZ=center.z+Math.cos(kyaw)*(kid.doorZ*H_SCALE+1.25);
         rec.inX=center.x+Math.sin(kyaw)*(kid.doorZ*H_SCALE-0.95);
         rec.inZ=center.z+Math.cos(kyaw)*(kid.doorZ*H_SCALE-0.95);
-        colliders.push({x:center.x,z:center.z,r:0.85,top:center.y+2.4});
-        H_avoidCircles.push({x:center.x,z:center.z,r:1.15});
+        colliders.push({x:center.x,z:center.z,r:0.95,top:center.y+2.7});
+        H_avoidCircles.push({x:center.x,z:center.z,r:1.28});
       });
     }
   });
@@ -16345,12 +16935,12 @@ var _talkV=new THREE.Vector3();
   (function(){
     var x=VILLAGE.x,z=VILLAGE.z,y=terrainH(x,z);
     var plaza=new THREE.Group();
-    plaza.position.set(x,y-0.05,z); plaza.scale.setScalar(1.3);
+    plaza.position.set(x,y-0.05,z); plaza.scale.setScalar(1.55);
     scene.add(plaza);
     H_smoothLathe(plaza,H_stemMat(),H_stemProfile(2.7,0.72));
     H_addCap(plaza,H_capMat('#b84a34',809),2.6,1.35,2.55,811);
-    colliders.push({x:x,z:z,r:1.05,top:y+4.6});
-    H_avoidCircles.push({x:x,z:z,r:1.35});
+    colliders.push({x:x,z:z,r:1.18,top:y+5.1});
+    H_avoidCircles.push({x:x,z:z,r:1.5});
     var stoneMat=H_cachedFur('#a8a294',821);
     A_seed=823;
     for(var st=0;st<18;st++){
@@ -16376,14 +16966,15 @@ var _talkV=new THREE.Vector3();
     }
     /* cogumelinhos de enfeite longe das casas e da pracinha */
     A_seed=839;
-    for(var m=0;m<14;m++){
+    for(var m=0;m<20;m++){
       var mx=0,mz=0,ok=false;
       for(var tries=0;tries<24&&!ok;tries++){
-        var ma=A_rnd()*Math.PI*2,mr=5.5+A_rnd()*11;
+        var ma=A_rnd()*Math.PI*2,mr=6+A_rnd()*15;
         mx=Math.cos(ma)*mr; mz=Math.sin(ma)*mr;
         ok=Math.hypot(mx,mz)>4.6;
         for(var hp=0;hp<houseDefs.length&&ok;hp++)
           if(Math.hypot(mx-houseDefs[hp].pos[0],mz-houseDefs[hp].pos[1])<5.4)ok=false;
+        if(Math.hypot(mx-7.6,mz-10)<4.6)ok=false; /* estabulo do Fagulha livre */
       }
       if(!ok)continue;
       var holder=new THREE.Group();
@@ -16395,7 +16986,7 @@ var _talkV=new THREE.Vector3();
     }
   })();
 })();
-function villagerMurmur(){ /* "hmm, hmm" de aldeão, em português claro */
+function villagerMurmur(){ /* "hmm, hmm" de aldeão, baixinho */
   if(!audio.ctx||!audio.on)return;
   var actx=audio.ctx,t0=actx.currentTime;
   for(var i=0;i<3;i++){
@@ -16482,7 +17073,7 @@ function updateVillagerChat(dt,threat){
     return;
   }
   /* so puxa conversa com o jogador por perto da vila, para ele ver */
-  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<30){
+  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<38){
     villagerChatCd-=dt;
     if(villagerChatCd<=0&&!startVillagerChat())villagerChatCd=4;
   }
@@ -16513,8 +17104,9 @@ function updateVillagers(dt){
     if(btnTalkEl)btnTalkEl.addEventListener('pointerdown',function(e){
       e.preventDefault();initAudio();talkToVillager(talkTarget);
     });}
-  /* defesa da vila: lobo ou urso que entrar no raio de defesa
-     leva cajadada dos aldeoes ate fugir para longe da pracinha */
+  /* defesa da vila: so os homens adultos saem para atacar lobo
+     ou urso que entrar no raio de defesa; mulheres, criancas e
+     quem mais estiver na vila ficam nela, longe do perigo */
   if(villageAlarmT>0)villageAlarmT-=dt;
   var threat=null,threatD=1e9;
   predatorList().forEach(function(pr){
@@ -16525,8 +17117,8 @@ function updateVillagers(dt){
   if(threat&&villageAlarmT<=0){
     villageAlarmT=25;
     villagerMurmur();
-    showBuildMsg('Os aldeões estão defendendo a vila do '+
-      (threat.kind==='wolf'?'lobo':'urso')+'!',4200);
+    showBuildMsg('Os homens da vila estão defendendo a vila do '+
+      (threat.kind==='wolf'?'lobo':'urso')+'! Os outros ficam na pracinha.',4200);
   }
   updateVillagerChat(dt,threat);
   var nearest=null,nd=1e9;
@@ -16539,8 +17131,8 @@ function updateVillagers(dt){
     var distP=Math.hypot(dxP,dzP);
     if(!v.sleeping&&!v.inside&&distP<nd){nd=distP;nearest=v;}
     var moving=false,defending=false;
-    if(threat){
-      /* corre para cima do bicho e bate com o bracinho (o Vo, de cajado) */
+    if(threat&&v.defender&&!v.sleeping&&!v.inside&&!v.homeState){
+      /* homem adulto: corre para cima do bicho e bate (o Vo, de cajado) */
       defending=true;v.talkT=0;v.state='defend';
       var dxT=threat.x-v.x,dzT=threat.z-v.z,distT=Math.hypot(dxT,dzT);
       v.heading=angleLerp(v.heading,Math.atan2(dxT,dzT),1-Math.exp(-8*dt));
@@ -16585,10 +17177,24 @@ function updateVillagers(dt){
     }else if(v.patrol){
       /* patrulha com a carroca do esquilo */
       moving=H_patrolMove(v,dt);
+    }else if(threat&&!v.defender){
+      /* perigo perto: quem nao defende fica na vila. Se estiver
+         longe, corre de volta pra pracinha e espera la dentro */
+      v.talkT=0; v.state='stay';
+      var dxS=v.homeX-v.x,dzS=v.homeZ-v.z,distS=Math.hypot(dxS,dzS);
+      if(distS>1.1){
+        v.heading=angleLerp(v.heading,Math.atan2(dxS,dzS),1-Math.exp(-7*dt));
+        v.x+=Math.sin(v.heading)*2.9*v.scale*dt;
+        v.z+=Math.cos(v.heading)*2.9*v.scale*dt;
+        moving=true;
+      }else{
+        v.heading=angleLerp(v.heading,
+          Math.atan2(threat.x-v.x,threat.z-v.z),1-Math.exp(-5*dt));
+      }
     }else if(distP<3.2&&state==='normal'){
       /* para e olha para o jogador que chegou perto */
       v.heading=angleLerp(v.heading,Math.atan2(dxP,dzP),1-Math.exp(-4*dt));
-    }else if(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z)>19){
+    }else if(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z)>25){
       /* voltou da defesa: corre de volta para a pracinha */
       var dxH=v.homeX-v.x,dzH=v.homeZ-v.z;
       v.heading=angleLerp(v.heading,Math.atan2(dxH,dzH),1-Math.exp(-6*dt));
@@ -16600,7 +17206,7 @@ function updateVillagers(dt){
       if(v.t<=0){
         v.t=rand(2.5,6);
         if(Math.random()<0.62){
-          var a=rand(0,6.28),r=rand(2,10.5);
+          var a=rand(0,6.28),r=rand(2,13.5);
           v.tx=VILLAGE.x+Math.cos(a)*r;v.tz=VILLAGE.z+Math.sin(a)*r;
           v.state='walk';
         }else v.state='idle';
@@ -16633,6 +17239,7 @@ function updateVillagers(dt){
     v.legL.rotation.z=0;v.legR.rotation.z=0;
     if(!v.patrol){v.riding=false;v.rideY=0;}
     var spread=v.armSpread||0.54; /* bracinhos abertinhos, por cima da barriga */
+    var spreadL=v.armSpreadL!=null?v.armSpreadL:spread;
     if(v.riding){
       /* montado no Fagulha: perninhas abertas nos estribos e
          maozinhas segurando as redeas, balancando no trote */
@@ -16653,15 +17260,16 @@ function updateVillagers(dt){
       v.armR.rotation.x=-0.95+Math.sin(elapsed*7+v.phase+Math.PI)*0.55;
       v.armL.rotation.z=0.35;v.armR.rotation.z=-0.35;
     }else if(v.staff){
-      /* maozinha direita firme no cajado em pe, a outra balanca */
+      /* maozinha direita firme no cajado em pe; a outra, pertinho
+         do corpo, balanca so um pouquinho */
       v.armR.rotation.x=-0.35;v.armR.rotation.z=spread;
-      v.armL.rotation.x=-swing*0.8;v.armL.rotation.z=-spread;
+      v.armL.rotation.x=(v.armRestXL||0)-swing*0.45;v.armL.rotation.z=-spreadL;
     }else{
       v.armL.rotation.x=-swing*0.85;v.armR.rotation.x=swing*0.85;
-      v.armL.rotation.z=-spread;v.armR.rotation.z=spread;
+      v.armL.rotation.z=-spreadL;v.armR.rotation.z=spread;
     }
     if(!v.riding&&(v.talkT>0||v.chatSpeaking)){ /* acena conversando */
-      v.armL.rotation.z=-spread-Math.max(0,Math.sin(elapsed*6))*0.55;
+      v.armL.rotation.z=-spreadL-Math.max(0,Math.sin(elapsed*6))*0.55;
     }
     v.cap.rotation.z=Math.sin(v.phase*0.5)*0.045+(moving?Math.sin(v.phase)*0.03:0);
     v.cap.rotation.x=moving?0.07:Math.sin(elapsed*1.3+v.phase)*0.02;
@@ -16683,7 +17291,7 @@ function updateVillagers(dt){
     speaking=villagerChat.lines[villagerChat.turn].v;
   if(talkBubbleEl){
     if(speaking&&started){
-      _talkV.set(speaking.x,terrainH(speaking.x,speaking.z)+1.45*speaking.scale,speaking.z);
+      _talkV.set(speaking.x,terrainH(speaking.x,speaking.z)+1.68*speaking.scale,speaking.z);
       _talkV.project(camera);
       if(_talkV.z<1){
         talkBubbleEl.style.left=clamp((_talkV.x*0.5+0.5)*window.innerWidth,96,Math.max(96,window.innerWidth-96))+'px';
@@ -18426,8 +19034,10 @@ function updateFishing(dt){
 /* ----- rotina dos aldeoes: dormem nas casinhas a noite, acordam
    de manha e a Lili toca flautinha na pracinha de dia ----- */
 /* cada aldeao tem sua casinha: Vo na alta de pagode, Dona Lamela
-   na classica vermelha, Lili na casinha filha pequenininha... */
-var villagerHomeIdx=[1,0,2,3,4,6,5];
+   na classica vermelha, Lili na casinha filha pequenininha, Nina
+   na rosa nova, Beto na lilas perto do estabulo e Dona Cora na
+   marrom alta nova... */
+var villagerHomeIdx=[1,0,2,3,4,6,5,8,10,9];
 villagers.forEach(function(v,i){
   v.home=villageHouses[villagerHomeIdx[i%villagerHomeIdx.length]];
   v.doorX=v.home.doorX; v.doorZ=v.home.doorZ;
@@ -18530,22 +19140,25 @@ updateVillagers=function(dt){
   H_updateHouses(dt);
   H_updatePatrol(dt);
   if(threatNear&&patrol&&patrol.members.length)H_cancelPatrol();
-  if(night&&patrol&&patrol.phase==='out'){
+  if(night&&patrol&&(patrol.phase==='out'||patrol.phase==='gather')){
     /* escureceu no caminho: volta correndo com a carroca */
     patrol.hurry=true; patrol.phase='return'; patrol.wp=0;
     var pa=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
     patrol.returnRoute=[
-      {x:VILLAGE.x+Math.sin(pa)*17.5,z:VILLAGE.z+Math.cos(pa)*17.5},
+      {x:VILLAGE.x+Math.sin(pa)*23.5,z:VILLAGE.z+Math.cos(pa)*23.5},
       {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
   }
+  if(night&&patrol&&(patrol.phase==='fetch'||patrol.phase==='hitch'))
+    H_cancelPatrol();
   if(night&&patrol)patrol.hurry=true;
   if(!patrol&&!night&&nightW<0.35&&!threatNear){
     patrolTimer-=dt;
     if(patrolTimer<=0&&!H_startPatrol())patrolTimer=16;
   }
   villagers.forEach(function(v){
-    if(threatNear&&(v.sleeping||v.inside||v.homeState)){
-      /* perigo na vila: todo mundo acorda e sai pra defender */
+    if(threatNear&&v.defender&&(v.sleeping||v.inside||v.homeState)){
+      /* perigo na vila: so os homens acordam e saem pra defender;
+         os outros ficam dormindo, seguros dentro da casinha */
       v.sleeping=false; v.inside=false;
       if(v.homeState==='inside'||v.homeState==='entering'){
         v.x=v.home.outX; v.z=v.home.outZ;
@@ -18558,7 +19171,7 @@ updateVillagers=function(dt){
       /* noite: cada um pra sua casinha, entrando pela porta */
       v.homeState='toDoor'; v.homeSleep=true;
       if(!life.sleepMsg&&started&&
-         Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<30){
+         Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<38){
         life.sleepMsg=true;
         showBuildMsg('Os aldeões estão entrando nas casinhas pra dormir. Boa noite, vila dos cogumelos.',5600);
       }
@@ -18736,7 +19349,7 @@ function spawnAlbino(){
         z=player.pos.z+Math.sin(ang)*dist;
     if(Math.abs(x)>195||Math.abs(z)>195)continue;
     if(lakeDist(x,z)<1.18)continue;
-    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<34)continue;
+    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<40)continue;
     if(Math.abs(terrainH(x+1.5,z)-terrainH(x,z))>1.6)continue;
     var a=albino.a;
     albino.x=x;albino.z=z;a.x=x;a.z=z;
@@ -18835,12 +19448,12 @@ smoothPixelRatio=function(){
 function applyPerfLevel(level,announce){
   life.perfLevel=clamp(level,0,4);
   var L=life.perfLevel;
-  life.ratioCap=[9,1.15,0.95,0.8,0.65][L];
+  life.ratioCap=[9,1.6,1.3,1.05,0.85][L];
   if(!pixelMode)applyPixelRatio();
   if(L>=3){sun.castShadow=false;}
   else{
     sun.castShadow=fx.shadows;
-    var size=L===2?512:(L===1?1024:(qualityHigh?1536:1024));
+    var size=L===2?512:(L===1?1024:(qualityHigh?2048:1024));
     if(sun.shadow.mapSize.x!==size){
       sun.shadow.mapSize.set(size,size);
       if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
@@ -18865,12 +19478,15 @@ function updatePerf(dt){
   if(!started)return;
   life.perfEma=lerp(life.perfEma,dt*1000,0.045);
   life.perfTimer+=dt;
-  if(life.perfEma<14.5)life.perfGoodT+=dt;else life.perfGoodT=0;
+  /* tela de 60 Hz marca ~16,7 ms por quadro: o limiar de
+     "sobrando forca" precisa ficar acima disso, senao a
+     qualidade que desceu nunca mais volta */
+  if(life.perfEma<19)life.perfGoodT+=dt;else life.perfGoodT=0;
   if(life.perfTimer<2.6)return;
   life.perfTimer=0;
   if(life.perfEma>34&&life.perfLevel<4)applyPerfLevel(life.perfLevel+1,true);
-  else if(life.perfEma>27&&life.perfLevel<2)applyPerfLevel(life.perfLevel+1,true);
-  else if(life.perfGoodT>15&&life.perfLevel>0){
+  else if(life.perfEma>30&&life.perfLevel<2)applyPerfLevel(life.perfLevel+1,true);
+  else if(life.perfGoodT>10&&life.perfLevel>0){
     life.perfGoodT=0;
     applyPerfLevel(life.perfLevel-1,false);
   }
@@ -19020,8 +19636,8 @@ function frame(now){
     if(!pixelMode){
       var cap=smoothPixelRatio();
       var cur=renderer.getPixelRatio();
-      if(frameEMA>27&&cur>0.75)renderer.setPixelRatio(Math.max(0.75,cur-0.2));
-      else if(frameEMA<13.5&&cur<cap)renderer.setPixelRatio(Math.min(cap,cur+0.15));
+      if(frameEMA>30&&cur>1.0)renderer.setPixelRatio(Math.max(1.0,cur-0.15));
+      else if(frameEMA<19&&cur<cap)renderer.setPixelRatio(Math.min(cap,cur+0.15));
     }
   }
   try{
