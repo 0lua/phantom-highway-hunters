@@ -740,6 +740,39 @@
   body:has(#btnContext.show):has(#btnTalk.show):has(#btnCozy.show) #buildMsg{
     bottom:calc(var(--safe-bottom) + var(--stack-base) + var(--stack-step)*3 + 6px)}
   body.pixel #btnTalk{border-radius:7px;box-shadow:2px 2px 0 rgba(0,0,0,.45)}
+  /* telinha de ajuda das teclas do PC: mesmo jeitao do caderninho,
+     com as teclinhas desenhadas como teclas de verdade */
+  #btnHelp{font-size:19px}
+  #helpPanel{position:fixed;z-index:12;left:50%;top:50%;transform:translate(-50%,-46%);
+    width:min(560px,calc(100vw - 18px));max-height:min(88dvh,640px);overflow-y:auto;
+    touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;scrollbar-color:rgba(255,214,150,.55) transparent;
+    background:rgba(15,27,20,.96);border:1px solid rgba(255,214,150,.5);border-radius:20px;
+    padding:15px 16px 13px;backdrop-filter:blur(10px);display:none;
+    box-shadow:0 16px 44px rgba(0,0,0,.55)}
+  #helpPanel.open{display:block;transform:translate(-50%,-50%);animation:panelIn .28s ease-out}
+  #helpPanel *{touch-action:pan-y}
+  #helpPanel h2{margin:0;font-size:20px;font-weight:normal;letter-spacing:.1em;color:#ffe9bd}
+  #helpPanel .bpSub{margin:2px 0 4px;font-size:12.5px;color:#cfe3c8;line-height:1.45}
+  #btnHelpClose{position:absolute;top:10px;right:10px;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(255,214,150,.45);background:rgba(20,34,26,.7);color:#ffe9bd;
+    font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .helpCols{display:grid;grid-template-columns:1fr 1fr;column-gap:22px}
+  @media (max-width:560px){.helpCols{grid-template-columns:1fr}}
+  .helpSec{margin:12px 0 2px;font-size:11.5px;letter-spacing:.15em;text-transform:uppercase;color:#ffd98a}
+  .helpRow{display:flex;align-items:center;gap:10px;padding:6px 2px;
+    border-top:1px solid rgba(255,233,189,.13);font-size:14px;line-height:1.35}
+  .helpKeys{flex:0 0 auto;display:flex;gap:4px;align-items:center;min-width:86px}
+  .helpKeys kbd{font-family:inherit;font-size:12px;color:#24351c;
+    background:linear-gradient(180deg,#fff3d2,#e8cf96);border:1px solid #8a6a2f;
+    border-bottom-width:3px;border-radius:7px;padding:2px 7px;white-space:nowrap}
+  .helpKeys .plus{color:#9db8a4;font-size:11px}
+  .helpRow span{flex:1;min-width:0;color:#fff7e6}
+  .helpRow small{display:block;font-size:11px;color:#b9d3ae;line-height:1.35}
+  #helpHint{margin:12px 2px 2px;font-size:12.5px;line-height:1.55;color:#cfe3c8}
+  #helpHint b{color:#ffd98a;font-weight:normal}
+  body.pixel #helpPanel{border-radius:10px;backdrop-filter:none;box-shadow:4px 4px 0 rgba(0,0,0,.5)}
+  body.pixel .helpKeys kbd{border-radius:3px}
 </style>
 </head>
 <body>
@@ -890,6 +923,7 @@
     <button class="roundBtn" id="btnNotebook" aria-label="Caderninho da coleção: esporos, flores raras, vagalumes e amigos" aria-expanded="false" title="Caderninho"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5z"/><path d="M5 4v16"/><path d="M9 8h6M9 12h6"/></svg></button>
     <button class="roundBtn" id="btnZoo" aria-label="Galeria dos bichos: modelo 3D de todos os animais" aria-expanded="false" title="Bichos da floresta"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.5" rx="4.6" ry="3.9"/><ellipse cx="4.8" cy="10.6" rx="1.9" ry="2.5" transform="rotate(-18 4.8 10.6)"/><ellipse cx="8.7" cy="7.4" rx="2" ry="2.7" transform="rotate(-6 8.7 7.4)"/><ellipse cx="15.3" cy="7.4" rx="2" ry="2.7" transform="rotate(6 15.3 7.4)"/><ellipse cx="19.2" cy="10.6" rx="1.9" ry="2.5" transform="rotate(18 19.2 10.6)"/></svg></button>
     <button class="roundBtn" id="btnFx" aria-label="Configurações e efeitos" title="Configurações"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+    <button class="roundBtn" id="btnHelp" aria-label="Ajuda: teclas do PC e do mouse" aria-expanded="false" title="Teclas do PC (H)">?</button>
   </div>
 </div>
 
@@ -1004,6 +1038,7 @@
   <button class="fxRow" data-fx="rain">Chuvinha suave <span class="pill">chamar</span></button>
   <button class="fxRow" data-fx="storm">Tempestade <span class="pill">chamar</span></button>
   <button class="fxRow off" data-fx="camera">Primeira pessoa <span class="pill">desligado</span></button>
+  <button class="fxRow" data-fx="keys">Teclas do PC <span class="pill">ajuda</span></button>
   <button class="fxRow" data-fx="tech">As 18 técnicas <span class="pill">relatório</span></button>
   <button class="fxRow" data-fx="restart">Reiniciar o passeio <span class="pill">voltar</span></button>
   <button class="fxRow" data-fx="hide">Esconder estes botões <span class="pill">fechar</span></button>
@@ -1091,6 +1126,47 @@
   tinta, lente e grade juntos, sem passe novo), orçamento de pixels que se adapta
   sozinho e qualidade leve cortando sombra, ambiente e movimento antes de qualquer
   outra coisa. Personagem, objetivo e jogabilidade nunca são cortados.</p>
+</div>
+<div id="helpPanel" role="dialog" aria-label="Ajuda: teclas do PC e do mouse">
+  <h2>Teclas do PC</h2>
+  <p class="bpSub">No computador dá para jogar todinho no teclado e no mouse.
+  Aperta <b style="color:#ffd98a;font-weight:normal">H</b> ou o botãozinho
+  <b style="color:#ffd98a;font-weight:normal">?</b> para abrir e fechar esta telinha.</p>
+  <button id="btnHelpClose" aria-label="Fechar">✕</button>
+  <div class="helpCols">
+    <div>
+      <p class="helpSec">Andar pela floresta</p>
+      <div class="helpRow"><div class="helpKeys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div><span>Andar<small>ou as setinhas do teclado</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Shift</kbd></div><span>Correr<small>segura junto com o andar</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Espaço</kbd></div><span>Pular</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Mouse</kbd></div><span>Girar a câmera<small>arrasta com o botão apertado</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Q</kbd><span class="plus">/</span><kbd>E</kbd></div><span>Girar a câmera<small>segurando a tecla</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>P</kbd></div><span>Primeira pessoa<small>aperta de novo para voltar</small></span></div>
+      <p class="helpSec">Poderes de folha</p>
+      <div class="helpRow"><div class="helpKeys"><kbd>J</kbd><span class="plus">ou</span><kbd>X</kbd></div><span>Espada de grama e folhas</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>F</kbd></div><span>Virar monte de folhas</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>V</kbd></div><span>Ventania<small>virar folhas que voam</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>R</kbd></div><span>Rajada de folhas</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>C</kbd></div><span>Cogumelo trampolim</span></div>
+    </div>
+    <div>
+      <p class="helpSec">Mexer nas coisas</p>
+      <div class="helpRow"><div class="helpKeys"><kbd>E</kbd></div><span>Interagir<small>o botão que aparece embaixo: colocar peça do molde, replantar, pescar…</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>B</kbd></div><span>Construir<small>abre e fecha o painel de peças e casas</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Enter</kbd></div><span>Começar<small>na tela inicial, no lugar do Jogar</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Esc</kbd></div><span>Fechar as janelinhas</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>H</kbd></div><span>Esta ajuda</span></div>
+      <p class="helpSec">Colocando peça livre</p>
+      <div class="helpRow"><div class="helpKeys"><kbd>Q</kbd><span class="plus">/</span><kbd>E</kbd></div><span>Girar a peça</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>R</kbd><span class="plus">/</span><kbd>V</kbd></div><span>Subir e descer a peça<small>para empilhar</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Enter</kbd></div><span>Colocar a peça aqui</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Backspace</kbd></div><span>Desfazer a última peça</span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>Esc</kbd></div><span>Guardar as peças</span></div>
+    </div>
+  </div>
+  <p id="helpHint">Os botões da tela continuam funcionando com o mouse também,
+  inclusive comer uma fruta clicando na barrinha do inventário e conversar
+  com os aldeões pelo botãozinho que aparece perto deles.</p>
 </div>
 <div id="freeBar" aria-label="Posicionar a peça">
   <button class="freeBtn" data-free="rotL" aria-label="Girar para a esquerda"><b>&#8634;</b><span>Girar</span></button>
@@ -8543,7 +8619,7 @@ document.getElementById('btnCam').addEventListener('click',function(e){
 /* arrastar a tela gira a câmera por cima do ombro */
 var drag={id:null,x:0,y:0};
 window.addEventListener('pointerdown',function(e){
-  if(e.target.closest('button,#joyBase,#fxPanel,#veil,#buildPanel'))return;
+  if(e.target.closest('button,#joyBase,#fxPanel,#veil,#buildPanel,#helpPanel'))return;
   drag.id=e.pointerId;drag.x=e.clientX;drag.y=e.clientY;initAudio();begin();
 });
 window.addEventListener('pointermove',function(e){
@@ -8580,7 +8656,17 @@ window.addEventListener('keydown',function(e){
   if(freeState.def&&e.code==='KeyV')liftFree(-1);
   if(freeState.def&&(e.code==='Enter'||e.code==='NumpadEnter'))placeFreePiece();
   if(freeState.def&&e.code==='Backspace')undoFreePiece();
-  if(e.code==='Escape'){closeBuildPanel();exitFreeMode();}
+  if(e.code==='KeyH'&&!(e.target&&e.target.tagName==='INPUT')){
+    var hp=document.getElementById('helpPanel');
+    hp.classList.toggle('open');
+    document.getElementById('btnHelp').setAttribute('aria-expanded',
+      hp.classList.contains('open')?'true':'false');
+  }
+  if(e.code==='Escape'){
+    document.getElementById('helpPanel').classList.remove('open');
+    document.getElementById('btnHelp').setAttribute('aria-expanded','false');
+    closeBuildPanel();exitFreeMode();
+  }
 });
 window.addEventListener('keyup',function(e){
   keys[e.code]=false;
@@ -8589,7 +8675,7 @@ window.addEventListener('keyup',function(e){
 });
 document.addEventListener('contextmenu',function(e){e.preventDefault();});
 document.addEventListener('touchmove',function(e){
-  if(e.target.closest&&e.target.closest('#buildPanel,#fxPanel,#zooPanel'))return; /* janela rola com o dedo */
+  if(e.target.closest&&e.target.closest('#buildPanel,#fxPanel,#zooPanel,#helpPanel'))return; /* janela rola com o dedo */
   e.preventDefault();
 },{passive:false});
 
@@ -8614,6 +8700,20 @@ var fxPanel=document.getElementById('fxPanel');
 document.getElementById('btnFx').addEventListener('click',function(){
   initAudio();fxPanel.classList.toggle('open');
 });
+/* telinha de ajuda das teclas do PC: botaozinho ?, item no menu,
+   tecla H e Esc (no tratador de teclas) abrem e fecham */
+var helpPanelEl=document.getElementById('helpPanel');
+function setHelp(open){
+  helpPanelEl.classList.toggle('open',open);
+  document.getElementById('btnHelp').setAttribute('aria-expanded',open?'true':'false');
+}
+document.getElementById('btnHelp').addEventListener('click',function(e){
+  e.preventDefault();initAudio();
+  setHelp(!helpPanelEl.classList.contains('open'));
+});
+document.getElementById('btnHelpClose').addEventListener('click',function(e){
+  e.preventDefault();setHelp(false);
+});
 function setRow(name,on,label){
   var row=fxPanel.querySelector('[data-fx="'+name+'"]');
   if(!row)return;
@@ -8632,6 +8732,7 @@ fxPanel.addEventListener('click',function(e){
   if(name==='rain'){if(typeof startRain==='function')startRain();fxPanel.classList.remove('open');return;}
   if(name==='storm'){if(typeof startStorm==='function')startStorm();fxPanel.classList.remove('open');return;}
   if(name==='camera'){toggleFirstPerson();return;}
+  if(name==='keys'){fxPanel.classList.remove('open');setHelp(true);return;}
   if(name==='tech'){
     fxPanel.classList.remove('open');
     document.getElementById('techPanel').classList.add('open');
