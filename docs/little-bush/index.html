@@ -2027,6 +2027,22 @@ function terrainH(x,z){
   var rt=clamp((rwx*rvx+rwz*rvz)/(rvx*rvx+rvz*rvz),0,1);
   var rdx=rwx-rvx*rt,rdz=rwz-rvz*rt,rd=Math.sqrt(rdx*rdx+rdz*rdz);
   if(rd<10)h=lerp(h,lerp(3.5,27.3,rt*rt*(3-2*rt)),smooth(10,4.5,rd)*0.88);
+  /* chao da caverna POR ULTIMO, vencendo a margem do lago: o
+     aplainamento la de cima vinha antes do lago, que rebaixava o
+     terreno fisico para 1,6-4,2 dentro da cupula enquanto o disco
+     de terra batida desenhado fica em CAVE.y+0,045 -- ele andava
+     afundado, atravessando o chao visivel. Agora dentro do disco
+     (r 12,3) o chao fisico e CAVE.y, com rampa suave na boca e no
+     caminho de pedras da entrada para nao virar degrau. */
+  var cdx=x-CAVE.x,cdz=z-CAVE.z,cd2=cdx*cdx+cdz*cdz;
+  if(cd2<1024){
+    var caveK=smooth(17,12.4,Math.sqrt(cd2));
+    var cmm=Math.cos(CAVE.mouth),smm=Math.sin(CAVE.mouth);
+    var clx=cdx*cmm-cdz*smm,clz=cdx*smm+cdz*cmm;
+    if(clz>10)caveK=Math.max(caveK,
+      smooth(28,13,clz)*smooth(5.6,3.2,Math.abs(clx)));
+    if(caveK>0)h=lerp(h,CAVE.y,caveK);
+  }
   return h;
 }
 /* plataformas pisáveis: penhasco, pilares e degraus */
@@ -2696,7 +2712,7 @@ function scatter(count,minR,maxR,avoid){
       +Math.abs(terrainH(x,z+1.3)-terrainH(x,z-1.3))>3.4)continue;    /* parede do planalto, sem arvore flutuando */
     if(Math.hypot(x-CLIFF.x,z-CLIFF.z)<CLIFF.r+4.5)continue;
     if(Math.hypot(x-CAVE.x,z-CAVE.z)<CAVE.r+3.5)continue;      /* dentro da caverna, não */
-    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<16.5)continue;     /* pracinha da vila livre */
+    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<20.5)continue;     /* pracinha da vila livre */
     var bad=false;
     for(var i=0;i<PILLARS.length;i++)if(Math.hypot(x-PILLARS[i].x,z-PILLARS[i].z)<PILLARS[i].r+2.5)bad=true;
     if(bad)continue;
@@ -12622,103 +12638,478 @@ function A_buildButterfly(){
   return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
     ears:ears,eyes:eyes,tail:null,wings:wings,extra:{fly:true,butterfly:true}};
 }
-function A_buildVillager(){
-  /* skin antiga do jogo reformada sem mudar a cara dele: mesmo
-     corpinho pálido e comprido, cabecinha escondida na sombra do
-     chapéu, olhinhos brilhando, lamelas por baixo da copa vermelha
-     de bolinhas brancas e colar de contas — só com textura de
-     fibra no caule, copa mais viva e uma folhinha no chapéu */
-  var bodyMat=A_furMat("#e9dcc4",{seed:389});
-  var gillMat=A_mat(0xd8c4a4,{rough:0.9});
-  var capMat=A_furMat("#c93a2a",{seed:397});
-  capMat.roughness=0.62;
-  var spotMat=A_mat(0xfff4dc,{rough:0.85});
-  var beadMat=A_mat(0xe07a2e,{rough:0.45});
-  var leafMat=A_mat(0x5d8a3e,{rough:0.85});
-  var cheekMat=A_mat(0xe8a8a0,{rough:0.95,tone:false});
-  var eyeMat=A_mat(0x2a1c10,{rough:0.3,tone:false,emissive:0xffc46b,ei:0.55});
+/* folhinha com pontinha e leve curvatura, uma geometria so
+   para as roupinhas e acessorios dos aldeoes */
+var A_VILLAGER_LEAF_GEO=(function(){
+  var geo=new THREE.SphereGeometry(1,14,10);
+  var pos=geo.attributes.position;
+  for(var i=0;i<pos.count;i++){
+    var x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i);
+    var taper=y<0?1+y*0.38:1-y*0.12;
+    pos.setX(i,x*taper);
+    pos.setZ(i,z*0.38+x*x*0.45);
+  }
+  geo.computeVertexNormals();
+  return geo;
+})();
+var A_VILLAGER_ELL_GEO=new THREE.SphereGeometry(1,20,14);
+function A_buildVillager(def){
+  /* aldeoes recriados e aprovados pelo Paulo no cantinho
+     separado (carroca-little-bush), agora no jogo: corpinho de
+     coxinha, gordinho embaixo e peitinho mais magrinho, sem
+     formas geometricas e sem colar de cipo pra ninguem. So as
+     aldeas usam roupinha longa de folhas juntinhas balancando
+     no vento; os homens ficam sem roupinha, e o Vo do cajado
+     usa apenas a capa de verdade nas costas. Chapeus: mais
+     velhos em tons terrosos, meninas em rosa/lilas clarinhos,
+     meninos vermelho de bolinhas brancas. */
+  def=def||{};
+  var opts={belly:1,armLen:1,legLen:1,cap:1,capHeight:1,eyes:1,
+    folhinha:true,bochechas:true,flor:!!def.flor,
+    bolsinha:!!def.satchel,cajado:!!def.staff};
+  var capHex='#'+('000000'+(def.cap||0xc93a2a).toString(16)).slice(-6);
+  var M={
+    body:A_furMat("#e9dcc4",{seed:389}),
+    gill:A_mat(0xd8c4a4,{rough:0.9}),
+    cap:A_furMat(capHex,{seed:397}),
+    spot:A_mat(0xfff4dc,{rough:0.85}),
+    bead:A_mat(0xe07a2e,{rough:0.45}),
+    leaf:A_mat(0x5d8a3e,{rough:0.85}),
+    cheek:A_mat(0xe8a8a0,{rough:0.95,tone:false}),
+    eye:A_mat(0x2a1c10,{rough:0.3,tone:false,emissive:0xffc46b,ei:0.55}),
+    shine:A_mat(0xffffff,{rough:0.1,tone:false,emissive:0xffffff,ei:0.7}),
+    bag:A_mat(0xa87c4e,{rough:0.85}),
+    petal:A_mat(0xf2a7c3,{rough:0.8}),
+    leafLight:A_mat(0x74b657,{rough:0.85}),
+    leafDark:A_mat(0x3f7031,{rough:0.88}),
+    vine:A_mat(0x5a7a3a,{rough:0.9}),
+    flowerCenter:A_mat(0xf2b84e,{rough:0.8}),
+    staffWood:A_mat(0x6e5136,{rough:0.85}),
+    lamp:A_mat(0xffd98a,{rough:0.35,emissive:0xffa63e,ei:1.15})
+  };
+  M.cap.roughness=0.62;
   var g=new THREE.Group();
   var body=new THREE.Group(); body.position.y=0.62; g.add(body);
-  /* medidas iguais às do jogo, só um pouco maiores pra ver de perto */
   var inner=new THREE.Group();
   inner.position.y=-0.57; inner.scale.setScalar(1.28);
   body.add(inner);
+  var windLeaves=[];
+  var outfitLeaves=[];
+  function mesh(geo,mat,x,y,z){
+    var m=new THREE.Mesh(geo,mat);
+    m.position.set(x||0,y||0,z||0);
+    m.castShadow=true; m.receiveShadow=true;
+    return m;
+  }
+  function ell(rx,ry,rz,mat,x,y,z){
+    var m=mesh(A_VILLAGER_ELL_GEO,mat,x,y,z);
+    m.scale.set(rx,ry,rz);
+    return m;
+  }
+  function lathe(pts,mat,seg){
+    var v=pts.map(function(p){return new THREE.Vector2(p[0],p[1]);});
+    return mesh(new THREE.LatheGeometry(v,seg||24),mat,0,0,0);
+  }
+  function tube(points,radius,mat,seg){
+    var curve=new THREE.CatmullRomCurve3(points.map(function(p){
+      return new THREE.Vector3(p[0],p[1],p[2]);
+    }));
+    return mesh(new THREE.TubeGeometry(curve,seg||16,radius,8,false),mat,0,0,0);
+  }
+  /* folhinha pendurada num pivo, pra balancar no vento sem soltar */
+  function windLeaf(parent,x,y,z,ang,tilt,len,wid,mat,amp){
+    var holder=new THREE.Group();
+    holder.position.set(x,y,z); holder.rotation.y=ang;
+    var flutter=new THREE.Group(); flutter.rotation.x=tilt;
+    holder.add(flutter);
+    var leaf=mesh(A_VILLAGER_LEAF_GEO,mat,0,-len/2+0.03,0);
+    leaf.scale.set(wid,len/2,0.05);
+    leaf.castShadow=false;
+    flutter.add(leaf);
+    parent.add(holder);
+    windLeaves.push({g:flutter,bx:tilt,phase:rand(0,7),amp:amp});
+    return holder;
+  }
   function piece(parent,geo,material,x,y,z){
-    var m=new THREE.Mesh(geo,material);
-    m.position.set(x,y,z); m.castShadow=true; m.receiveShadow=true;
-    parent.add(m); return m;
+    var m=mesh(geo,material,x,y,z); parent.add(m); return m;
   }
   /* perninhas finas com pezinho achatado */
   var legs=[];
   [-1,1].forEach(function(side){
     var hip=new THREE.Group(); hip.position.set(side*0.09,0.34,0); inner.add(hip);
-    var upper=piece(hip,new THREE.CylinderGeometry(0.055,0.068,0.22,14),bodyMat,0,-0.09,0);
-    upper.scale.z=0.85;
-    var knee=new THREE.Group(); knee.position.y=-0.18; hip.add(knee);
-    var lower=piece(knee,new THREE.CylinderGeometry(0.068,0.075,0.2,14),bodyMat,0,-0.07,0);
-    lower.scale.z=0.85;
-    A_ell(knee,gillMat,0,-0.16,0.04,0.0675,0.034,0.1125);
+    hip.add(ell(0.072,0.13*opts.legLen,0.062,M.body,0,-0.09*opts.legLen,0));
+    var knee=new THREE.Group(); knee.position.y=-0.18*opts.legLen; hip.add(knee);
+    knee.add(ell(0.076,0.12*opts.legLen,0.066,M.body,0,-0.07*opts.legLen,0));
+    knee.add(ell(0.0675,0.034,0.1125,M.gill,0,-0.16*opts.legLen,0.04));
     legs.push({hip:hip,knee:knee,front:true,side:side,phase:side>0?0:Math.PI});
   });
-  /* tronco comprido de caule com barriguinha */
-  var torso=piece(inner,new THREE.CylinderGeometry(0.13,0.19,0.52,20),bodyMat,0,0.58,0);
-  torso.scale.z=0.82;
-  A_ell(inner,bodyMat,0,0.42,0.02,0.17,0.1955,0.1394);
-  /* bracinhos compridos e finos */
-  var wings=[];
+  /* corpinho de coxinha, esculpido liso: gordinho e redondinho
+     embaixo, afinando pro peitinho mais magrinho */
+  var torso=lathe([[0.001,0.15],[0.15,0.16],[0.225,0.24],[0.262,0.36],[0.252,0.47],
+    [0.208,0.58],[0.162,0.68],[0.136,0.77],[0.122,0.84],[0.09,0.89],[0.001,0.91]],M.body,30);
+  torso.scale.set(opts.belly,1,0.86*opts.belly);
+  inner.add(torso);
+  /* bracinhos compridos e finos, meio abertinhos por cima da
+     barriguinha, nunca dentro dela (ver armSpread) */
+  var arms=[];
   [-1,1].forEach(function(side){
-    var arm=new THREE.Group(); arm.position.set(side*0.17,0.78,0); inner.add(arm);
-    var a=piece(arm,new THREE.CylinderGeometry(0.04,0.05,0.46,12),bodyMat,0,-0.21,0);
-    a.scale.z=0.85;
-    A_ell(arm,bodyMat,0,-0.45,0,0.0468,0.0688,0.033);
+    var arm=new THREE.Group(); arm.position.set(side*(0.185*opts.belly+0.015),0.78,0); inner.add(arm);
+    arm.add(ell(0.062,0.07,0.058,M.body,0,0.01,0));
+    arm.add(ell(0.05,0.245*opts.armLen,0.044,M.body,0,-0.21*opts.armLen,0));
+    arm.add(ell(0.0468,0.0688,0.033,M.body,0,-0.45*opts.armLen,0));
     arm.userData.side=side; arm.userData.arm=true;
-    wings.push(arm);
+    arms.push(arm);
   });
-  /* colar de contas laranja e verde */
-  for(var b=0;b<9;b++){
-    var ba=b/9*Math.PI*2;
-    A_ell(inner,b%3?beadMat:leafMat,
-      Math.sin(ba)*0.14,0.8-Math.cos(ba)*0.045,Math.cos(ba)*0.115,
-      0.032,0.032,0.032).castShadow=false;
+  /* bolsinha de folhas de lado com alcinha de cipo */
+  if(opts.bolsinha){
+    var bagX=-(0.305*opts.belly+0.03);
+    var bag=ell(0.1,0.115,0.055,M.leafDark,bagX,0.46,0.04);
+    bag.rotation.z=0.08; inner.add(bag);
+    var flap=ell(0.105,0.055,0.06,M.leafLight,bagX,0.555,0.04);
+    flap.rotation.z=0.08; inner.add(flap);
+    inner.add(tube([[0.15*opts.belly,0.84,0.09],[0.02,0.72,0.21*opts.belly],
+      [-0.16*opts.belly,0.62,0.2*opts.belly],[bagX+0.03,0.56,0.09]],0.018,M.vine,16));
+    windLeaf(inner,bagX,0.5,0.1,-0.5,-0.55,0.13,0.042,M.leafLight,0.6);
   }
-  /* cabecinha escondida na sombra do chapéu, só os olhinhos */
+  /* cajado em pe, encaixadinho na maozinha direita: a mao segura
+     no ponto certo e ele acompanha sem deitar (ver
+     A_updateVillagerWind). Com o bracinho na pose de segurar,
+     a pontinha encosta no chao. */
+  var staffObj=null, handAnchor=null;
+  if(opts.cajado){
+    handAnchor=new THREE.Object3D();
+    handAnchor.position.set(0,-0.45*opts.armLen,0.012);
+    arms[1].add(handAnchor);
+    staffObj=new THREE.Group();
+    staffObj.position.set(0.42,0,0.05);
+    inner.add(staffObj);
+    staffObj.add(tube([[0.01,0,0],[-0.01,0.45,0],[0.01,0.82,0],[-0.005,1.18,0]],0.024,M.staffWood,20));
+    /* dedinhos segurando firme em volta do cajado, na altura da mao */
+    var grip=mesh(new THREE.TorusGeometry(0.042,0.021,10,18),M.body,0.005,0.38,0);
+    grip.rotation.x=Math.PI/2; staffObj.add(grip);
+    staffObj.add(ell(0.03,0.045,0.03,M.body,-0.035,0.415,0.032));
+    /* cipo enrolado no cajado, com folhinhas ao vento */
+    windLeaf(staffObj,0.03,0.78,0,0.7,-0.75,0.13,0.04,M.leafLight,0.7);
+    windLeaf(staffObj,-0.02,1.06,0,-0.8,-0.8,0.12,0.036,M.leaf,0.7);
+    /* lanterninha na ponta */
+    staffObj.add(ell(0.066,0.092,0.066,M.lamp,0,1.3,0));
+    staffObj.add(ell(0.105,0.045,0.105,M.cap,0,1.42,0));
+    staffObj.add(ell(0.028,0.028,0.028,M.staffWood,0,1.48,0));
+  }
+  /* roupinha de folhas bem feitinha, igual a do jogador: uma base
+     solida de folha por baixo (pra nunca aparecer buraco) e fileiras
+     de folhinhas sobrepostas por cima, juntinhas como telha, balancando
+     no vento. So as aldeas vestem, e a roupinha delas e longa, ate
+     pertinho dos pezinhos. Os homens nao vestem roupinha nenhuma, e
+     o Vo do cajado usa apenas a capa de verdade nas costas: tecido
+     curvo dos ombros ate embaixo, com forro, bainha de cipo, fecho
+     na frente e folhinhas por cima. */
+  var wearsDress=!!def.female, wearsCapeOnly=def.outfit==="capa";
+  if(wearsDress||wearsCapeOnly){
+    var leafMats=[M.leaf,M.leafLight,M.leafDark];
+    var accent=wearsDress?M.petal:null;
+    var belly=opts.belly;
+    /* base solida da roupinha, um tiquinho maior que o corpinho */
+    function garment(pts,mat){
+      var m=lathe(pts,mat||M.leafDark,32);
+      m.scale.set(belly,1,0.86*belly);
+      inner.add(m);
+      return m;
+    }
+    function trimRing(y,r,tubeR,mat){
+      var t=mesh(new THREE.TorusGeometry(r,tubeR||0.02,8,36),mat||M.vine,0,y,0);
+      t.rotation.x=Math.PI/2;
+      t.scale.set(belly,0.86*belly,1);
+      inner.add(t);
+      return t;
+    }
+    /* fileira de folhinhas sobrepostas, sem espaco entre elas:
+       a pontinha sempre pra fora, nunca pra dentro do corpinho */
+    function leafRow(count,y,radius,tilt,len,wid,offset,matShift,arcCenter,arcSpan,parent,yOff,ampMul){
+      for(var i=0;i<count;i++){
+        var a=arcSpan?arcCenter+(count===1?0:(i/(count-1)-0.5)*arcSpan)
+                     :i/count*Math.PI*2+offset;
+        var side=Math.abs(Math.sin(a));
+        var lenI=len*(1-0.42*Math.pow(side,6))*(0.93+((i*37+matShift*11)%10)*0.014);
+        var widI=wid*(0.94+((i*53+matShift*7)%10)*0.012);
+        var mat=(accent&&i%6===3)?accent:leafMats[(i*7+matShift*3)%3];
+        outfitLeaves.push({parent:parent||inner,mat:mat,
+          x:Math.sin(a)*radius*belly,y:y+(yOff||0),
+          z:Math.cos(a)*radius*0.86*belly,ang:a,tilt:tilt,
+          len:lenI,wid:widI,phase:rand(0,7),amp:0.62*(ampMul||1)});
+      }
+    }
+    /* parte de cima da roupinha das aldeas: base solida do peitinho
+       ate a cintura, com golinha de cipo. O Vo nao usa nada disso,
+       so a capa. */
+    if(wearsDress){
+      garment([[0.235,0.435],[0.285,0.45],[0.283,0.50],[0.252,0.58],[0.205,0.68],
+        [0.172,0.77],[0.155,0.845],[0.128,0.875],[0.10,0.86]],M.leaf);
+      trimRing(0.862,0.142,0.019,M.vine);
+    }
+    /* fileiras de folhas da parte de cima da roupinha das aldeas */
+    function tunicRows(matShift){
+      var rows=[[0.85,0.17,-0.45,0.15,16,0.056],[0.79,0.19,-0.36,0.16,17,0.06],
+        [0.72,0.22,-0.38,0.165,18,0.064],[0.65,0.25,-0.42,0.16,19,0.066]];
+      rows.forEach(function(row,ri){
+        leafRow(row[4],row[0],row[1],row[2],row[3],row[5],ri*0.19,matShift+ri);
+      });
+    }
+    function belt(){
+      trimRing(0.512,0.293,0.026,M.vine);
+      var buckle=ell(0.045,0.045,0.032,M.bead,0,0.505,0.30*belly);
+      buckle.castShadow=false; inner.add(buckle);
+      inner.add(tube([[0.055,0.50,0.27*belly],[0.075,0.42,0.30*belly],
+        [0.065,0.355,0.295*belly]],0.014,M.vine,10));
+      outfitLeaves.push({parent:inner,mat:M.leafLight,x:0.065,y:0.37,
+        z:0.30*belly,ang:0.25,tilt:-0.5,len:0.13,wid:0.045,phase:rand(0,7),amp:0.9});
+    }
+    /* parte de baixo longa e rodada da roupinha: cone solido de
+       folha + fileiras sobrepostas, juntinhas ate a bainha */
+    function skirt(hemY,hemR,flare){
+      function skirtR(y){
+        var t=Math.max(0,Math.min(1,(0.53-y)/(0.53-hemY)));
+        return lerp(0.29,hemR,Math.pow(t,0.8))+Math.sin(t*Math.PI)*0.012;
+      }
+      var pts=[[0.235,0.545]];
+      [0,0.22,0.45,0.68,0.86,1].forEach(function(t){
+        pts.push([skirtR(lerp(0.53,hemY,t)),lerp(0.53,hemY,t)]);
+      });
+      pts.push([hemR-0.055,hemY-0.012],[hemR-0.10,hemY+0.035]);
+      garment(pts,M.leafDark);
+      trimRing(hemY+0.028,hemR-0.004,0.018,M.vine);
+      for(var ri=0;ri<5;ri++){
+        var t=ri/4, y=lerp(0.52,hemY+0.12,t);
+        leafRow(19+ri,y,skirtR(y)+0.014,-(0.30+flare*t),0.18,0.068,ri*0.17,ri+1);
+      }
+    }
+    /* capa de verdade: tecido curvo abracando as costas dos ombros
+       ate embaixo, com forro clarinho, bainha e laterais de cipo,
+       fecho de frutinha na frente e folhinhas sobrepostas por cima */
+    function cape(hemY,hemR,longCape){
+      var pivot=new THREE.Group();
+      pivot.position.y=0.87;
+      inner.add(pivot);
+      function capeY(t){ return lerp(0.90,hemY,t); }
+      function capeR(t){
+        return lerp(0.15,hemR,Math.pow(t,0.75))+Math.sin(t*Math.PI)*0.02;
+      }
+      var arc=2.96, cols=28, rowsN=8;
+      var pos=[], idx=[];
+      for(var rI=0;rI<=rowsN;rI++){
+        var t=rI/rowsN, y=capeY(t)-0.87, r=capeR(t);
+        for(var cI=0;cI<=cols;cI++){
+          var a=Math.PI-arc/2+arc*cI/cols;
+          pos.push(Math.sin(a)*r*belly,y,Math.cos(a)*r*0.86*belly);
+        }
+      }
+      for(var rJ=0;rJ<rowsN;rJ++){
+        for(var cJ=0;cJ<cols;cJ++){
+          var v0=rJ*(cols+1)+cJ, v1=v0+1, v2=v0+cols+1, v3=v2+1;
+          idx.push(v0,v2,v1,v1,v2,v3);
+        }
+      }
+      var geo=new THREE.BufferGeometry();
+      geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      var capeMat=M.leafDark.clone(); capeMat.side=THREE.DoubleSide;
+      var cloth=mesh(geo,capeMat,0,0,0);
+      pivot.add(cloth);
+      var liningMat=M.leaf.clone(); liningMat.side=THREE.DoubleSide;
+      var lining=mesh(geo,liningMat,0,0.004,0);
+      lining.scale.set(0.962,1,0.962);
+      lining.castShadow=false;
+      pivot.add(lining);
+      /* bainha e laterais de cipo, desenhando o contorno da capa */
+      var hemPts=[];
+      for(var hI=0;hI<=14;hI++){
+        var ha=Math.PI-arc/2+arc*hI/14;
+        hemPts.push([Math.sin(ha)*(hemR+0.004)*belly,hemY-0.87,
+          Math.cos(ha)*(hemR+0.004)*0.86*belly]);
+      }
+      pivot.add(tube(hemPts,0.02,M.vine,36));
+      [-1,1].forEach(function(sd){
+        var edgePts=[];
+        for(var eI=0;eI<=6;eI++){
+          var et=eI/6, ea=Math.PI+sd*arc/2, er=capeR(et)+0.004;
+          edgePts.push([Math.sin(ea)*er*belly,capeY(et)-0.87,
+            Math.cos(ea)*er*0.86*belly]);
+        }
+        pivot.add(tube(edgePts,0.017,M.vine,18));
+      });
+      /* folhinhas sobrepostas cobrindo a capa inteira, sem buraco */
+      var leafTs=longCape?[0.07,0.27,0.47,0.67,0.85]:[0.09,0.36,0.63,0.86];
+      leafTs.forEach(function(t,ri){
+        var r=capeR(t)+0.016;
+        var count=Math.max(9,Math.round(2.85*r/0.095));
+        leafRow(count,capeY(t),r,-(0.30+0.14*t),longCape?0.19:0.175,0.068,
+          0,ri+2,Math.PI,2.85,pivot,-0.87,1.6); /* capa balanca mais que tudo */
+      });
+      /* cordinha com fecho de frutinha segurando a capa na frente */
+      inner.add(tube([[-0.145*belly,0.862,0.015],[-0.085*belly,0.822,0.115*belly],
+        [0,0.81,0.132*belly],[0.085*belly,0.822,0.115*belly],
+        [0.145*belly,0.862,0.015]],0.016,M.vine,20));
+      var clasp=ell(0.042,0.042,0.034,M.bead,0,0.808,0.138*belly);
+      clasp.castShadow=false; inner.add(clasp);
+      outfitLeaves.push({parent:inner,mat:M.leafLight,x:-0.045*belly,y:0.80,
+        z:0.125*belly,ang:-0.4,tilt:-0.45,len:0.12,wid:0.042,phase:rand(0,7),amp:0.95});
+      outfitLeaves.push({parent:inner,mat:M.leaf,x:0.045*belly,y:0.80,
+        z:0.125*belly,ang:0.4,tilt:-0.45,len:0.12,wid:0.042,phase:rand(0,7),amp:0.95});
+      /* a capa inteira balanca de leve no vento, a partir dos ombros */
+      windLeaves.push({g:pivot,bx:0.10,phase:rand(0,7),amp:0.55,minX:0.02});
+    }
+    if(wearsDress){
+      /* aldeas: roupinha longa de folhas, ate pertinho dos pezinhos */
+      tunicRows(def.dressShift||0);
+      skirt(def.dressHem||0.11,def.dressR||0.40,def.dressFlare||0.20);
+      belt();
+    }else{
+      /* Vo Micelio, o do cajado: apenas a capa longa nas costas,
+         sem roupinha por baixo */
+      cape(0.12,0.45,true);
+    }
+  }
+  /* junta as folhinhas da roupinha por cor, desenhadas de uma vez so */
+  var leafInstances=[];
+  (function(){
+    var groups={};
+    outfitLeaves.forEach(function(rec){
+      var key=rec.parent.uuid+"|"+rec.mat.uuid;
+      if(!groups[key]) groups[key]={parent:rec.parent,mat:rec.mat,records:[]};
+      groups[key].records.push(rec);
+    });
+    Object.keys(groups).forEach(function(key){
+      var grp=groups[key];
+      var im=new THREE.InstancedMesh(A_VILLAGER_LEAF_GEO,grp.mat,grp.records.length);
+      im.castShadow=false; im.receiveShadow=true; im.frustumCulled=false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      grp.parent.add(im);
+      /* pose inicial ja certinha, antes do primeiro balanco */
+      var dummy=new THREE.Object3D(),leafM=new THREE.Matrix4();
+      grp.records.forEach(function(rec,i){
+        dummy.position.set(rec.x,rec.y,rec.z);
+        dummy.rotation.set(rec.tilt,rec.ang,0,'YXZ');
+        dummy.scale.set(1,1,1);
+        dummy.updateMatrix();
+        leafM.compose(new THREE.Vector3(0,-rec.len/2+0.03,0),
+          new THREE.Quaternion(),new THREE.Vector3(rec.wid,rec.len/2,0.05));
+        dummy.matrix.multiply(leafM);
+        im.setMatrixAt(i,dummy.matrix);
+      });
+      im.instanceMatrix.needsUpdate=true;
+      leafInstances.push({mesh:im,records:grp.records});
+    });
+  })();
+  /* cabecinha escondida na sombra do chapeu, so os olhinhos */
   var head=new THREE.Group(); head.position.set(0,0.9,0.01); inner.add(head);
-  A_ell(head,bodyMat,0,0,0,0.1196,0.1365,0.117);
+  head.add(ell(0.1196,0.1365,0.117,M.body,0,0,0));
   var eyes=[];
   [-1,1].forEach(function(side){
     var eg=new THREE.Group(); eg.position.set(side*0.05,0,0.115); head.add(eg);
-    A_ell(eg,eyeMat,0,0,0,0.021,0.021,0.0105).castShadow=false;
-    A_ell(eg,A_mat(0xffffff,{rough:0.1,tone:false,emissive:0xffffff,ei:0.7}),
-      0.007,0.008,0.009,0.006,0.006,0.003).castShadow=false;
+    var e1=ell(0.021,0.021,0.0105,M.eye,0,0,0); e1.castShadow=false; eg.add(e1);
+    var e2=ell(0.006,0.006,0.003,M.shine,0.007,0.008,0.009); e2.castShadow=false; eg.add(e2);
     eyes.push(eg);
-    A_ell(head,cheekMat,side*0.085,-0.055,0.095,0.032,0.0224,0.0128).castShadow=false;
+    if(opts.bochechas){
+      var ch=ell(0.032,0.0224,0.0128,M.cheek,side*0.085,-0.055,0.095);
+      ch.castShadow=false; head.add(ch);
+    }
   });
-  /* chapéu com lamelas: disco de lamelas + copa achatada com
-     pontinha e bolinhas brancas deitadas na curva da copa */
+  /* chapeu com lamelas: disco de lamelas + copa com pontinha e
+     bolinhas brancas deitadas na curva da copa */
   var capG=new THREE.Group(); capG.position.y=0.1; head.add(capG);
-  var gills=piece(capG,new THREE.CylinderGeometry(0.05,0.3,0.09,28),gillMat,0,0,0);
-  gills.scale.z=0.94;
+  var gills=lathe([[0.001,-0.045],[0.19,-0.045],[0.285,-0.012],[0.3,0.028],[0.18,0.05],[0.001,0.052]],M.gill,30);
+  gills.scale.z=0.94; capG.add(gills);
   var dome=piece(capG,
     new THREE.SphereGeometry(0.32,36,20,0,Math.PI*2,0,Math.PI*0.55),
-    capMat,0,0.015,0);
-  dome.scale.set(1,0.72,0.94);
-  var tip=piece(capG,new THREE.ConeGeometry(0.05,0.11,14),capMat,0,0.25,0);
-  tip.rotation.z=0.12;
-  /* folhinha verde espetada na copa, como alguns aldeões da vila */
-  var leaf=piece(capG,new THREE.ConeGeometry(0.09,0.26,10),leafMat,0.25,0.17,0.04);
-  leaf.rotation.z=-0.95; leaf.scale.z=0.35;
+    M.cap,0,0.015,0);
+  dome.scale.set(1,0.72*opts.capHeight,0.94);
+  var tip=ell(0.046,0.088,0.046,M.cap,0,0.02+0.23*opts.capHeight,0);
+  tip.rotation.z=0.12; capG.add(tip);
+  if(opts.folhinha){
+    windLeaf(capG,0.2,0.12+0.07*opts.capHeight,0.04,0.35,1.15,0.24,0.052,M.leaf);
+  }
+  if(opts.flor){
+    var flower=new THREE.Group();
+    flower.position.set(-0.23,0.1+0.06*opts.capHeight,0.13);
+    flower.rotation.set(-0.45,0,0.35);
+    for(var fp=0;fp<5;fp++){
+      var fa=fp/5*Math.PI*2;
+      flower.add(ell(0.038,0.038,0.014,M.petal,Math.cos(fa)*0.045,Math.sin(fa)*0.045,0));
+    }
+    flower.add(ell(0.028,0.028,0.02,M.flowerCenter,0,0,0.012));
+    capG.add(flower);
+  }
   [[0.4,0.1,0.05],[1.5,0.2,0.058],[2.6,0.13,0.042],[3.6,0.23,0.05],
    [4.7,0.16,0.055],[5.6,0.21,0.04],[0.9,0.24,0.045],[5.1,0.07,0.038]
   ].forEach(function(sp){
     var sa=sp[0],sr=sp[1],ss=sp[2];
-    A_ell(capG,spotMat,Math.cos(sa)*sr,
-      0.015+Math.sqrt(0.32*0.32-sr*sr)*0.72+0.004,Math.sin(sa)*sr*0.94,
-      ss,ss*0.35,ss).castShadow=false;
+    var spot=ell(ss,ss*0.35,ss,M.spot,Math.cos(sa)*sr,
+      0.015+Math.sqrt(0.32*0.32-sr*sr)*0.72*opts.capHeight+0.004,Math.sin(sa)*sr*0.94);
+    spot.castShadow=false; capG.add(spot);
   });
   return {group:g,body:body,head:head,neck:head,muzzle:head,legs:legs,
-    ears:[],eyes:eyes,tail:null,wings:wings,extra:{villager:true}};
+    ears:[],eyes:eyes,tail:null,wings:arms,
+    extra:{villager:true,inner:inner,windLeaves:windLeaves,
+      leafInstances:leafInstances,staffObj:staffObj,handAnchor:handAnchor,
+      armSpread:0.46+0.08*opts.belly,phase:rand(0,7)}};
 }
-
+/* folhinhas da roupinha, da capa e dos acessorios balancando no
+   vento, com rajadas: cada folha tem seu ritmo e nenhuma
+   atravessa o corpinho. O cajado fica sempre em pe, com a
+   maozinha segurando no ponto certo. */
+var _vLeafDummy=null,_vLeafM=null,_vLeafP=null,_vLeafS=null,_vLeafQ=null;
+var _vHandWorld=null;
+function A_updateVillagerWind(p,t){
+  var ex=p.extra;
+  if(!ex||!ex.windLeaves)return;
+  var gust=0.95+0.55*Math.sin(t*0.7+ex.phase)+0.3*Math.sin(t*1.9+ex.phase*2);
+  /* folhinha so balanca com a vila perto da camera e em frames
+     alternados: visual igual, sem esquentar o celular */
+  ex.leafTick=(ex.leafTick||0)+1;
+  var nearCam=typeof camera==='undefined'||!camera||
+    p.group.position.distanceToSquared(camera.position)<3600;
+  if(nearCam&&ex.leafTick%2===0&&ex.leafInstances&&ex.leafInstances.length){
+    if(!_vLeafDummy){
+      _vLeafDummy=new THREE.Object3D(); _vLeafM=new THREE.Matrix4();
+      _vLeafP=new THREE.Vector3(); _vLeafS=new THREE.Vector3();
+      _vLeafQ=new THREE.Quaternion();
+    }
+    ex.leafInstances.forEach(function(li){
+      li.records.forEach(function(rec,i){
+        /* balanco bem forte no vento; a pontinha sempre pra
+           fora, nunca pra dentro do corpinho */
+        var fx=Math.min(-0.05,rec.tilt+(Math.sin(t*3.1+rec.phase)*0.30+
+          Math.sin(t*5.4+rec.phase*1.7)*0.14)*gust*rec.amp);
+        var fz=Math.sin(t*2.6+rec.phase*1.3)*0.24*gust*rec.amp;
+        _vLeafDummy.position.set(rec.x,rec.y,rec.z);
+        _vLeafDummy.rotation.set(fx,rec.ang,fz,'YXZ');
+        _vLeafDummy.scale.set(1,1,1);
+        _vLeafDummy.updateMatrix();
+        _vLeafP.set(0,-rec.len/2+0.03,0);
+        _vLeafS.set(rec.wid,rec.len/2,0.05);
+        _vLeafM.compose(_vLeafP,_vLeafQ,_vLeafS);
+        _vLeafDummy.matrix.multiply(_vLeafM);
+        li.mesh.setMatrixAt(i,_vLeafDummy.matrix);
+      });
+      li.mesh.instanceMatrix.needsUpdate=true;
+    });
+  }
+  if(nearCam)ex.windLeaves.forEach(function(l){
+    var amp=l.amp==null?1:l.amp;
+    l.g.rotation.x=l.bx+(Math.sin(t*3.1+l.phase)*0.30+Math.sin(t*5.4+l.phase*1.7)*0.14)*gust*amp;
+    if(l.minX!==undefined)l.g.rotation.x=Math.max(l.minX,l.g.rotation.x);
+    l.g.rotation.z=Math.sin(t*2.6+l.phase*1.3)*0.24*gust*amp;
+  });
+  if(ex.staffObj&&ex.handAnchor){
+    if(!_vHandWorld)_vHandWorld=new THREE.Vector3();
+    ex.handAnchor.getWorldPosition(_vHandWorld);
+    ex.inner.updateWorldMatrix(true,false);
+    var handLocal=ex.inner.worldToLocal(_vHandWorld);
+    ex.staffObj.position.set(handLocal.x+0.015,handLocal.y-0.38,handLocal.z+0.01);
+    ex.staffObj.rotation.set(0,0,0);
+  }
+}
 var stemMat=A_mat(0x4c7c38,{rough:1,tone:false}); /* caule da florzinha da borboleta */
 /* embrulha uma peca (cabeca, rabo, asa, orelha) num grupo com
    rotacao zerada: a pose aprovada fica dentro, e a animacao do
@@ -12837,6 +13228,7 @@ function A_updateLife(dt){
     e.lastX=g.position.x; e.lastZ=g.position.z;
     var move=e.move,run=Math.max(0,Math.min(1,move*1.6-0.45));
     if(p.extra&&p.extra.sway)A_updateSway(p,elapsed+e.phase,move,run);
+    if(p.extra&&p.extra.villager)A_updateVillagerWind(p,elapsed+e.phase);
     /* joelho dobra quando a perna balanca pra frente */
     (p.legs||[]).forEach(function(l){
       if(!l.knee)return;
@@ -14109,13 +14501,1621 @@ function updateAnimalCombat(dt){
 
 
 
+
+/* ---------- casinhas cogumelo aprovadas (arquivo separado) ----------
+   As 6 casinhas gordinhas que o Paulo aprovou, no mesmo estilo dos
+   animais: caule liso de perfil continuo, chapeu grande de borda
+   enrolada com lamelas, porta dupla em arco com escadinha de pedra,
+   janelinhas acesas, chamine tortinha com fumacinha. Os aldeoes
+   entram e saem pela porta de verdade e patrulham a floresta. */
+var villageHouses=[];   /* casinhas com dono: porta, dono e animacao */
+var H_avoidCircles=[];  /* troncos das casinhas: aldeao nao atravessa */
+function H_angDiff(a,b){ return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
+
+/* ============ casinhas cogumelo gordinhas ============ */
+/* Mesmo acabamento dos animais: corpo liso de perfil contínuo
+   (lathe esculpido), textura pintada, sem caixa nem bola empilhada.
+   Caule bem gordinho com barriguinha, chapéu grande de borda
+   enrolada com lamelas por baixo, portinha em arco de madeira e
+   janelinhas redondas e em arco acesas por dentro. */
+var H_winGlowMats=[], H_lanternGlows=[];
+/* casas maiores: 1,38x a escala anterior (porta de 1,34 vira 1,85) */
+var H_SCALE=1.38;
+var H_furCache={};
+function H_cachedFur(hex,seedN){
+  var key=hex+"_"+seedN;
+  if(!H_furCache[key]) H_furCache[key]=A_furMat(hex,{seed:seedN});
+  return H_furCache[key];
+}
+function H_stemMat(){
+  var m=H_cachedFur("#f4e7c8",503);
+  m.map.repeat.set(3,1);
+  m.emissive=new THREE.Color(0x55452e);
+  m.emissiveIntensity=0.34;
+  return m;
+}
+function H_capMat(hex,seedN){
+  var m=H_cachedFur(hex,seedN||511);
+  m.roughness=0.58;
+  m.emissive=new THREE.Color(hex);
+  m.emissiveIntensity=0.16;
+  m.map.repeat.set(3,1);
+  return m;
+}
+var H_woodTex=null;
+function H_woodMat(){
+  if(!H_woodTex){
+    A_seed=521;
+    H_woodTex=A_canvasTex(256,function(x,s){
+      x.fillStyle="#8a5c36"; x.fillRect(0,0,s,s);
+      var pw=s/4;
+      for(var p=0;p<4;p++){
+        x.fillStyle=A_shade("#8a5c36",Math.round((A_rnd()-0.5)*26));
+        x.fillRect(p*pw,0,pw,s);
+        x.strokeStyle="rgba(52,32,16,0.85)"; x.lineWidth=3;
+        x.beginPath(); x.moveTo(p*pw,0); x.lineTo(p*pw,s); x.stroke();
+        x.lineCap="round";
+        for(var j=0;j<26;j++){
+          var gx=p*pw+4+A_rnd()*(pw-8);
+          x.strokeStyle=A_rnd()>0.5?"rgba(60,38,18,0.35)":"rgba(214,164,110,0.30)";
+          x.lineWidth=1.4;
+          x.beginPath(); x.moveTo(gx,-4);
+          x.bezierCurveTo(gx+(A_rnd()-0.5)*7,s*0.33,gx+(A_rnd()-0.5)*7,s*0.66,gx+(A_rnd()-0.5)*5,s+4);
+          x.stroke();
+        }
+        var kx=p*pw+pw*(0.3+A_rnd()*0.4), ky=A_rnd()*s;
+        x.strokeStyle="rgba(52,32,16,0.55)"; x.lineWidth=2;
+        x.beginPath(); x.ellipse(kx,ky,4.5,7,0,0,7); x.stroke();
+        x.beginPath(); x.ellipse(kx,ky,2,3.4,0,0,7); x.stroke();
+      }
+    });
+  }
+  var m=A_mat(0xffffff,{map:H_woodTex,rough:0.85});
+  return m;
+}
+var H_gillTex=null;
+function H_gillMat(){
+  if(!H_gillTex){
+    H_gillTex=A_canvasTex(256,function(x,s){
+      x.fillStyle="#e9d6ae"; x.fillRect(0,0,s,s);
+      for(var i=0;i<64;i++){
+        x.strokeStyle=i%2?"rgba(140,104,62,0.55)":"rgba(120,86,48,0.75)";
+        x.lineWidth=i%2?1.6:2.6;
+        x.beginPath(); x.moveTo(i/64*s,0); x.lineTo(i/64*s,s); x.stroke();
+      }
+      var g=x.createLinearGradient(0,0,0,s);
+      g.addColorStop(0,"rgba(120,86,48,0.35)");
+      g.addColorStop(0.5,"rgba(120,86,48,0)");
+      g.addColorStop(1,"rgba(255,246,220,0.25)");
+      x.fillStyle=g; x.fillRect(0,0,s,s);
+    });
+    H_gillTex.repeat.set(4,1);
+  }
+  return A_mat(0xffffff,{map:H_gillTex,rough:0.95,double:true});
+}
+var H_chimneyTex=null;
+function H_chimneyMat(){
+  if(!H_chimneyTex){
+    A_seed=537;
+    H_chimneyTex=A_canvasTex(256,function(x,s){
+      x.fillStyle="#e9d6ae"; x.fillRect(0,0,s,s);
+      for(var i=0;i<70;i++){
+        var cx=A_rnd()*s, cy=A_rnd()*s, r=14+A_rnd()*36;
+        var g=x.createRadialGradient(cx,cy,0,cx,cy,r);
+        g.addColorStop(0,A_rnd()>0.5?"#f2e2bc":"#dcc294");
+        g.addColorStop(1,"rgba(0,0,0,0)");
+        x.globalAlpha=0.35; x.fillStyle=g;
+        x.beginPath(); x.arc(cx,cy,r,0,7); x.fill();
+      }
+      x.globalAlpha=1;
+      for(var band=0;band<8;band++){
+        x.fillStyle="rgba(146,110,66,0.34)";
+        x.fillRect(0,band*32+24,s,5);
+        x.fillStyle="rgba(255,246,220,0.5)";
+        x.fillRect(0,band*32+29,s,3);
+      }
+      x.lineCap="round";
+      for(var j=0;j<900;j++){
+        var px=A_rnd()*s, py=A_rnd()*s, len=5+A_rnd()*8;
+        x.strokeStyle=A_rnd()>0.5?"rgba(146,110,66,0.22)":"rgba(255,246,220,0.28)";
+        x.lineWidth=1.2;
+        x.beginPath(); x.moveTo(px,py); x.lineTo(px+(A_rnd()-0.5)*3,py+len); x.stroke();
+      }
+    });
+    H_chimneyTex.repeat.set(2,2);
+  }
+  var m=A_mat(0xffffff,{map:H_chimneyTex,rough:0.92});
+  m.transparent=false; m.opacity=1; m.depthWrite=true;
+  return m;
+}
+function H_smoothLathe(parent,material,profile,seg){
+  var curve=new THREE.SplineCurve(profile.map(function(p){
+    return new THREE.Vector2(Math.max(p[0],0.012),p[1]);
+  }));
+  var pts=curve.getPoints(24).map(function(p){
+    return new THREE.Vector2(Math.max(p.x,0.012),p.y);
+  });
+  var m=new THREE.Mesh(new THREE.LatheGeometry(pts,seg||30),material);
+  m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+/* perfil do caule gordinho: base larga, barriga, cintura suave */
+function H_stemProfile(h,r){
+  return [
+    [r*0.55,-0.06],[r*0.98,0.0],[r*1.10,h*0.07],[r*1.14,h*0.24],
+    [r*1.10,h*0.44],[r*1.0,h*0.64],[r*0.92,h*0.82],[r*0.86,h*0.95],
+    [r*0.72,h*1.02],[r*0.4,h*1.05]
+  ];
+}
+function H_stemRadiusAt(h,r,y){
+  var prof=H_stemProfile(h,r);
+  for(var i=1;i<prof.length;i++){
+    if(y<=prof[i][1]){
+      var a=prof[i-1],b=prof[i];
+      var t=(y-a[1])/Math.max(b[1]-a[1],0.0001);
+      return a[0]+(b[0]-a[0])*Math.max(0,Math.min(1,t));
+    }
+  }
+  return prof[prof.length-1][0];
+}
+/* perfil do chapéu: copa redonda, borda enrolando pra dentro */
+function H_capProfile(R,H){
+  return [
+    [0.02,H],[R*0.34,H*0.985],[R*0.6,H*0.9],[R*0.8,H*0.74],
+    [R*0.93,H*0.54],[R*1.0,H*0.34],[R*1.01,H*0.2],[R*0.96,H*0.1],
+    [R*0.84,H*0.045],[R*0.62,H*0.015],[R*0.36,0.0],[R*0.14,-H*0.01]
+  ];
+}
+function H_capTopY(R,H,rr){
+  var prof=H_capProfile(R,H);
+  for(var i=1;i<6;i++){
+    if(rr<=prof[i][0]){
+      var a=prof[i-1],b=prof[i];
+      var t=(rr-a[0])/Math.max(b[0]-a[0],0.0001);
+      return a[1]+(b[1]-a[1])*Math.max(0,Math.min(1,t));
+    }
+  }
+  return H*0.34;
+}
+function H_addCap(parent,capMat,R,H,y,seedN,spotCount){
+  var g=new THREE.Group(); g.position.y=y; parent.add(g);
+  var capMesh=H_smoothLathe(g,capMat,H_capProfile(R,H).slice().reverse());
+  capMesh.scale.z=0.95;
+  /* lamelas por baixo da borda */
+  var gills=H_smoothLathe(g,H_gillMat(),[
+    [R*0.16,-H*0.035],[R*0.4,-H*0.02],[R*0.66,H*0.005],
+    [R*0.86,H*0.04],[R*0.95,H*0.1]
+  ]);
+  gills.scale.z=0.95; gills.castShadow=false;
+  /* bolinhas creme deitadas na curva da copa */
+  var spotMat=A_mat(0xfff3da,{rough:0.85});
+  A_seed=seedN||601;
+  var n=spotCount!==undefined?spotCount:9+Math.floor(A_rnd()*4);
+  for(var i=0;i<n;i++){
+    var a=A_rnd()*Math.PI*2, rr=R*(0.18+A_rnd()*0.68);
+    var ss=R*(0.04+A_rnd()*0.055);
+    var sp=A_ell(g,spotMat,Math.cos(a)*rr,H_capTopY(R,H,rr)+ss*0.1,Math.sin(a)*rr*0.95,
+      ss,ss*0.34,ss*0.9);
+    sp.rotation.z=-Math.cos(a)*(rr/R)*0.75;
+    sp.rotation.x=Math.sin(a)*(rr/R)*0.75;
+    sp.castShadow=false;
+  }
+  return g;
+}
+function H_archShape(w,h){
+  var s=new THREE.Shape();
+  s.moveTo(-w/2,0);
+  s.lineTo(-w/2,h-w/2);
+  s.absarc(0,h-w/2,w/2,Math.PI,0,true);
+  s.lineTo(w/2,0);
+  s.lineTo(-w/2,0);
+  return s;
+}
+function H_archRing(parent,w,h,border,depth,material){
+  var ow=w+border*2, oh=h+border;
+  var outer=new THREE.Shape();
+  outer.moveTo(-ow/2,-0.08);
+  outer.lineTo(-ow/2,oh-ow/2);
+  outer.absarc(0,oh-ow/2,ow/2,Math.PI,0,true);
+  outer.lineTo(ow/2,-0.08);
+  outer.lineTo(-ow/2,-0.08);
+  var hole=new THREE.Path();
+  hole.moveTo(-w/2,0);
+  hole.lineTo(-w/2,h-w/2);
+  hole.absarc(0,h-w/2,w/2,Math.PI,0,true);
+  hole.lineTo(w/2,0);
+  hole.lineTo(-w/2,0);
+  outer.holes.push(hole);
+  var m=new THREE.Mesh(new THREE.ExtrudeGeometry(outer,
+    {depth:depth,bevelEnabled:true,bevelThickness:0.02,bevelSize:0.02,
+     bevelSegments:2,curveSegments:24}),material);
+  m.castShadow=true; m.receiveShadow=true;
+  parent.add(m); return m;
+}
+function H_roundWindow(parent,r,flowerBox){
+  var g=new THREE.Group(); parent.add(g);
+  /* plaquinha de madeira atrás: a janela assenta na parede sem
+     afundar no caule nem ficar flutuando nas bordas */
+  var back=new THREE.Mesh(new THREE.CircleGeometry(r+0.09,28),
+    A_mat(0x7a5636,{rough:0.9}));
+  back.position.z=-0.04; g.add(back);
+  var glowMat=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.55});
+  H_winGlowMats.push(glowMat);
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(r,28),glowMat);
+  disc.position.z=0.02; g.add(disc);
+  var frame=new THREE.Mesh(new THREE.TorusGeometry(r+0.02,r*0.24,12,32),H_woodMat());
+  frame.position.z=0.03; frame.castShadow=true; g.add(frame);
+  var barV=A_cap(g,H_woodMat(),0,0,0.06,r*0.09,r*1.7); barV.castShadow=false;
+  var barH=A_cap(g,H_woodMat(),0,0,0.06,r*0.09,r*1.7);
+  barH.rotation.z=Math.PI/2; barH.castShadow=false;
+  if(flowerBox) H_addFlowerBox(g,r);
+  return g;
+}
+function H_archWindow(parent,w,h,flowerBox){
+  var g=new THREE.Group(); parent.add(g);
+  var back=new THREE.Mesh(new THREE.ShapeGeometry(H_archShape(w+0.18,h+0.16),20),
+    A_mat(0x7a5636,{rough:0.9}));
+  back.position.set(0,-h/2-0.08,-0.04); g.add(back);
+  var glowMat=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.55});
+  H_winGlowMats.push(glowMat);
+  var pane=new THREE.Mesh(new THREE.ShapeGeometry(H_archShape(w,h),20),glowMat);
+  pane.position.set(0,-h/2,0.02); g.add(pane);
+  var arch=new THREE.Mesh(new THREE.TorusGeometry(w/2+0.015,w*0.13,12,28,Math.PI),H_woodMat());
+  arch.position.y=h/2-w/2; arch.position.z=0.03; arch.castShadow=true; g.add(arch);
+  [-1,1].forEach(function(side){
+    var post=A_cap(g,H_woodMat(),side*(w/2+0.015),-w/4,0.03,w*0.13,h-w/2);
+    post.castShadow=true;
+  });
+  var sill=A_ell(g,H_woodMat(),0,-h/2-0.02,0.08,w*0.68,w*0.13,w*0.3);
+  sill.castShadow=true;
+  var barV=A_cap(g,H_woodMat(),0,-h*0.06,0.06,w*0.07,h*0.78); barV.castShadow=false;
+  var barH=A_cap(g,H_woodMat(),0,-h*0.12,0.06,w*0.07,w*0.86);
+  barH.rotation.z=Math.PI/2; barH.castShadow=false;
+  if(flowerBox){
+    var fb=new THREE.Group(); fb.position.y=-h/2-0.06; g.add(fb);
+    H_addFlowerBox(fb,w*0.62);
+  }
+  return g;
+}
+function H_addFlowerBox(parent,r){
+  var g=new THREE.Group(); g.position.set(0,-r-0.1,0.15); parent.add(g);
+  var trough=A_ell(g,H_woodMat(),0,0,0,r*1.15,r*0.34,r*0.5);
+  trough.castShadow=true;
+  var leafMat=H_cachedFur("#5d8a3e",613);
+  var cols=[0xf28bb4,0xf7d774,0xffffff,0xc9a7eb,0xf49b7a];
+  A_seed=617;
+  for(var i=0;i<5;i++){
+    var fx=(i/4-0.5)*r*1.9;
+    A_ell(g,leafMat,fx,r*0.3,(A_rnd()-0.5)*r*0.4,r*0.3,r*0.22,r*0.3).castShadow=false;
+    var fl=A_ell(g,A_mat(cols[i%5],{rough:0.8}),fx+(A_rnd()-0.5)*0.05,r*0.52,r*0.18,
+      r*0.2,r*0.16,r*0.2);
+    fl.castShadow=false;
+    A_ell(g,A_mat(0xf7c948,{rough:0.7}),fx,r*0.6,r*0.3,r*0.09,r*0.07,r*0.09).castShadow=false;
+  }
+  return g;
+}
+function H_placeOnStem(win,h,r,angle,y,tilt){
+  var rr=H_stemRadiusAt(h,r,y);
+  /* centro um pouco pra fora da parede: moldura inteira visível,
+     nada de janela metade dentro do caule */
+  win.position.set(Math.sin(angle)*(rr+0.07),y,Math.cos(angle)*(rr*0.94+0.07));
+  win.rotation.order="YXZ";
+  win.rotation.y=angle;
+  win.rotation.x=tilt!==undefined?tilt:-0.06;
+}
+function H_babyMushroom(parent,x,z,s,capHex){
+  var g=new THREE.Group(); g.position.set(x,0,z); g.scale.setScalar(s); parent.add(g);
+  H_smoothLathe(g,H_stemMat(),H_stemProfile(0.42,0.17),28);
+  H_addCap(g,H_capMat(capHex,619),0.42,0.3,0.4,623,4);
+  return g;
+}
+function H_grassTuft(parent,x,z,s){
+  var g=new THREE.Group(); g.position.set(x,0,z); parent.add(g);
+  var mats=[A_mat(0x6da352,{rough:1}),A_mat(0x598c42,{rough:1})];
+  for(var i=0;i<3;i++){
+    var blade=A_drop(g,mats[i%2],(A_rnd()-0.5)*0.14,0,(A_rnd()-0.5)*0.14,
+      (0.26+A_rnd()*0.2)*s,0.045*s,0.45);
+    blade.rotation.z=(A_rnd()-0.5)*0.6;
+    blade.rotation.x=(A_rnd()-0.5)*0.45;
+    blade.castShadow=false;
+  }
+  return g;
+}
+
+function H_buildHouse(def){
+  var g=new THREE.Group();
+  var stemMat=H_stemMat();
+  var capMat=H_capMat(def.cap,def.seed);
+  var h=def.stemH, r=def.stemR, R=def.capR, H=def.capH;
+  var animated={smoke:[],leaves:[]};
+
+  /* caule gordinho de uma peça só */
+  var stem=H_smoothLathe(g,stemMat,H_stemProfile(h,r));
+  stem.scale.z=0.94;
+  /* sem barriguinha na frente: o perfil do caule já é bem gordinho
+     e um volume extra aqui cobria a porta e as janelas */
+
+  if(def.skirt){
+    /* saiote: segundo chapeuzinho em volta do caule */
+    H_addCap(g,capMat,r*1.72,H*0.52,h*0.7,def.seed+3,7);
+  }
+
+  /* chapéu grande */
+  var capY=h*0.94;
+  var capG=H_addCap(g,capMat,R,H,capY,def.seed+5);
+  animated.cap=capG;
+  if(def.tall){
+    /* pontinha de pagode no topo, como no desenho de referência */
+    A_drop(g,capMat,0,capY+H-0.1,0,0.62,0.22,1);
+    A_ell(g,A_mat(0xd9a441,{rough:0.4}),0,capY+H+0.5,0,0.07,0.07,0.07).castShadow=false;
+  }
+  if(!def.mini){
+    /* lanterninhas penduradas na beira do chapéu, dos dois lados da porta */
+    [-0.95,0.95].forEach(function(la){
+      var lg=new THREE.Group();
+      lg.position.set(Math.sin(la)*R*0.9,capY+H*0.22,Math.cos(la)*R*0.85);
+      g.add(lg);
+      A_cap(lg,H_woodMat(),0,-0.14,0,0.016,0.24).castShadow=false;
+      var hangGlow=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.7});
+      H_winGlowMats.push(hangGlow);
+      A_ell(lg,hangGlow,0,-0.4,0,0.1,0.12,0.1).castShadow=false;
+      var hangCap=new THREE.Group(); hangCap.position.y=-0.3; lg.add(hangCap);
+      H_addCap(hangCap,capMat,0.21,0.14,0,def.seed+17,0);
+      var hangHalo=A_glowSprite(0xffc46b,0.85,0);
+      hangHalo.position.y=-0.4; lg.add(hangHalo);
+      H_lanternGlows.push(hangHalo);
+    });
+  }
+
+  /* portinha dupla em arco, assentada na parede do caule:
+     moldura de pedra extrudada preenche o vão entre a porta e o
+     caule curvo, o interior escuro fica na frente da parede (atrás
+     da folha) e a escadinha de pedra desce alinhada da soleira */
+  var doorW=def.doorW||0.86, doorH=def.doorH||1.34;
+  var doorBaseR=H_stemRadiusAt(h,r,doorH*0.45);
+  var doorZ=doorBaseR*0.94-0.04;
+  var doorG=new THREE.Group();
+  doorG.position.set(0,def.mini?0.07:0.12,doorZ);
+  doorG.rotation.x=-0.06;
+  g.add(doorG);
+  var stoneMat=H_cachedFur("#a8a294",631);
+  var ringFrame=H_archRing(doorG,doorW+0.04,doorH+0.02,
+    def.mini?0.1:0.17,0.24,A_mat(0xb8a888,{rough:0.95}));
+  ringFrame.position.z=-0.16;
+  /* fundo escuro e luz de dentro, na frente da parede do caule */
+  var innerDark=new THREE.Mesh(new THREE.ShapeGeometry(H_archShape(doorW+0.08,doorH+0.04),20),
+    A_mat(0x2e1d10,{rough:1}));
+  innerDark.position.z=0.055; doorG.add(innerDark);
+  var innerGlowMat=A_mat(0xffc46b,{rough:1,emissive:0xff9a3e,ei:0.9,transparent:true,opacity:0});
+  var innerGlow=new THREE.Mesh(new THREE.ShapeGeometry(H_archShape(doorW+0.02,doorH),20),
+    innerGlowMat);
+  innerGlow.position.z=0.067; doorG.add(innerGlow);
+  animated.innerGlow=innerGlowMat;
+  /* folha da porta girando na dobradiça, inteira fora da parede */
+  var hinge=new THREE.Group(); hinge.position.set(-doorW/2,0,0.1); doorG.add(hinge);
+  var doorGeo=new THREE.ExtrudeGeometry(H_archShape(doorW,doorH),
+    {depth:0.07,bevelEnabled:true,bevelThickness:0.025,bevelSize:0.025,bevelSegments:3,curveSegments:24});
+  var door=new THREE.Mesh(doorGeo,H_woodMat());
+  door.position.x=doorW/2; door.castShadow=true; door.receiveShadow=true;
+  hinge.add(door);
+  animated.hinge=hinge;
+  /* janelinha redonda na porta */
+  var dw=H_roundWindow(hinge,0.15,false);
+  dw.position.set(doorW/2,doorH-0.34,0.1);
+  /* porta dupla: friso no meio e duas argolas, como na referência */
+  var seam=A_cap(hinge,A_mat(0x4e3319,{rough:0.9}),doorW/2,doorH*0.34,0.1,0.016,doorH*0.6);
+  seam.castShadow=false;
+  [-1,1].forEach(function(side){
+    var kx=doorW/2+side*0.12;
+    A_ell(hinge,A_mat(0xd9a441,{rough:0.35}),kx,doorH*0.44,0.11,0.045,0.045,0.045).castShadow=false;
+    var ring=new THREE.Mesh(new THREE.TorusGeometry(0.06,0.014,10,24),
+      A_mat(0xd9a441,{rough:0.35}));
+    ring.position.set(kx,doorH*0.44-0.09,0.12); hinge.add(ring);
+  });
+  /* moldura de madeira por cima da pedra */
+  var arch=new THREE.Mesh(new THREE.TorusGeometry(doorW/2+0.05,0.085,14,36,Math.PI),H_woodMat());
+  arch.position.y=doorH-doorW/2; arch.position.z=0.1; arch.castShadow=true; doorG.add(arch);
+  [-1,1].forEach(function(side){
+    var post=A_cap(doorG,H_woodMat(),side*(doorW/2+0.05),(doorH-doorW/2)/2,0.1,0.085,doorH-doorW/2);
+    post.castShadow=true;
+    A_ell(doorG,H_woodMat(),side*(doorW/2+0.05),doorH-doorW/2,0.1,0.1,0.1,0.1).castShadow=false;
+  });
+  /* escadinha de pedra: três degraus descendo da soleira,
+     encostados um no outro e fora da folha da porta */
+  var stepK=def.mini?0.5:1;
+  [[0.11,0.2,doorW+0.52,0.3,0],[0.07,0.52,doorW+0.74,0.34,0.03],
+   [0.04,0.86,doorW+0.98,0.38,-0.03]].forEach(function(st){
+    var topY=st[0]*stepK;
+    var step=A_ell(g,stoneMat,st[4],topY*0.42,doorZ+st[1]*(def.mini?0.8:1),
+      st[2]/2,topY*0.58,st[3]);
+    step.rotation.y=st[4]*1.6;
+  });
+
+  /* janelinhas no caule gordinho */
+  var w1=H_archWindow(g,0.46,0.72,true);
+  H_placeOnStem(w1,h,r,0.95,def.skirt?h*0.42:h*0.52);
+  var w2=H_roundWindow(g,0.27,false);
+  H_placeOnStem(w2,h,r,-1.05,def.skirt?h*0.46:h*0.62);
+  var w3=H_archWindow(g,0.4,0.62,false);
+  H_placeOnStem(w3,h,r,2.5,def.skirt?h*0.42:h*0.5);
+  var w4=H_roundWindow(g,0.22,true);
+  H_placeOnStem(w4,h,r,-2.4,def.skirt?h*0.44:h*0.58);
+  if(def.tall){
+    var w5=H_roundWindow(g,0.24,false);
+    H_placeOnStem(w5,h,r,0.15,h*0.8);
+  }
+
+  /* janelinha dormindo no chapéu */
+  if(!def.mini){
+    var dorm=new THREE.Group();
+    var da=0.72, dr=R*0.63;
+    dorm.position.set(Math.sin(da)*dr,capY+H_capTopY(R,H,dr)-0.18,Math.cos(da)*dr*0.95);
+    dorm.rotation.y=da; dorm.rotation.x=-0.28;
+    g.add(dorm);
+    H_smoothLathe(dorm,stemMat,H_stemProfile(0.44,0.27),32);
+    H_addCap(dorm,capMat,0.47,0.31,0.4,def.seed+7,4);
+    var dw2=H_roundWindow(dorm,0.145,false);
+    dw2.position.set(0,0.24,0.3);
+  }
+
+  /* chaminé tortinha de caule com chapeuzinho e fumacinha */
+  if(!def.mini){
+    var chimBase=new THREE.Vector3(-R*0.42,capY+H_capTopY(R,H,R*0.42)-0.18,-R*0.2);
+    A_taperedTube(g,H_chimneyMat(),[
+      [chimBase.x,chimBase.y,chimBase.z],
+      [chimBase.x-0.08,chimBase.y+0.42,chimBase.z],
+      [chimBase.x-0.2,chimBase.y+0.78,chimBase.z]
+    ],0.17,0.14);
+    var chimTop=new THREE.Group();
+    chimTop.position.set(chimBase.x-0.2,chimBase.y+0.8,chimBase.z);
+    g.add(chimTop);
+    H_addCap(chimTop,capMat,0.34,0.24,0,def.seed+9,0);
+    animated.smokeTop=new THREE.Vector3(chimBase.x-0.2,chimBase.y+1.12,chimBase.z);
+    for(var si=0;si<6;si++){
+      var puffMat=A_mat(0xffffff,{rough:1,transparent:true,opacity:0});
+      var puff=A_ell(g,puffMat,0,-10,0,0.16,0.13,0.16);
+      puff.castShadow=false; puff.receiveShadow=false;
+      puff.userData.phase=si/6;
+      animated.smoke.push(puff);
+    }
+  }
+
+  /* lanterninha do lado da porta */
+  var lant=new THREE.Group();
+  lant.position.set(doorW/2+1.18,0,doorZ+0.62);
+  g.add(lant);
+  var post=A_taperedTube(lant,H_woodMat(),[[0,0,0],[0.03,0.55,0],[0.1,1.02,0.02]],0.05,0.04);
+  post.castShadow=true;
+  var lampGlowMat=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.7});
+  H_winGlowMats.push(lampGlowMat);
+  A_ell(lant,lampGlowMat,0.12,1.14,0.03,0.13,0.15,0.13).castShadow=false;
+  var lampCap=new THREE.Group(); lampCap.position.set(0.12,1.26,0.03); lant.add(lampCap);
+  H_addCap(lampCap,capMat,0.3,0.2,0,def.seed+11,0);
+  var halo=A_glowSprite(0xffc46b,1.15,0.0);
+  halo.position.set(0.12,1.14,0.03); lant.add(halo);
+  H_lanternGlows.push(halo);
+
+  /* cipó subindo pela lateral direita, entre as janelas,
+     sem cruzar a porta nem cobrir vidro nenhum */
+  var vineMat=H_cachedFur("#4c7c38",641);
+  var vinePts=[];
+  for(var vi=0;vi<=5;vi++){
+    var va=1.5+vi*0.16, vy=0.15+vi*(h*0.13);
+    var vr=H_stemRadiusAt(h,r,vy)+0.03;
+    vinePts.push([Math.sin(va)*vr,vy,Math.cos(va)*(vr*0.94)]);
+  }
+  A_taperedTube(g,vineMat,vinePts,0.035,0.02).castShadow=false;
+  var leafMat=H_cachedFur("#5d8a3e",643);
+  A_seed=647;
+  for(var li=0;li<9;li++){
+    var la=1.5+li*0.09, ly=0.3+li*(h*(def.skirt?0.045:0.06));
+    var lr=H_stemRadiusAt(h,r,ly)+0.06;
+    var leaf=A_drop(g,leafMat,Math.sin(la)*lr,ly,Math.cos(la)*(lr*0.94),0.3,0.1,0.4);
+    leaf.rotation.y=la;
+    leaf.rotation.x=1.9+A_rnd()*0.5;
+    leaf.rotation.z=(A_rnd()-0.5)*0.8;
+    leaf.castShadow=false;
+    animated.leaves.push(leaf);
+  }
+
+  /* pedras, matinho, cogumelinhos bebês e caminhozinho,
+     tudo longe da porta, da escadinha e do caminho */
+  A_seed=def.seed+13;
+  for(var rk=0;rk<6;rk++){
+    var ra=A_rnd()*Math.PI*2;
+    if(Math.abs(H_angDiff(ra,Math.PI/2))<0.7) ra+=1.4;
+    var rock=A_ell(g,stoneMat,Math.cos(ra)*(r*1.24),0.07,Math.sin(ra)*(r*1.18),
+      0.16+A_rnd()*0.2,0.1+A_rnd()*0.1,0.15+A_rnd()*0.16);
+    rock.rotation.y=A_rnd()*3;
+  }
+  for(var ps=0;ps<4;ps++){
+    var pstone=A_ell(g,stoneMat,(A_rnd()-0.5)*0.24,0.025,doorZ+1.62+ps*0.68,
+      0.34-ps*0.03,0.05,0.27-ps*0.02);
+    pstone.rotation.y=A_rnd()*3; pstone.castShadow=false;
+  }
+  for(var gt=0;gt<5;gt++){
+    var ga=A_rnd()*Math.PI*2, gr=r*(1.25+A_rnd()*0.5);
+    if(Math.abs(H_angDiff(ga,Math.PI/2))<0.55) ga+=0.9;
+    H_grassTuft(g,Math.cos(ga)*gr,Math.sin(ga)*gr*0.95,1);
+  }
+  H_babyMushroom(g,-r*1.45,r*0.55,1,def.cap);
+  H_babyMushroom(g,r*1.5,-r*0.4,0.75,def.cap);
+  H_babyMushroom(g,-r*1.2,-r*0.95,0.6,"#c94f42");
+
+  /* lenhazinha empilhada do outro lado */
+  if(!def.mini){
+    var logs=new THREE.Group();
+    logs.position.set(-(doorW/2+0.82),0,doorZ-0.38);
+    logs.rotation.y=0.5; g.add(logs);
+    [[-0.16,0.11,0],[0.16,0.11,0.02],[0,0.3,0]].forEach(function(lp){
+      var log=A_cap(logs,H_woodMat(),lp[0],lp[1],lp[2],0.11,0.5);
+      log.rotation.x=Math.PI/2;
+      A_ell(logs,A_mat(0xe6cf9e,{rough:0.9}),lp[0],lp[1],lp[2]+0.36,0.1,0.1,0.03).castShadow=false;
+    });
+  }
+
+  if(!def.mini){
+    /* barrilzinho encostado do lado da porta, como no desenho */
+    var barrel=new THREE.Group();
+    barrel.position.set(doorW/2+0.95,0,doorZ+0.18);
+    barrel.rotation.y=0.4; g.add(barrel);
+    H_smoothLathe(barrel,H_woodMat(),
+      [[0.16,0],[0.26,0.05],[0.3,0.28],[0.26,0.51],[0.17,0.56]],24);
+    A_ell(barrel,A_mat(0xe6cf9e,{rough:0.9}),0,0.555,0,0.175,0.03,0.175).castShadow=false;
+    [0.14,0.42].forEach(function(by){
+      var band=new THREE.Mesh(new THREE.TorusGeometry(0.288,0.018,10,28),
+        A_mat(0x5a4632,{rough:0.6}));
+      band.rotation.x=Math.PI/2; band.position.y=by; barrel.add(band);
+    });
+  }
+
+  if(def.kids){
+    /* casinhas filhas encostadas, iguais à mãe em miniatura */
+    var kid1=H_buildHouse({cap:def.cap,seed:def.seed+21,stemH:1.25,stemR:0.72,
+      capR:1.35,capH:0.78,doorW:0.56,doorH:0.86,mini:true});
+    kid1.group.position.set(-2.35,0,0.55); kid1.group.rotation.y=0.55;
+    g.add(kid1.group);
+    var kid2=H_buildHouse({cap:"#c94f42",seed:def.seed+31,stemH:1.0,stemR:0.6,
+      capR:1.12,capH:0.66,doorW:0.5,doorH:0.74,mini:true});
+    kid2.group.position.set(2.4,0,-0.35); kid2.group.rotation.y=-0.7;
+    g.add(kid2.group);
+    kid1.animated.group=kid1.group; kid2.animated.group=kid2.group;
+    animated.kids=[kid1.animated,kid2.animated];
+  }
+
+  animated.doorZ=doorZ; animated.doorW=doorW; animated.doorH=doorH;
+  return {group:g,animated:animated};
+}
+
+/* portas, janelinhas, lanternas e fumacinhas das casinhas */
+function H_updateHouses(dt){
+  var fire=nightW;
+  H_winGlowMats.forEach(function(m){ m.emissiveIntensity=0.45+fire*1.7; });
+  H_lanternGlows.forEach(function(halo){ halo.material.opacity=fire*0.75; });
+  villageHouses.forEach(function(hs){
+    hs.doorAngle+=(hs.doorTarget-hs.doorAngle)*(1-Math.exp(-dt*4.2));
+    if(hs.hinge)hs.hinge.rotation.y=hs.doorAngle;
+    if(hs.innerGlow)
+      hs.innerGlow.opacity=Math.min(1,Math.abs(hs.doorAngle)/1.85)*(0.55+fire*0.45);
+    if(hs.cap)hs.cap.rotation.z=Math.sin(elapsed*0.6+hs.x)*0.006;
+    (hs.leaves||[]).forEach(function(leaf,i){
+      leaf.rotation.z=Math.sin(elapsed*1.7+i*1.3+hs.z)*0.14;
+    });
+    (hs.smoke||[]).forEach(function(puff){
+      var u=puff.userData,top=hs.smokeTop;
+      if(!top)return;
+      var t=(elapsed*0.14+u.phase)%1;
+      puff.position.set(
+        top.x+Math.sin(t*5+u.phase*9)*0.14-t*0.55,
+        top.y+t*1.7,
+        top.z+Math.cos(t*4+u.phase*7)*0.1);
+      var s=0.55+t*1.5;
+      puff.scale.set(0.16*s,0.13*s,0.16*s);
+      puff.material.opacity=Math.sin(t*Math.PI)*0.34;
+    });
+  });
+}
+/* aldeao contorna o tronco das casinhas e o cogumelo da pracinha,
+   sem atravessar parede nenhuma (menos entrando na propria casa) */
+function H_avoidHouses(v){
+  for(var i=0;i<H_avoidCircles.length;i++){
+    var c=H_avoidCircles[i];
+    if(c.dyn&&v.patrol)continue;
+    var dx=v.x-c.x,dz=v.z-c.z,d=Math.hypot(dx,dz);
+    if(d<c.r&&d>0.001){ v.x=c.x+dx/d*c.r; v.z=c.z+dz/d*c.r; }
+  }
+}
+function H_walkTo(v,x,z,speed,dt){
+  var dx=x-v.x,dz=z-v.z,d=Math.hypot(dx,dz);
+  if(d>0.02){
+    v.heading=angleLerp(v.heading,Math.atan2(dx,dz),1-Math.exp(-6*dt));
+    var step=Math.min(d,speed*dt);
+    v.x+=dx/d*step; v.z+=dz/d*step;
+  }
+  return d;
+}
+/* entrar e sair da casinha pela porta: anda ate a frente da porta,
+   a portinha abre, ele entra, a porta fecha. De manha o contrario. */
+function H_homeMove(v,dt){
+  var hs=v.home;
+  if(!hs){ v.homeState=null; return false; }
+  if(v.homeState==='toDoor'){
+    hs.doorTarget=0;
+    var d=H_walkTo(v,hs.outX,hs.outZ,(nightW>0.55?2.15:1.6)*v.scale+0.25,dt);
+    if(d<0.32){ v.homeState='entering'; hs.doorTarget=-1.85; }
+    return d>=0.32;
+  }
+  if(v.homeState==='entering'){
+    hs.doorTarget=-1.85;
+    if(hs.doorAngle>-1.15){ /* espera a portinha abrir */
+      v.heading=angleLerp(v.heading,Math.atan2(hs.doorX-v.x,hs.doorZ-v.z),
+        1-Math.exp(-6*dt));
+      return false;
+    }
+    var d2=H_walkTo(v,hs.inX,hs.inZ,1.05*v.scale+0.2,dt);
+    if(d2<0.28){
+      v.homeState='inside'; v.homeLeave=false;
+      hs.doorTarget=0;
+      v.g.visible=false; if(v.blob)v.blob.visible=false;
+      if(v.homeSleep)v.sleeping=true; else v.inside=true;
+      v.homeT=v.homeSleep?9999:rand(16,30);
+    }
+    return true;
+  }
+  if(v.homeState==='inside'){
+    if(!v.homeSleep){ v.homeT-=dt; if(v.homeT<=0)v.homeLeave=true; }
+    if(v.homeLeave){
+      v.homeState='exiting'; v.sleeping=false; v.inside=false;
+      v.x=hs.inX; v.z=hs.inZ;
+      v.g.visible=true; if(v.blob)v.blob.visible=true;
+      hs.doorTarget=-1.85;
+    }
+    return false;
+  }
+  if(v.homeState==='exiting'){
+    hs.doorTarget=-1.85;
+    if(hs.doorAngle>-1.15)return false;
+    var d3=H_walkTo(v,hs.outX,hs.outZ,1.35*v.scale+0.2,dt);
+    if(d3<0.3){
+      hs.doorTarget=0; v.homeState=null; v.homeSleep=false;
+      v.state='idle'; v.t=rand(1,3.5); v.homeTimer=rand(85,165);
+    }
+    return true;
+  }
+  v.homeState=null;
+  return false;
+}
+
+/* ---------- carroca da patrulha, puxada pelo esquilo Fagulha --
+   A carroca aprovada pelo Paulo no modelo separado, agora no
+   jogo: esquilo grandao de arreio e cabresto, condutor montado
+   segurando as redeas, rodas grandes que giram e a carga
+   caprichada que enche depois da colheita na floresta. */
+/* ---------- carroca aprovada pelo Paulo no modelo separado
+   (carroca-little-bush), agora no jogo: esquilo grandao Fagulha
+   de arreio e cabresto, carroca de tronquinhos com rodas
+   grandes, lanterninhas, bandeirinha da patrulha e a carga
+   caprichada que enche depois da colheita. ---------- */
+var C_seed=13;
+function C_rnd(){ C_seed=(C_seed*16807)%2147483647; return (C_seed-1)/2147483646; }
+function C_canvasTex(size,draw,rep){
+  var t=A_canvasTex(size,draw);
+  if(rep)t.repeat.set(rep,rep);
+  return t;
+}
+function C_std(color,rough,map){
+  return A_mat(color,{rough:rough==null?0.85:rough,map:map||null});
+}
+function C_mesh(geo,mat,x,y,z){
+  var m=new THREE.Mesh(geo,mat);
+  m.position.set(x||0,y||0,z||0);
+  m.castShadow=true; m.receiveShadow=true;
+  return m;
+}
+function C_ell(rx,ry,rz,mat,x,y,z){
+  var m=C_mesh(A_VILLAGER_ELL_GEO,mat,x,y,z);
+  m.scale.set(rx,ry,rz);
+  return m;
+}
+function C_tube(points,radius,mat,seg){
+  var curve=new THREE.CatmullRomCurve3(points.map(function(p){
+    return new THREE.Vector3(p[0],p[1],p[2]);
+  }));
+  return C_mesh(new THREE.TubeGeometry(curve,seg||16,radius,8,false),mat,0,0,0);
+}
+function C_lathe(pts,mat,seg){
+  var v=pts.map(function(p){return new THREE.Vector2(p[0],p[1]);});
+  return C_mesh(new THREE.LatheGeometry(v,seg||24),mat,0,0,0);
+}
+var CMAT={
+  squirrel:A_furMat("#b06a34",{seed:17}),
+  squirrelDark:A_furMat("#8a4f24",{seed:19}),
+  belly:A_furMat("#f3dfc2",{seed:23}),
+  tailTip:A_furMat("#d99a58",{seed:29}),
+  wood:H_woodMat(),
+  woodDark:A_mat(0x8a6a4a,{rough:0.85,map:H_woodTex}),
+  woodLight:A_mat(0xd8b088,{rough:0.8,map:H_woodTex}),
+  leather:A_mat(0x7a4a2a,{rough:0.7}),
+  leatherDark:A_mat(0x5d3820,{rough:0.72}),
+  rope:A_mat(0xc9a86a,{rough:0.95}),
+  stem:A_furMat("#f8eed6",{seed:47}),
+  capRed:A_furMat("#c8432f",{seed:59}),
+  capBrown:A_furMat("#a9743f",{seed:61}),
+  spot:A_mat(0xfff3da,{rough:0.8}),
+  leaf:A_furMat("#4e8f3e",{seed:67}),
+  leafDark:A_furMat("#3c7530",{seed:71}),
+  leafLight:A_furMat("#67a94e",{seed:73}),
+  eye:A_mat(0x241610,{rough:0.18,tone:false}),
+  nose:A_mat(0x8a4a3a,{rough:0.45}),
+  cheek:A_mat(0xf2a58e,{rough:0.9}),
+  sack:A_furMat("#c8a878",{seed:83}),
+  basket:A_mat(0xc09a68,{rough:0.9,map:H_woodTex})
+};
+CMAT.capRed.roughness=0.62;
+var C_lanternMat=A_mat(0xffe2a8,{rough:0.35,emissive:0xffbe5a,ei:0.7});
+var C_FRUIT=[
+  {c:0xd9402e,r:0.085}, /* maçã */
+  {c:0xf2b84e,r:0.08},  /* pera dourada */
+  {c:0x8e4a9e,r:0.06},  /* ameixa */
+  {c:0xf2782e,r:0.082}, /* laranja */
+  {c:0xe85d75,r:0.062}  /* morango grande */
+];
+var C_fruitMats=C_FRUIT.map(function(f){ return C_std(f.c,0.42); });
+function C_fruit(kind,x,y,z,s){
+  var g=new THREE.Group(); g.position.set(x,y,z);
+  var f=C_FRUIT[kind];
+  var body=C_ell(f.r,f.r*0.92,f.r,C_fruitMats[kind],0,0,0);
+  g.add(body);
+  var stem=C_tube([[0,f.r*0.75,0],[0.015,f.r*1.3,0]],0.011,CMAT.woodDark,4);
+  stem.castShadow=false; g.add(stem);
+  var leaf=C_ell(0.04,0.012,0.022,CMAT.leafLight,0.04,f.r*1.2,0);
+  leaf.castShadow=false;
+  leaf.rotation.z=-0.5; g.add(leaf);
+  var shine=C_ell(0.016,0.026,0.01,CMAT.spot,-f.r*0.4,f.r*0.38,f.r*0.8);
+  shine.castShadow=false; g.add(shine);
+  if(s) g.scale.setScalar(s);
+  return g;
+}
+function C_fruitPile(radius,count,seedN){
+  var g=new THREE.Group(); C_seed=seedN;
+  for(var i=0;i<count;i++){
+    var a=C_rnd()*Math.PI*2, r=Math.sqrt(C_rnd())*radius;
+    var y=0.05+(1-r/radius)*0.17+C_rnd()*0.05;
+    g.add(C_fruit(i%C_FRUIT.length,Math.cos(a)*r,y,Math.sin(a)*r,0.95+C_rnd()*0.25));
+  }
+  return g;
+}
+
+/* cestinha da carga */
+function C_basket(withFruit){
+  var g=new THREE.Group();
+  var body=C_lathe([[0.001,0],[0.15,0],[0.19,0.08],[0.22,0.2],[0.23,0.26],[0.2,0.27],[0.17,0.14],[0.001,0.1]],CMAT.basket,20);
+  g.add(body);
+  var rimT=C_mesh(new THREE.TorusGeometry(0.225,0.028,8,24),CMAT.woodDark,0,0.26,0);
+  rimT.rotation.x=Math.PI/2; g.add(rimT);
+  for(var i=0;i<3;i++){
+    var band=C_mesh(new THREE.TorusGeometry(0.185+i*0.018,0.014,6,24),CMAT.woodDark,0,0.07+i*0.075,0);
+    band.rotation.x=Math.PI/2; g.add(band);
+  }
+  var fruits=C_fruitPile(0.13,9,151);
+  fruits.position.y=0.2;
+  fruits.visible=!!withFruit;
+  g.add(fruits);
+  g.userData.fruits=fruits;
+  return g;
+}
+/* comidinhas e apetrechos da carga */
+var C_ginghamTex=C_canvasTex(128,function(x,sz){
+  x.fillStyle="#f6ead2"; x.fillRect(0,0,sz,sz);
+  x.fillStyle="rgba(196,64,48,.45)";
+  for(var i=0;i<4;i++){ x.fillRect(i*32,0,16,sz); x.fillRect(0,i*32,sz,16); }
+},3);
+var C_melonTex=C_canvasTex(256,function(x,sz){
+  x.fillStyle="#4e8f3e"; x.fillRect(0,0,sz,sz);
+  x.strokeStyle="#2f5c26"; x.lineWidth=9; x.lineCap="round";
+  for(var i=0;i<8;i++){
+    x.beginPath();
+    for(var y=0;y<=sz;y+=16) x.lineTo(i*32+16+Math.sin(y*0.06+i)*5,y);
+    x.stroke();
+  }
+});
+var C_staveTex=C_canvasTex(256,function(x,sz){
+  C_seed=181; x.fillStyle="#96683c"; x.fillRect(0,0,sz,sz);
+  for(var i=0;i<10;i++){
+    x.fillStyle=i%2?"rgba(255,220,170,.10)":"rgba(70,40,18,.14)";
+    x.fillRect(i*25.6,0,25.6,sz);
+    x.fillStyle="rgba(60,36,16,.55)"; x.fillRect(i*25.6,0,2.4,sz);
+  }
+  for(var j=0;j<50;j++){
+    var px=C_rnd()*sz;
+    x.strokeStyle=C_rnd()>0.5?"rgba(255,220,170,.16)":"rgba(70,40,18,.2)";
+    x.lineWidth=1.2; x.beginPath(); x.moveTo(px,0);
+    x.lineTo(px+(C_rnd()-0.5)*8,sz); x.stroke();
+  }
+},2);
+var C_plankTex=C_canvasTex(256,function(x,sz){
+  C_seed=191; x.fillStyle="#a97a46"; x.fillRect(0,0,sz,sz);
+  for(var i=0;i<4;i++){
+    x.fillStyle=i%2?"rgba(255,220,170,.09)":"rgba(70,40,18,.12)";
+    x.fillRect(0,i*64,sz,64);
+    x.fillStyle="rgba(60,36,16,.5)"; x.fillRect(0,i*64,sz,3);
+  }
+  for(var j=0;j<60;j++){
+    var py=C_rnd()*sz;
+    x.strokeStyle=C_rnd()>0.5?"rgba(255,220,170,.15)":"rgba(70,40,18,.18)";
+    x.lineWidth=1.2; x.beginPath(); x.moveTo(0,py);
+    x.lineTo(sz,py+(C_rnd()-0.5)*7); x.stroke();
+  }
+});
+function C_grapes(){
+  var g=new THREE.Group();
+  var grapeMat=C_std(0x6e3a8c,0.35);
+  C_seed=197;
+  for(var row=0;row<4;row++){
+    var n=4-row, r=0.085-row*0.018;
+    for(var i=0;i<n;i++){
+      var a=i/n*Math.PI*2+row;
+      g.add(C_ell(0.045,0.045,0.045,grapeMat,Math.cos(a)*r,-row*0.075,Math.sin(a)*r));
+    }
+    g.add(C_ell(0.045,0.045,0.045,grapeMat,0,-row*0.075,0));
+  }
+  g.add(C_tube([[0,0.03,0],[0.02,0.13,0]],0.014,CMAT.woodDark,4));
+  var lf=C_ell(0.09,0.02,0.06,CMAT.leafLight,0.07,0.1,0); lf.rotation.z=-0.4; g.add(lf);
+  return g;
+}
+function C_melon(){
+  var g=new THREE.Group();
+  var m=C_ell(0.21,0.17,0.27,C_std(0xffffff,0.55,C_melonTex),0,0.16,0);
+  g.add(m);
+  g.add(C_tube([[0,0.32,0.1],[0.04,0.4,0.14],[0.1,0.42,0.1]],0.02,CMAT.leafDark,6));
+  return g;
+}
+function C_pumpkin(s){
+  var g=new THREE.Group();
+  var pm=C_std(0xe07a2e,0.6);
+  for(var i=0;i<7;i++){
+    var a=i/7*Math.PI*2;
+    g.add(C_ell(0.105,0.125,0.105,pm,Math.cos(a)*0.065,0.12,Math.sin(a)*0.065));
+  }
+  g.add(C_tube([[0,0.22,0],[0.03,0.32,0.01]],0.028,CMAT.leafDark,5));
+  if(s) g.scale.setScalar(s);
+  return g;
+}
+function C_carrotBundle(){
+  var g=new THREE.Group();
+  var cm=C_std(0xf07f2e,0.6);
+  [[-0.07,0.02,0.1],[0,0.05,-0.06],[0.07,0.02,0.14],[-0.035,0.09,0.02],[0.04,0.09,-0.12]].forEach(function(c){
+    var carrot=C_mesh(new THREE.ConeGeometry(0.04,0.34,10),cm,c[0],c[1],c[2]);
+    carrot.rotation.x=Math.PI/2+0.12; carrot.rotation.z=c[2]*0.4;
+    g.add(carrot);
+    for(var i=0;i<3;i++){
+      var top=C_ell(0.02,0.09,0.02,CMAT.leafLight,c[0]+(i-1)*0.03,c[1]+0.05,c[2]-0.2);
+      top.rotation.x=-0.7; top.rotation.z=(i-1)*0.4;
+      g.add(top);
+    }
+  });
+  var tie=C_mesh(new THREE.TorusGeometry(0.1,0.018,6,16),CMAT.rope,0,0.055,-0.1);
+  g.add(tie);
+  return g;
+}
+function C_jamJar(color){
+  var g=new THREE.Group();
+  var glass=new THREE.MeshStandardMaterial({color:color,roughness:0.25,transparent:true,opacity:0.88});
+  g.add(C_lathe([[0.001,0],[0.085,0],[0.1,0.05],[0.1,0.15],[0.08,0.2],[0.075,0.23],[0.001,0.23]],glass,18));
+  var lid=C_ell(0.105,0.035,0.105,C_std(0xffffff,0.9,C_ginghamTex),0,0.245,0);
+  g.add(lid);
+  var string=C_mesh(new THREE.TorusGeometry(0.082,0.012,6,18),CMAT.rope,0,0.215,0);
+  string.rotation.x=Math.PI/2; g.add(string);
+  return g;
+}
+function C_breadLoaf(){
+  var g=new THREE.Group();
+  g.add(C_ell(0.17,0.095,0.11,C_std(0xd9a45e,0.8),0,0.08,0));
+  [-0.08,0,0.08].forEach(function(x){
+    var score=C_ell(0.045,0.014,0.02,C_std(0xf3dfba,0.85),x,0.165,0);
+    score.rotation.z=0.5; g.add(score);
+  });
+  return g;
+}
+function C_crateBox(w,h,d){
+  var g=new THREE.Group();
+  var body=C_mesh(new THREE.BoxGeometry(w,h,d),C_std(0xffffff,0.85,C_plankTex),0,h/2,0);
+  g.add(body);
+  [[-1,-1],[1,-1],[-1,1],[1,1]].forEach(function(c){
+    g.add(C_tube([[c[0]*(w/2-0.02),0,c[1]*(d/2-0.02)],[c[0]*(w/2-0.02),h+0.02,c[1]*(d/2-0.02)]],0.032,CMAT.woodDark,5));
+  });
+  [[0,-d/2,w+0.04,0.055],[0,d/2,w+0.04,0.055]].forEach(function(r){
+    g.add(C_mesh(new THREE.BoxGeometry(r[2],0.055,r[3]),CMAT.woodDark,r[0],h+0.01,r[1]));
+  });
+  [[-w/2,0],[w/2,0]].forEach(function(r){
+    g.add(C_mesh(new THREE.BoxGeometry(0.055,0.055,d+0.04),CMAT.woodDark,r[0],h+0.01,r[1]));
+  });
+  return g;
+}
+function C_sackBag(){
+  var g=new THREE.Group();
+  g.add(C_lathe([[0.001,0],[0.2,0],[0.26,0.12],[0.27,0.3],[0.2,0.44],[0.11,0.5],[0.13,0.58],[0.001,0.6]],CMAT.sack,20));
+  var tie=C_mesh(new THREE.TorusGeometry(0.115,0.026,8,18),CMAT.rope,0,0.5,0);
+  tie.rotation.x=Math.PI/2; g.add(tie);
+  var patch=C_mesh(new THREE.BoxGeometry(0.16,0.13,0.02),C_std(0xffffff,0.9,C_ginghamTex),0.05,0.24,0.245);
+  patch.rotation.z=0.18; patch.rotation.x=-0.15; g.add(patch);
+  return g;
+}
+function C_acornSpill(){
+  var g=new THREE.Group(); C_seed=211;
+  for(var i=0;i<9;i++){
+    var a=new THREE.Group();
+    a.position.set((C_rnd()-0.5)*0.34,0.035,(C_rnd()-0.5)*0.3);
+    a.rotation.set(C_rnd()*3,C_rnd()*3,C_rnd()*3);
+    a.add(C_ell(0.04,0.055,0.04,C_std(0xc99a5e,0.6),0,0,0));
+    a.add(C_ell(0.045,0.03,0.045,CMAT.woodDark,0,0.045,0));
+    g.add(a);
+  }
+  return g;
+}
+function C_miniMushrooms(){
+  var g=new THREE.Group(); C_seed=223;
+  for(var i=0;i<7;i++){
+    var a=C_rnd()*Math.PI*2, r=Math.sqrt(C_rnd())*0.13;
+    var mx=Math.cos(a)*r, mz=Math.sin(a)*r, ms=0.75+C_rnd()*0.6;
+    var st=C_lathe([[0.001,0],[0.045,0],[0.035,0.11],[0.001,0.13]],CMAT.stem,12);
+    st.position.set(mx,0,mz); st.scale.setScalar(ms); g.add(st);
+    var cp=C_ell(0.085,0.05,0.085,i%2?CMAT.capRed:CMAT.capBrown,mx,0.13*ms,mz);
+    cp.scale.multiplyScalar(ms); g.add(cp);
+    g.add(C_ell(0.02,0.01,0.02,CMAT.spot,mx+0.03,0.17*ms,mz+0.02));
+  }
+  return g;
+}
+function C_flowerBucket(){
+  var g=new THREE.Group();
+  g.add(C_lathe([[0.001,0],[0.13,0],[0.16,0.06],[0.19,0.3],[0.2,0.34],[0.17,0.35],[0.001,0.3]],C_std(0xffffff,0.8,C_staveTex),18));
+  var band=C_mesh(new THREE.TorusGeometry(0.185,0.018,6,22),CMAT.leatherDark,0,0.24,0);
+  band.rotation.x=Math.PI/2; g.add(band);
+  var flowers=new THREE.Group(); flowers.position.y=0.3; g.add(flowers);
+  var petalMats=[C_std(0xf2a7c3,0.8),C_std(0xffffff,0.8),C_std(0xf6e27a,0.8),C_std(0xb79ced,0.8),C_std(0xf28a6e,0.8)];
+  C_seed=227;
+  for(var i=0;i<6;i++){
+    var a=i/6*Math.PI*2, fx=Math.cos(a)*0.1, fz=Math.sin(a)*0.1, fh=0.3+C_rnd()*0.18;
+    flowers.add(C_tube([[fx*0.4,0,fz*0.4],[fx,fh*0.6,fz],[fx*1.25,fh,fz*1.25]],0.014,CMAT.leafDark,6));
+    var head=new THREE.Group();
+    head.position.set(fx*1.25,fh+0.03,fz*1.25);
+    head.rotation.set(Math.sin(a)*0.5,0,-Math.cos(a)*0.5);
+    for(var p=0;p<6;p++){
+      var pa=p/6*Math.PI*2;
+      head.add(C_ell(0.045,0.016,0.03,petalMats[i%5],Math.cos(pa)*0.055,0,Math.sin(pa)*0.055));
+    }
+    head.add(C_ell(0.032,0.026,0.032,C_std(0xf2b84e,0.8),0,0.012,0));
+    flowers.add(head);
+    var lf=C_ell(0.07,0.018,0.035,CMAT.leaf,fx*0.8,fh*0.45,fz*0.8);
+    lf.rotation.z=a; flowers.add(lf);
+  }
+  g.userData.flowers=flowers;
+  return g;
+}
+
+function C_squirrel(){
+  var g=new THREE.Group();
+  var bodyG=new THREE.Group(); g.add(bodyG);
+  /* corpo alongado e fofinho */
+  var body=C_ell(0.34,0.36,0.62,CMAT.squirrel,0,0.62,0);
+  bodyG.add(body);
+  bodyG.add(C_ell(0.27,0.29,0.5,CMAT.belly,0,0.52,0.1));
+  bodyG.add(C_ell(0.3,0.32,0.34,CMAT.squirrel,0,0.66,-0.42)); /* garupa */
+  /* cabeça */
+  var head=new THREE.Group(); head.position.set(0,0.88,0.62); bodyG.add(head);
+  head.add(C_ell(0.27,0.26,0.28,CMAT.squirrel,0,0,0));
+  head.add(C_ell(0.17,0.14,0.2,CMAT.belly,0,-0.08,0.18)); /* focinho */
+  head.add(C_ell(0.055,0.045,0.05,CMAT.nose,0,-0.02,0.37));
+  /* dentinhos */
+  var tooth=C_mesh(new THREE.BoxGeometry(0.07,0.09,0.03),CMAT.spot,0,-0.17,0.3);
+  head.add(tooth);
+  /* olhos grandes e brilhantes */
+  [-1,1].forEach(function(s){
+    head.add(C_ell(0.055,0.065,0.045,CMAT.eye,0.155*s,0.07,0.19));
+    head.add(C_ell(0.02,0.024,0.014,CMAT.spot,0.17*s,0.1,0.228));
+    head.add(C_ell(0.07,0.04,0.02,CMAT.cheek,0.2*s,-0.08,0.14));
+    /* orelha com pincelzinho */
+    var ear=new THREE.Group(); ear.position.set(0.15*s,0.22,-0.03);
+    ear.rotation.z=-0.22*s;
+    var earMesh=C_ell(0.085,0.17,0.05,CMAT.squirrelDark,0,0.13,0);
+    ear.add(earMesh);
+    ear.add(C_ell(0.05,0.11,0.028,CMAT.cheek,0,0.12,0.035));
+    ear.add(C_tube([[0,0.26,0],[0.02*s,0.4,-0.02],[0.05*s,0.5,-0.05]],0.02,CMAT.squirrelDark,6));
+    head.add(ear);
+    if(s<0) head.userData.earL=ear; else head.userData.earR=ear;
+  });
+  /* rabo enorme e felpudo, curvado pra cima */
+  var tail=new THREE.Group(); tail.position.set(0,0.72,-0.62); bodyG.add(tail);
+  var tailCurve=new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0,-0.05,0.05),new THREE.Vector3(0,0.22,-0.28),
+    new THREE.Vector3(0,0.58,-0.44),new THREE.Vector3(0,0.95,-0.4),
+    new THREE.Vector3(0,1.2,-0.18),new THREE.Vector3(0,1.3,0.1)]);
+  for(var ti=0;ti<=12;ti++){
+    var tt=ti/12, tp=tailCurve.getPoint(tt);
+    var ts=0.16+Math.sin(tt*Math.PI*0.92)*0.21;
+    var tm=C_ell(ts*0.8,ts*1.35,ts,tt>0.82?CMAT.tailTip:CMAT.squirrel,tp.x,tp.y,tp.z);
+    tm.rotation.x=-0.5+tt*0.85;
+    tail.add(tm);
+  }
+  /* patinhas com pivô */
+  function leg(x,z,front){
+    var l=new THREE.Group(); l.position.set(x,0.52,z);
+    var upper=C_ell(0.13,0.24,0.16,CMAT.squirrel,0,-0.16,0);
+    l.add(upper);
+    l.add(C_tube([[0,-0.3,0],[0,-0.46,0.02]],0.07,CMAT.squirrelDark,6));
+    l.add(C_ell(0.085,0.055,0.15,CMAT.squirrelDark,0,-0.5,0.06));
+    bodyG.add(l);
+    return l;
+  }
+  var legFL=leg(-0.2,0.42,true), legFR=leg(0.2,0.42,true);
+  var legBL=leg(-0.23,-0.44,false), legBR=leg(0.23,-0.44,false);
+  /* bracinhos da frente mais fininhos quando sentado aparecem; aqui patas de apoio */
+  return {group:g,bodyG:bodyG,head:head,tail:tail,
+    legs:[legFL,legFR,legBL,legBR],earL:head.userData.earL,earR:head.userData.earR};
+}
+
+/* arreio do esquilo */
+function C_harness(){
+  var g=new THREE.Group();
+  /* peitoral */
+  var chest=C_mesh(new THREE.TorusGeometry(0.36,0.045,10,28),CMAT.leather,0,0.62,0.34);
+  chest.scale.set(0.92,1.02,1); g.add(chest);
+  var belly=C_mesh(new THREE.TorusGeometry(0.37,0.04,10,28),CMAT.leather,0,0.62,-0.12);
+  belly.scale.set(0.94,1.0,1); g.add(belly);
+  /* mantinha xadrez + selinha do condutor */
+  var blanket=C_ell(0.35,0.07,0.46,C_std(0xffffff,0.95,C_ginghamTex),0,0.92,0.08);
+  g.add(blanket);
+  var padTrim=C_ell(0.37,0.035,0.48,CMAT.rope,0,0.885,0.08);
+  g.add(padTrim);
+  var saddle=C_ell(0.24,0.085,0.32,CMAT.leather,0,1.0,0.06);
+  g.add(saddle);
+  var pommel=C_ell(0.13,0.09,0.09,CMAT.leatherDark,0,1.07,0.34);
+  g.add(pommel);
+  var cantle=C_ell(0.16,0.11,0.08,CMAT.leatherDark,0,1.08,-0.24);
+  g.add(cantle);
+  g.add(C_ell(0.05,0.04,0.05,new THREE.MeshStandardMaterial({color:0xe8bc5e,roughness:0.3,metalness:0.8}),0,1.14,0.36));
+  /* estribos pros pezinhos do condutor */
+  [-1,1].forEach(function(s){
+    g.add(C_tube([[0.2*s,0.98,0.08],[0.31*s,0.86,0.08],[0.33*s,0.76,0.08]],0.022,CMAT.leatherDark,8));
+    var stirrup=C_mesh(new THREE.TorusGeometry(0.055,0.015,8,16),
+      new THREE.MeshStandardMaterial({color:0xd9a94e,roughness:0.35,metalness:0.75}),
+      0.33*s,0.71,0.08);
+    stirrup.rotation.y=Math.PI/2; g.add(stirrup);
+  });
+  /* tirinhas ligando */
+  [-1,1].forEach(function(s){
+    g.add(C_tube([[0.33*s,0.78,0.34],[0.36*s,0.88,0.1],[0.34*s,0.8,-0.12]],0.032,CMAT.leatherDark,10));
+    /* argolinha dourada onde prende a carroça */
+    var ring=C_mesh(new THREE.TorusGeometry(0.06,0.016,8,18),
+      new THREE.MeshStandardMaterial({color:0xd9a94e,roughness:0.35,metalness:0.75}),
+      0.38*s,0.72,-0.05);
+    ring.rotation.y=Math.PI/2; g.add(ring);
+    /* sininho */
+    g.add(C_ell(0.04,0.045,0.04,new THREE.MeshStandardMaterial({color:0xe8bc5e,roughness:0.3,metalness:0.8}),0.3*s,0.42,0.36));
+  });
+  /* cabresto em grupinho próprio, com pivô na cabecinha,
+     pra acompanhar o balanço da cabeça sem atravessar o focinho */
+  var bridleG=new THREE.Group();
+  bridleG.position.set(0,0.88,0.62);
+  /* argola do cabresto bem no focinho, longe dos olhinhos:
+     abraça a parte estreita do focinho, pertinho do nariz */
+  var bridle=C_mesh(new THREE.TorusGeometry(0.145,0.026,8,24),CMAT.leatherDark,0,-0.085,0.3);
+  bridle.rotation.x=0.12; bridle.scale.set(0.95,0.85,1); bridleG.add(bridle);
+  /* tirinha subindo do focinho pela lateral da bochecha, sem passar no olho */
+  [-1,1].forEach(function(s){
+    bridleG.add(C_tube([[0.13*s,-0.06,0.3],[0.21*s,0.02,0.12],[0.22*s,0.12,-0.08]],0.02,CMAT.leatherDark,10));
+  });
+  bridleG.add(C_ell(0.05,0.05,0.03,C_std(0xc8432f,0.7),0.15,-0.02,0.3)); /* florzinha na lateral do focinho */
+  bridleG.add(C_ell(0.028,0.028,0.02,CMAT.spot,0.17,-0.02,0.32));
+  g.add(bridleG);
+  g.userData.bridle=bridleG;
+  return g;
+}
+
+/* ================= carroça (1,6 de comprimento) ================= */
+function C_cart(){
+  var g=new THREE.Group();
+  var bedY=0.62;
+  /* assoalho de tábuas arredondadas */
+  for(var i=0;i<5;i++){
+    var plank=C_ell(0.13,0.045,0.8,i%2?CMAT.wood:CMAT.woodLight,-0.52+i*0.26,bedY,0);
+    g.add(plank);
+  }
+  /* laterais de tronquinhos curvados */
+  [-1,1].forEach(function(s){
+    for(var r=0;r<3;r++){
+      var rail=C_tube([[0.66*s,bedY+0.14+r*0.17,-0.78],[0.7*s,bedY+0.18+r*0.17,0],[0.66*s,bedY+0.14+r*0.17,0.78]],
+        0.045,r===2?CMAT.woodDark:CMAT.wood,16);
+      g.add(rail);
+    }
+    [-0.72,-0.24,0.24,0.72].forEach(function(z){
+      g.add(C_tube([[0.64*s,bedY-0.02,z],[0.69*s,bedY+0.3,z],[0.67*s,bedY+0.52,z]],0.04,CMAT.woodDark,8));
+    });
+    /* tábuas baixas da lateral */
+    var side=C_ell(0.04,0.17,0.78,CMAT.wood,0.64*s,bedY+0.12,0);
+    g.add(side);
+  });
+  /* frente e fundo */
+  [0.78,-0.78].forEach(function(z){
+    for(var r=0;r<3;r++){
+      g.add(C_tube([[-0.64,bedY+0.14+r*0.17,z],[0,bedY+0.2+r*0.17,z*1.03],[0.64,bedY+0.14+r*0.17,z]],
+        0.045,r===2?CMAT.woodDark:CMAT.wood,14));
+    }
+    var panel=C_ell(0.62,0.16,0.04,CMAT.wood,0,bedY+0.12,z);
+    g.add(panel);
+  });
+  /* eixo e rodas grandes */
+  var axle=C_mesh(new THREE.CylinderGeometry(0.05,0.05,1.62,10),CMAT.woodDark,0,0.46,-0.08);
+  axle.rotation.z=Math.PI/2; g.add(axle);
+  function wheel(s){
+    var w=new THREE.Group(); w.position.set(0.8*s,0.46,-0.08);
+    var tire=C_mesh(new THREE.TorusGeometry(0.42,0.055,12,36),CMAT.woodDark,0,0,0);
+    tire.rotation.y=Math.PI/2; w.add(tire);
+    var rimIn=C_mesh(new THREE.TorusGeometry(0.35,0.028,8,32),CMAT.wood,0,0,0);
+    rimIn.rotation.y=Math.PI/2; w.add(rimIn);
+    for(var i=0;i<8;i++){
+      var a=i/8*Math.PI*2;
+      var spoke=C_mesh(new THREE.CylinderGeometry(0.026,0.03,0.78,8),CMAT.woodLight,0,0,0);
+      spoke.rotation.x=a;
+      w.add(spoke);
+    }
+    var hub=C_ell(0.09,0.11,0.11,CMAT.woodDark,0,0,0);
+    w.add(hub);
+    g.add(w);
+    return w;
+  }
+  var wheelL=wheel(-1), wheelR=wheel(1);
+  /* pezinho de apoio (quando parada) */
+  var stand=new THREE.Group(); stand.position.set(0,bedY-0.05,0.72); g.add(stand);
+  stand.add(C_tube([[0,0,0],[0,-0.52,0.14]],0.045,CMAT.woodDark,6));
+  stand.add(C_ell(0.16,0.04,0.09,CMAT.woodDark,0,-0.55,0.16));
+  /* varais que prendem no esquilo */
+  var shafts=new THREE.Group(); shafts.position.set(0,0.78,0.78); g.add(shafts);
+  [-1,1].forEach(function(s){
+    shafts.add(C_tube([[0.52*s,0,0],[0.46*s,0.02,0.75],[0.4*s,0.0,1.42]],0.04,CMAT.wood,12));
+    var tip=C_mesh(new THREE.TorusGeometry(0.055,0.016,8,16),
+      new THREE.MeshStandardMaterial({color:0xd9a94e,roughness:0.35,metalness:0.75}),
+      0.4*s,0,1.46);
+    shafts.add(tip);
+  });
+  /* lanterninhas nos cantos da frente */
+  var lanterns=[];
+  [-1,1].forEach(function(s){
+    var lg=new THREE.Group(); lg.position.set(0.72*s,bedY+0.62,0.82);
+    lg.add(C_tube([[0,0.1,0],[-0.1*s,0.22,-0.05]],0.022,CMAT.woodDark,6));
+    var cage=C_ell(0.085,0.11,0.085,CMAT.woodDark,0,0,0);
+    lg.add(cage);
+    var glow=C_ell(0.06,0.085,0.06,C_lanternMat,0,0,0);
+    glow.castShadow=false; lg.add(glow);
+    lg.add(C_ell(0.1,0.035,0.1,CMAT.capRed,0,0.12,0));
+    g.add(lg);
+    lanterns.push(lg);
+  });
+  /* guirlanda de folhinhas e frutinhas nas laterais */
+  [-1,1].forEach(function(s){
+    C_seed=s<0?229:233;
+    for(var gi=0;gi<13;gi++){
+      var gz=-0.72+gi*0.12;
+      var gy=bedY+0.5-Math.sin(gi/12*Math.PI)*0.07;
+      var leafG=C_ell(0.055,0.028,0.075,gi%2?CMAT.leaf:CMAT.leafLight,0.7*s,gy,gz);
+      leafG.rotation.set(0.4*s,gi*0.7,0.3);
+      g.add(leafG);
+      if(gi%3===1){
+        g.add(C_ell(0.032,0.032,0.032,C_fruitMats[gi%C_FRUIT.length],0.72*s,gy-0.045,gz+0.04));
+      }
+    }
+  });
+  /* bandeirinha da patrulha no cantinho de trás */
+  var flagPole=new THREE.Group(); flagPole.position.set(-0.58,bedY+0.1,-0.7); g.add(flagPole);
+  flagPole.add(C_tube([[0,0,0],[0.02,0.55,0],[0,1.0,0]],0.026,CMAT.woodDark,8));
+  flagPole.add(C_ell(0.045,0.045,0.045,C_std(0xe8bc5e,0.4),0,1.03,0));
+  var flagShape=new THREE.Shape();
+  flagShape.moveTo(0,0); flagShape.lineTo(0.52,-0.13); flagShape.lineTo(0,-0.27); flagShape.closePath();
+  var flag=C_mesh(new THREE.ShapeGeometry(flagShape),
+    new THREE.MeshStandardMaterial({color:0xc8432f,roughness:0.85,side:THREE.DoubleSide}),0.01,0.98,0);
+  flagPole.add(flag);
+  var flagDot=C_ell(0.055,0.04,0.012,CMAT.spot,0.14,0.845,0.012);
+  flagPole.add(flagDot);
+
+  /* ===== carga caprichada =====
+     recipientes ficam na carroça; as comidinhas aparecem conforme carrega */
+  var cargo=new THREE.Group(); cargo.position.set(0,bedY+0.05,0); g.add(cargo);
+  var cargoItems=[];
+  function cargoItem(obj,x,y,z,at,base,ry){
+    obj.position.set(x,y,z);
+    if(ry) obj.rotation.y=ry;
+    cargo.add(obj);
+    cargoItems.push({o:obj,at:at,base:base||1});
+    return obj;
+  }
+  /* toalhinha xadrez embaixo da montanha de frutas */
+  var cloth=C_ell(0.52,0.045,0.58,C_std(0xffffff,0.95,C_ginghamTex),0.02,0.03,0.02);
+  cargo.add(cloth);
+  var clothEdge=C_ell(0.55,0.025,0.61,CMAT.rope,0.02,0.012,0.02);
+  cargo.add(clothEdge);
+  /* montanha de frutas no meio (cresce carregando) */
+  var pile=C_fruitPile(0.42,34,157);
+  pile.position.set(0.02,0.05,0.02);
+  cargo.add(pile);
+  var grapeBunch=C_grapes();
+  cargoItem(grapeBunch,-0.28,0.42,0.3,0.72,1.05);
+  var grapeBunch2=C_grapes();
+  cargoItem(grapeBunch2,0.34,0.36,-0.22,0.78,0.9,1.4);
+  /* caixote de maçãs atrás, à esquerda */
+  var appleCrate=C_crateBox(0.56,0.3,0.44);
+  appleCrate.position.set(-0.34,0,-0.5); appleCrate.rotation.y=0.06;
+  cargo.add(appleCrate);
+  var appleFill=C_fruitPile(0.2,15,239);
+  appleFill.scale.set(1.25,0.85,1);
+  cargoItem(appleFill,-0.34,0.26,-0.5,0.22,1);
+  /* barrilzinho atrás, à direita, com peras por cima */
+  var barrel=new THREE.Group(); barrel.position.set(0.42,0,-0.48); cargo.add(barrel);
+  barrel.add(C_lathe([[0.001,0],[0.19,0],[0.25,0.16],[0.26,0.32],[0.2,0.48],[0.001,0.5]],
+    C_std(0xffffff,0.85,C_staveTex),20));
+  [0.09,0.4].forEach(function(y){
+    var band=C_mesh(new THREE.TorusGeometry(0.245,0.02,8,24),CMAT.leatherDark,0,y,0);
+    band.rotation.x=Math.PI/2; barrel.add(band);
+  });
+  var barrelLid=C_ell(0.2,0.035,0.2,CMAT.woodLight,0.1,0.52,-0.08);
+  barrelLid.rotation.z=0.35; barrel.add(barrelLid);
+  var barrelFruit=C_fruitPile(0.14,9,163);
+  cargoItem(barrelFruit,0.42,0.46,-0.48,0.34,1);
+  /* melancia e abóboras no fundo, no meio */
+  cargoItem(C_melon(),-0.02,0,-0.56,0.48,0.95,0.4);
+  cargoItem(C_pumpkin(1),0.16,0.02,-0.34,0.54,1);
+  cargoItem(C_pumpkin(0.72),-0.14,0.02,-0.3,0.58,1);
+  /* cestinha de cogumelos à esquerda */
+  var mushBasket=C_basket(false);
+  mushBasket.position.set(-0.45,0,0.14); cargo.add(mushBasket);
+  cargoItem(C_miniMushrooms(),-0.45,0.24,0.14,0.3,1);
+  /* saquinho de nozes à direita (lanche do esquilo) */
+  var nutSack=C_sackBag();
+  nutSack.position.set(0.46,0,0.16); nutSack.scale.setScalar(0.92); nutSack.rotation.y=-0.5;
+  cargo.add(nutSack);
+  cargoItem(C_acornSpill(),0.3,0.06,0.42,0.62,1);
+  /* baldinho de flores na frente, à esquerda */
+  var bucket=C_flowerBucket();
+  bucket.position.set(-0.42,0,0.55); cargo.add(bucket);
+  cargoItems.push({o:bucket.userData.flowers,at:0.8,base:1});
+  /* caixotinho de potinhos de geleia e mel na frente, à direita */
+  var jarCrate=C_crateBox(0.5,0.2,0.36);
+  jarCrate.position.set(0.36,0,0.54); jarCrate.rotation.y=-0.08;
+  cargo.add(jarCrate);
+  var jars=new THREE.Group();
+  [[-0.15,0xd9402e,-0.07],[0.02,0xf2b84e,0.06],[0.16,0x8e4a9e,-0.05]].forEach(function(j){
+    var jar=C_jamJar(j[1]); jar.position.set(j[0],0,j[2]); jars.add(jar);
+  });
+  cargoItem(jars,0.36,0.18,0.54,0.68,1,-0.08);
+  /* pãozinho e cenouras na frente, no meio */
+  cargoItem(C_breadLoaf(),-0.08,0.04,0.56,0.64,1,0.5);
+  cargoItem(C_carrotBundle(),0.12,0.05,0.6,0.58,1,-0.4);
+  /* rolinhos de cobertor amarrados atrás do caixote */
+  var roll=new THREE.Group();
+  var rollBody=C_mesh(new THREE.CylinderGeometry(0.11,0.11,0.52,16),C_std(0x3e7a8c,0.95),0,0,0);
+  rollBody.rotation.z=Math.PI/2; roll.add(rollBody);
+  [-0.16,0.16].forEach(function(x){
+    var strap=C_mesh(new THREE.TorusGeometry(0.112,0.016,6,18),CMAT.rope,x,0,0);
+    strap.rotation.y=Math.PI/2; roll.add(strap);
+  });
+  cargoItem(roll,-0.3,0.44,-0.52,0.84,1,0.15);
+  return {group:g,wheelL:wheelL,wheelR:wheelR,shafts:shafts,stand:stand,
+    cargo:cargo,pile:pile,cargoItems:cargoItems,lanterns:lanterns,flag:flagPole};
+}
+
+/* rédeas */
+function C_reins(){
+  var g=new THREE.Group();
+  [-1,1].forEach(function(s){
+    /* rédeas descendo até a argola do focinho (não nos olhos) */
+    g.add(C_tube([[0.15*s,1.4,1.98],[0.21*s,1.14,2.2],[0.18*s,0.94,2.42],[0.14*s,0.8,2.53]],
+      0.018,CMAT.leatherDark,20));
+  });
+  return g;
+}
+var patrol=null,patrolTimer=18,cartRig=null;
+var CART_PARK={dx:5.2,dz:6.85,yaw:-0.92};
+function H_cartCargo(rig,loadP){
+  /* a carga enche conforme colhe: montanha de frutas cresce e
+     cada coisinha entra no seu momento, com um pulinho */
+  rig.loadP=loadP;
+  var ct=rig.ct;
+  var k=clamp((loadP-0.08)/0.75,0,1), sm=k*k*(3-2*k);
+  var cargoScale=0.15+0.85*sm;
+  ct.pile.scale.set(cargoScale,cargoScale,cargoScale*1.15);
+  ct.pile.visible=loadP>0.1;
+  ct.cargoItems.forEach(function(item){
+    var t=clamp((loadP-item.at)/0.07,0,1), ss=t*t*(3-2*t);
+    item.o.visible=ss>0.01;
+    var pop=item.base*(0.55+0.45*ss)*(1+Math.sin(ss*Math.PI)*0.1);
+    item.o.scale.setScalar(Math.max(0.001,pop));
+  });
+}
+function H_buildCart(){
+  var g=new THREE.Group(); g.rotation.order='YXZ'; scene.add(g);
+  /* carroca aprovada, com o Fagulha de arreio na frente */
+  var ct=C_cart(); g.add(ct.group);
+  var sq=C_squirrel(); sq.group.position.set(0,0,2.17); g.add(sq.group);
+  var harness=C_harness(); harness.position.set(0,0,2.17); g.add(harness);
+  var reins=C_reins(); reins.position.set(0,0,0.55); g.add(reins);
+  /* brilho das lanterninhas da carroca acende junto com a vila */
+  H_winGlowMats.push(C_lanternMat);
+  [-1,1].forEach(function(sd){
+    var halo=A_glowSprite(0xffc46b,0.9,0);
+    halo.position.set(0.72*sd,1.24,0.82);
+    g.add(halo); H_lanternGlows.push(halo);
+  });
+  /* pecinha miuda da carga nao projeta sombra: alivia o celular */
+  g.traverse(function(o){
+    if(!o.isMesh||!o.geometry)return;
+    if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+    var bs=o.geometry.boundingSphere;
+    var sc=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z));
+    if(bs&&bs.radius*sc<0.16)o.castShadow=false;
+  });
+  var px=VILLAGE.x+CART_PARK.dx,pz=VILLAGE.z+CART_PARK.dz;
+  g.position.set(px,terrainH(px,pz),pz);
+  g.rotation.y=CART_PARK.yaw;
+  var rig={g:g,sq:sq,ct:ct,harness:harness,reins:reins,
+    wheels:[ct.wheelL,ct.wheelR],cargo:ct.cargo,loadP:1,
+    x:px,z:pz,heading:CART_PARK.yaw,phase:0,speedK:0,
+    collider:{x:px,z:pz,r:1.35,top:terrainH(px,pz)+1.9},
+    avoid:{x:px,z:pz,r:1.3,dyn:true}};
+  colliders.push(rig.collider);
+  H_avoidCircles.push(rig.avoid);
+  H_cartCargo(rig,1); /* estacionada na pracinha, cheia da ultima colheita */
+  return rig;
+}
+cartRig=H_buildCart();
+function H_cartAlign(dt){
+  var rig=cartRig;
+  var fx=Math.sin(rig.heading),fz=Math.cos(rig.heading);
+  var rx=Math.cos(rig.heading),rz=-Math.sin(rig.heading);
+  var hF=terrainH(rig.x+fx*1.3,rig.z+fz*1.3);
+  var hB=terrainH(rig.x-fx*1.3,rig.z-fz*1.3);
+  var hR=terrainH(rig.x+rx*0.8,rig.z+rz*0.8);
+  var hL=terrainH(rig.x-rx*0.8,rig.z-rz*0.8);
+  rig.g.position.set(rig.x,terrainH(rig.x,rig.z)+
+    Math.abs(Math.sin(rig.phase))*0.03*rig.speedK,rig.z);
+  rig.g.rotation.y=rig.heading;
+  rig.g.rotation.x=Math.atan2(hB-hF,2.6)*0.8;
+  rig.g.rotation.z=Math.atan2(hR-hL,1.6)*0.6;
+  /* colisor no meio do comboio, entre a carroca e o Fagulha */
+  rig.collider.x=rig.x+fx*0.9; rig.collider.z=rig.z+fz*0.9;
+  rig.collider.top=terrainH(rig.x,rig.z)+1.9;
+  rig.avoid.x=rig.x+fx*0.9; rig.avoid.z=rig.z+fz*0.9;
+}
+function H_startPatrol(){
+  var free=villagers.filter(function(v){
+    return !v.sleeping&&!v.inside&&!v.homeState&&!v.patrol&&
+      v.talkT<=0&&!v.chatPartner&&!v.elder&&
+      !(v.name==='Lili'&&life.musicSession);
+  });
+  if(free.length<3)return false;
+  /* embaralha e pega um grupinho de 3 */
+  for(var i=free.length-1;i>0;i--){
+    var j=Math.floor(Math.random()*(i+1)),tmp=free[i];free[i]=free[j];free[j]=tmp;
+  }
+  var members=free.slice(0,3);
+  /* o Tico e o condutor: vai montado no Fagulha segurando as redeas */
+  var tico=null;
+  free.forEach(function(v){ if(v.name==='Tico')tico=v; });
+  if(tico){
+    members=members.filter(function(v){return v!==tico;});
+    members.unshift(tico);
+    members=members.slice(0,3);
+  }
+  /* rumo pra floresta, longe de lago e da caverna */
+  var route=null,gather=null;
+  for(var tries=0;tries<24&&!route;tries++){
+    var a=rand(0,Math.PI*2),dist=rand(38,47);
+    var gx=VILLAGE.x+Math.cos(a)*dist,gz=VILLAGE.z+Math.sin(a)*dist;
+    var mx=VILLAGE.x+Math.cos(a)*dist*0.55,mz=VILLAGE.z+Math.sin(a)*dist*0.55;
+    if(Math.abs(gx)>205||Math.abs(gz)>205)continue;
+    if(lakeDist(gx,gz)<1.2||lakeDist(mx,mz)<1.14)continue;
+    if(Math.hypot(gx-CAVE.x,gz-CAVE.z)<20)continue;
+    var px2=-Math.sin(a),pz2=Math.cos(a),off=rand(-5,5);
+    route=[
+      {x:VILLAGE.x+Math.cos(a)*17.5,z:VILLAGE.z+Math.sin(a)*17.5},
+      {x:mx+px2*off,z:mz+pz2*off},
+      {x:gx,z:gz}
+    ];
+    gather={x:gx,z:gz};
+  }
+  if(!route)return false;
+  H_cartCargo(cartRig,0); /* sai vazia, volta cheia */
+  patrol={members:members,phase:'out',wp:0,route:route,gather:gather,
+    gatherT:0,hurry:false,gathered:false,
+    returnRoute:[route[1],route[0],
+      {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}]};
+  members.forEach(function(v,idx){
+    v.patrol=patrol; v.patrolSlot=idx; v.picking=false;
+    if(v.basket)v.basket.visible=false;
+  });
+  if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<34)
+    showBuildMsg('Lá vai a patrulha da vila com a carroça do esquilo buscar frutas na floresta!',5200);
+  return true;
+}
+function H_endPatrolMembers(){
+  if(!patrol)return;
+  patrol.members.forEach(function(v){
+    v.patrol=null; v.picking=false; v.riding=false; v.rideY=0;
+    v.g.rotation.x=0; v.g.rotation.z=0;
+    if(v.basket)v.basket.visible=false;
+    v.state='idle'; v.t=rand(1,3.5);
+  });
+  patrol.members=[];
+}
+function H_cancelPatrol(){
+  /* perigo: aldeoes correm pra defender e o esquilo volta sozinho
+     com a carroca pra pracinha */
+  if(!patrol)return;
+  H_endPatrolMembers();
+  var a=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
+  patrol.phase='return'; patrol.hurry=true; patrol.wp=0;
+  patrol.returnRoute=[
+    {x:VILLAGE.x+Math.sin(a)*17.5,z:VILLAGE.z+Math.cos(a)*17.5},
+    {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
+}
+function H_animateCartRig(dt){
+  /* Fagulha trotando, arreio e cabresto acompanhando o corpinho,
+     lanterninhas e bandeirinha balancando, pezinho sobe andando */
+  var rig=cartRig,sq=rig.sq,ct=rig.ct,k=rig.speedK,t=elapsed;
+  var trot=rig.phase*2.4;
+  sq.legs[0].rotation.x=Math.sin(trot)*0.62*k;
+  sq.legs[3].rotation.x=Math.sin(trot)*0.62*k;
+  sq.legs[1].rotation.x=Math.sin(trot+Math.PI)*0.62*k;
+  sq.legs[2].rotation.x=Math.sin(trot+Math.PI)*0.62*k;
+  sq.bodyG.position.y=Math.abs(Math.sin(trot))*0.05*k+Math.sin(t*2)*0.008;
+  sq.bodyG.rotation.x=Math.sin(trot*2)*0.02*k;
+  sq.head.rotation.x=Math.sin(trot+0.6)*0.07*k+Math.sin(t*1.4)*0.03;
+  sq.head.rotation.y=Math.sin(t*0.7)*0.14*(1-k)+Math.sin(t*1.1)*0.05*k;
+  sq.tail.rotation.x=Math.sin(t*2.2)*0.06+Math.sin(trot)*0.09*k;
+  sq.tail.rotation.z=Math.sin(t*1.7)*0.07;
+  sq.earL.rotation.x=Math.sin(t*3.1)*0.06;
+  sq.earR.rotation.x=Math.sin(t*3.1+1.3)*0.06;
+  rig.harness.position.y=sq.bodyG.position.y;
+  rig.harness.rotation.x=sq.bodyG.rotation.x;
+  var bridle=rig.harness.userData.bridle;
+  if(bridle){ bridle.rotation.x=sq.head.rotation.x;
+    bridle.rotation.y=sq.head.rotation.y; }
+  rig.reins.position.y=Math.abs(Math.sin(trot))*0.035*k;
+  rig.reins.rotation.x=Math.sin(trot)*0.012*k;
+  ct.group.position.y=Math.abs(Math.sin(trot+0.4))*0.03*k;
+  ct.group.rotation.z=Math.sin(trot)*0.012*k;
+  ct.group.rotation.x=Math.sin(trot*0.5)*0.008*k;
+  ct.lanterns.forEach(function(l,i){
+    l.rotation.x=Math.sin(t*2.6+i*2)*0.1*(0.4+k);
+    l.rotation.z=Math.cos(t*2.2+i)*0.08*(0.4+k);
+  });
+  ct.pile.position.y=0.05+Math.abs(Math.sin(trot+1))*0.015*k;
+  ct.flag.rotation.y=Math.sin(t*3.2)*0.14*(0.35+k);
+  ct.flag.rotation.z=Math.sin(t*4.1)*0.05*(0.35+k);
+  ct.shafts.rotation.x=-0.02*k-Math.abs(Math.sin(trot))*0.032*k+0.42*(1-k)*0;
+  ct.stand.rotation.x+=((-1.25*k)-ct.stand.rotation.x)*(1-Math.exp(-dt*4));
+}
+function H_updatePatrol(dt){
+  var rig=cartRig;
+  if(!patrol){
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    H_animateCartRig(dt);
+    H_cartAlign(dt);
+    return;
+  }
+  var P=patrol;
+  if(P.phase==='gather'){
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    P.gatherT-=dt;
+    /* a carga vai enchendo enquanto eles colhem e carregam */
+    if(P.gatherT<6.5)H_cartCargo(rig,Math.min(1,rig.loadP+dt*0.22));
+    if(P.gatherT<4.5&&!P.gathered){
+      P.gathered=true;
+      P.members.forEach(function(v){ if(v.basket)v.basket.visible=true; });
+    }
+    if(P.gatherT<=0){ P.phase='return'; P.wp=0; H_cartCargo(rig,1); }
+    H_animateCartRig(dt);
+    H_cartAlign(dt);
+    return;
+  }
+  var route=P.phase==='out'?P.route:P.returnRoute;
+  var target=route[Math.min(P.wp,route.length-1)];
+  var dx=target.x-rig.x,dz=target.z-rig.z,d=Math.hypot(dx,dz);
+  var speed=P.hurry?2.75:1.9;
+  if(d<1.1){
+    P.wp++;
+    if(P.wp>=route.length){
+      if(P.phase==='out'){
+        P.phase='gather'; P.gatherT=9.5;
+        if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<30)
+          showBuildMsg('A patrulha achou um cantinho cheio de frutas. Colhendo...',4200);
+      }else{
+        /* chegou de volta na pracinha */
+        var hadMembers=P.members.length>0;
+        var leader=P.members[0];
+        H_endPatrolMembers();
+        rig.x=VILLAGE.x+CART_PARK.dx; rig.z=VILLAGE.z+CART_PARK.dz;
+        rig.heading=CART_PARK.yaw;
+        patrol=null; patrolTimer=rand(110,180);
+        if(hadMembers&&started&&
+           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<34){
+          showBuildMsg('A patrulha voltou com a carroça cheia de frutas!',5200);
+          if(leader&&Math.hypot(player.pos.x-leader.x,player.pos.z-leader.z)<14){
+            _c.set(leader.x,terrainH(leader.x,leader.z)+1.0,leader.z);
+            flyItem('food',_c,2,0.4);
+          }
+        }
+      }
+      H_cartAlign(dt);
+      return;
+    }
+    target=route[P.wp]; dx=target.x-rig.x; dz=target.z-rig.z; d=Math.hypot(dx,dz);
+  }
+  rig.heading=angleLerp(rig.heading,Math.atan2(dx,dz),1-Math.exp(-2.2*dt));
+  var step=Math.min(d,speed*dt);
+  rig.x+=Math.sin(rig.heading)*step;
+  rig.z+=Math.cos(rig.heading)*step;
+  rig.speedK+=(1-rig.speedK)*(1-Math.exp(-dt*3));
+  rig.phase+=step*3.4;
+  rig.wheels.forEach(function(w){ w.rotation.x+=step/0.46; });
+  H_animateCartRig(dt);
+  H_cartAlign(dt);
+}
+/* cada aldeao da patrulha anda do ladinho da carroca; na colheita,
+   espalha em volta e colhe frutinhas com os bracinhos */
+function H_patrolMove(v,dt){
+  var P=v.patrol;
+  if(!P)return false;
+  if(P.phase==='gather'){
+    v.riding=false; v.rideY=0;
+    var ga=v.patrolSlot/3*Math.PI*2+0.7;
+    var gx=P.gather.x+Math.cos(ga)*2.6,gz=P.gather.z+Math.sin(ga)*2.6;
+    var d=H_walkTo(v,gx,gz,2.0*v.scale+0.3,dt);
+    if(d<0.4){
+      v.picking=true;
+      v.heading=angleLerp(v.heading,ga+Math.PI/2,1-Math.exp(-4*dt));
+      v.g.rotation.x=0.16+Math.sin(elapsed*3.4+v.phase)*0.07;
+      return false;
+    }
+    v.picking=false; v.g.rotation.x=0;
+    return true;
+  }
+  v.picking=false; v.g.rotation.x=0;
+  if(v.patrolSlot===0){
+    /* condutor montado no Fagulha, segurando as redeas */
+    var sfx=Math.sin(cartRig.heading),sfz=Math.cos(cartRig.heading);
+    var saddleX=cartRig.x+sfx*2.23,saddleZ=cartRig.z+sfz*2.23;
+    if(!v.riding&&Math.hypot(saddleX-v.x,saddleZ-v.z)>0.55){
+      v.rideY=0;
+      return H_walkTo(v,saddleX,saddleZ,3.4*v.scale+0.4,dt)>0.3;
+    }
+    v.riding=true;
+    v.x=saddleX; v.z=saddleZ; v.heading=cartRig.heading;
+    v.rideY=0.86+cartRig.sq.bodyG.position.y*0.9;
+    if(v.basket)v.basket.visible=false;
+    return true;
+  }
+  v.riding=false; v.rideY=0;
+  var slots=[[1.1,1.5],[-1.15,-0.15],[1.15,-1.5]];
+  var slot=slots[v.patrolSlot%3];
+  var fx=Math.sin(cartRig.heading),fz=Math.cos(cartRig.heading);
+  var rx=Math.cos(cartRig.heading),rz=-Math.sin(cartRig.heading);
+  var tx=cartRig.x+rx*slot[0]+fx*slot[1];
+  var tz=cartRig.z+rz*slot[0]+fz*slot[1];
+  var dist=Math.hypot(tx-v.x,tz-v.z);
+  var speed=(dist>3.2?3.5:2.35)*v.scale+0.25;
+  if(P.hurry)speed*=1.25;
+  var dd=H_walkTo(v,tx,tz,speed,dt);
+  return dd>0.3;
+}
+
 /* ---------- vila dos aldeoes cogumelo ----------
-   Bichinhos cogumelo de metade do tamanho do jogador, como na
-   foto: corpo palido e comprido, lamelas por baixo do chapeu,
-   colar de contas laranja em alguns, cajado no mais velho.
-   Chapeus de cores variadas: os mais velhos usam marrom-claro,
-   desbotado de tanto viver; os outros, vermelho vivo com
-   bolinhas brancas, cada um num tom de vermelho.
+   Bichinhos cogumelo de metade do tamanho do jogador, nos
+   modelos recriados e aprovados pelo Paulo: corpinho de
+   coxinha, lamelas por baixo do chapeu, sem colar de cipo.
+   So as aldeas usam roupinha longa de folhas; os homens ficam
+   sem roupinha e o Vo, de cajado, usa apenas a capa de folhas.
+   Chapeus: os mais velhos em tons terrosos (marrom, bege e
+   cinza), as meninas em rosa e lilas clarinhos e os meninos
+   vermelho de bolinhas brancas.
    Moram numa vilazinha de casas cogumelo e falam portugues:
    chega perto e toca em Conversar, e eles tambem conversam
    entre si, cada um do seu jeito. */
@@ -14130,31 +16130,14 @@ var _talkV=new THREE.Vector3();
   var leafMatV=animalMat(0x5d8a3e,0,'membrane');
   function makeVillager(def,i){
     var s=def.s||1; /* altura total ~1,05: metade do jogador */
-    var p=A_buildVillager();
-    /* chapeu marrom-claro nos mais velhos, vermelho nos outros */
-    if(def.cap&&def.cap!==0xc93a2a)A_recolor(p.group,0xc93a2a,def.cap);
+    var p=A_buildVillager(def);
     var g=p.group;
-    var inner=p.body.children[0]; /* medidas do aldeao antigo */
-    var capMat=animalMat(def.cap||0xc93a2a,0,'bone');
-    if(def.satchel){ /* bolsinha de lado com alcinha de cipo */
-      var bag=aMesh(new THREE.BoxGeometry(0.17,0.2,0.09),animalMat(0xa87c4e,0,'bone'),-0.22,0.5,0.02,inner,true);
-      bag.rotation.z=0.08;
-      var flap=aMesh(new THREE.BoxGeometry(0.18,0.09,0.1),leafMatV,-0.22,0.6,0.02,inner);
-      flap.rotation.z=0.08;
-      var strap=aMesh(new THREE.TorusGeometry(0.21,0.018,6,14),leafMatV,0,0.66,0,inner);
-      strap.rotation.set(0.5,0,0.65);strap.scale.set(1,1.25,1);
-    }
     var armL=p.wings[0],armR=p.wings[1];
-    if(def.staff){ /* cajado comprido com lanterninha na ponta */
-      var staff=new THREE.Group();staff.position.set(0.24,0,0.06);inner.add(staff);
-      aMesh(new THREE.CylinderGeometry(0.02,0.028,1.5,7),animalMat(0x6e5136,0,'bone'),0,0.75,0,staff,true);
-      var lamp=aMesh(new THREE.CylinderGeometry(0.055,0.075,0.16,8),
-        new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa63e,emissiveIntensity:1.15}),
-        0,1.52,0,staff);
-      aMesh(new THREE.ConeGeometry(0.1,0.1,8),capMat,0,1.64,0,staff);
-      armR.rotation.x=-0.5;armR.rotation.z=0.3;
-    }
-    g.scale.setScalar(0.68*s);
+    /* bracinhos meio abertinhos, por cima da barriguinha */
+    armL.rotation.z=-p.extra.armSpread;
+    armR.rotation.z=p.extra.armSpread;
+    if(def.staff)armR.rotation.x=-0.35; /* maozinha firme no cajado em pe */
+    g.scale.setScalar(0.62*s); /* proporcao aprovada no cantinho separado */
     var x=VILLAGE.x+def.dx,z=VILLAGE.z+def.dz;
     g.position.set(x,terrainH(x,z),z);
     scene.add(g);
@@ -14168,7 +16151,8 @@ var _talkV=new THREE.Vector3();
       state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:s,
       legL:p.legs[0].hip,legR:p.legs[1].hip,armL:armL,armR:armR,
       cap:A_wrap(p.head),
-      talkT:0,giftCd:0,staff:!!def.staff,atkCd:rand(0,0.6),swingT:0,blob:blob,
+      talkT:0,giftCd:0,staff:!!def.staff,armSpread:p.extra.armSpread,
+      atkCd:rand(0,0.6),swingT:0,blob:blob,
       chatPartner:null,chatSpeaking:false};
     villagers.push(v);
     A_register(p,v,{});
@@ -14179,7 +16163,7 @@ var _talkV=new THREE.Vector3();
      ele responde quando puxam assunto com ele. {nome} vira o
      nome de quem esta conversando com ele. */
   var defs=[
-    {name:'Vô Micélio',dx:0,dz:2,s:1.08,beads:true,staff:true,elder:true,cap:0xc9a06b,lines:[
+    {name:'Vô Micélio',dx:0,dz:2,s:1.08,staff:true,elder:true,cap:0x8a6a4a,outfit:'capa',lines:[
       'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Micélio, o mais velho daqui.',
       'A gente conversa em português mesmo, que nem você. Hmm, hmm!',
       'Quando a tempestade vem, a gente se esconde embaixo das folhas grandes.',
@@ -14189,21 +16173,21 @@ var _talkV=new THREE.Vector3();
      chat:[
       'Hmm, hmm... {nome}, você já reparou como a pracinha fica bonita no fim da tarde?',
       'Na minha época, {nome}, aldeão só fazia hmm. Hoje a gente conversa. Evolução, hmm!',
-      'Meu chapéu já foi vermelhinho que nem o dos jovens. O tempo pintou ele de marrom-claro.',
+      'Meu chapéu já foi vermelhinho que nem o dos jovens. O tempo pintou ele de marrom terroso.',
       'Senta um pouquinho, {nome}. Quem tem pressa não ouve a floresta.'],
      reply:[
       'Hmm, hmm. Palavra sábia, {nome}. Palavra sábia.',
       'Isso me lembra uma história antiga... mas conto outro dia, hmm.',
       'O cajado concorda com você. Ele quase nunca concorda com ninguém.',
       'Devagar e sempre, {nome}. É assim que cogumelo velho chega longe.']},
-    {name:'Dona Lamela',dx:-5.5,dz:-3,s:1.0,beads:true,elder:true,cap:0xb98a5a,lines:[
+    {name:'Dona Lamela',dx:-5.5,dz:-3,s:1.0,elder:true,cap:0xb8a6b8,female:true,dressHem:0.085,dressR:0.40,dressFlare:0.18,dressShift:2,lines:[
       'Oi, oi! Eu sou a Dona Lamela. Quer uma frutinha? A gente colhe todo dia.',
       'Minha casinha é aquela de chapéu vermelho. Não repara a bagunça!',
       'Se ouvir uivo de lobo, vem pra vila. Aqui ninguém mexe com a gente.',
       'O Brumel com chapéu de cogumelo... você é quase um de nós, sabia?'],
      chat:[
       'Oi, oi, {nome}! Já comeu hoje? Tem frutinha fresquinha lá em casa.',
-      '{nome}, meu chapéu marrom-claro combina com a casinha, não combina?',
+      '{nome}, meu chapéu lilás acinzentado combina com a minha roupinha de folhas, não combina?',
       'Colhi umas frutinhas tão bonitas hoje... passo na sua casa e deixo umas, tá?',
       'Se ouvir uivo de lobo, corre pra minha casa, {nome}. Lá ninguém mexe com a gente.'],
      reply:[
@@ -14227,7 +16211,7 @@ var _talkV=new THREE.Vector3();
       'Hehe, eu sabia! Eu sempre sei dessas coisas.',
       'Hmm! Quer dizer... uau! Às vezes eu falo que nem aldeão antigo.',
       'Isso merece uma corridinha de comemoração, {nome}!']},
-    {name:'Bia',dx:6,dz:3.5,s:0.88,leafHat:true,cap:0xd84a30,lines:[
+    {name:'Bia',dx:6,dz:3.5,s:0.88,cap:0xf0a8bc,female:true,flor:true,dressHem:0.11,dressR:0.41,dressFlare:0.20,dressShift:1,lines:[
       'Oi! Eu sou a Bia. Gostou da minha folhinha no chapéu?',
       'A gente planta cogumelinhos em volta da vila pra ela crescer bonita.',
       'Quando chove, o cheiro da terra fica tão bom... você também gosta?',
@@ -14236,7 +16220,7 @@ var _talkV=new THREE.Vector3();
       'Oi, {nome}! Plantei uns cogumelinhos novos perto da pracinha. Quer ver?',
       'Minha folhinha no chapéu tá verdinha hoje, {nome}. Ela gosta de sol.',
       'Quando chove, o cheiro da terra fica tão bom... você também gosta, {nome}?',
-      'As bolinhas do meu chapéu parecem florzinhas, não parecem, {nome}?'],
+      'Meu chapéu rosa clarinho parece uma florzinha, não parece, {nome}?'],
      reply:[
       'Que lindo, {nome}! A floresta inteira deve ter sorrido.',
       'Eu planto um cogumelinho pra comemorar, {nome}.',
@@ -14258,23 +16242,23 @@ var _talkV=new THREE.Vector3();
       'Hmm. Concordo. E olha que eu não concordo fácil.',
       'Isso aí rende uma boa colheita, {nome}.',
       'Anotado, {nome}. Na cabeça, que papel aqui molha.']},
-    {name:'Lili',dx:1.5,dz:-6.5,s:0.74,beads:true,cap:0xe05238,lines:[
+    {name:'Lili',dx:1.5,dz:-6.5,s:0.74,cap:0xc9a8e0,female:true,flor:true,dressHem:0.14,dressR:0.39,dressFlare:0.22,dressShift:0,lines:[
       'Eu sou a Lili, a menorzinha da vila!',
       'Seu chapéu é de cogumelo igual ao nosso. Você é nosso primo?',
       'À noite eu conto vagalumes até dormir. Ontem contei quarenta!',
       'Não pisa nos cogumelinhos bebês, tá? Eles estão crescendo.'],
      chat:[
       '{nome}, {nome}! Ontem contei quarenta vagalumes antes de dormir!',
-      'Meu chapéu vermelho é o menorzinho da vila, {nome}. Igual a mim!',
+      'Meu chapéu lilás clarinho é o menorzinho da vila, {nome}. Igual a mim!',
       'Não pisa nos cogumelinhos bebês, tá, {nome}? Eles estão crescendo.',
-      'Você acha que um dia meu chapéu fica marrom-claro que nem o do Vô, {nome}?'],
+      'Você acha que um dia meu chapéu fica marrom terroso que nem o do Vô, {nome}?'],
      reply:[
       'Uau, {nome}! Me conta mais, me conta mais!',
       'Hehe! Você é engraçado, {nome}.',
       'Hmm, hmm! Quer dizer... que legal!',
       'Quando eu crescer, vou ser igualzinha a você, {nome}.']},
-    {name:'Seu Chapéu',dx:-2,dz:6.5,s:1.02,satchel:true,elder:true,cap:0xbe9668,lines:[
-      'Seu Chapéu, viajante da floresta. Já andei até o lago grande!',
+    {name:'Tio Teo',dx:-2,dz:6.5,s:1.02,satchel:true,elder:true,cap:0xb3a58f,lines:[
+      'Tio Teo, viajante da floresta. Já andei até o lago grande!',
       'Lá tem uma gruta com cristais que brilham. Bonito demais da conta.',
       'O vento aqui sopra sempre pro mesmo lado. A gente se orienta por ele.',
       'Se um dia for até o topo da cachoeira, me conta como é lá de cima.',
@@ -14282,7 +16266,7 @@ var _talkV=new THREE.Vector3();
      chat:[
       '{nome}, já andei até o lago grande! Bonito demais da conta.',
       'O vento aqui sopra sempre pro mesmo lado, {nome}. A gente se orienta por ele.',
-      'Meu chapéu marrom-claro já viu muita estrada, {nome}. Muita estrada.',
+      'Meu chapéu bege acinzentado já viu muita estrada, {nome}. Muita estrada.',
       'Uma vez tentei trocar fruta por esmeralda, {nome}. Ninguém sabia o que era esmeralda.'],
      reply:[
       'Isso me lembra uma viagem que fiz uma vez, {nome}...',
@@ -14292,169 +16276,122 @@ var _talkV=new THREE.Vector3();
   ];
   defs.forEach(makeVillager);
 
-  /* casinhas cogumelo em volta da pracinha */
-  var stemMat=animalMat(0xead9bc,0,'skin');
-  var doorMat=animalMat(0x5d4028,0,'bone');
-  var winMat=new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa63e,emissiveIntensity:1.0});
-  var roofCols=[0xb84a34,0x8a5a34,0x6e7a3e,0xa85a6e,0x7a4a8a,0xc47a34];
-  /* lamelas desenhadas em leque para a parte de baixo do chapeu,
-     igual as referencias que o Paulo mandou */
-  var gillTex=(function(){
-    var c=document.createElement('canvas');c.width=c.height=256;
-    var g2=c.getContext('2d');
-    g2.fillStyle='#e6d3ae';g2.fillRect(0,0,256,256);
-    g2.strokeStyle='rgba(122,90,58,0.55)';g2.lineWidth=2;
-    for(var i=0;i<72;i++){
-      var a=i/72*Math.PI*2;
-      g2.beginPath();g2.moveTo(128,128);
-      g2.lineTo(128+Math.cos(a)*128,128+Math.sin(a)*128);g2.stroke();
-    }
-    var t=new THREE.CanvasTexture(c);
-    if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
-    return t;
-  })();
-  var gillFanMat=new THREE.MeshStandardMaterial({map:gillTex,roughness:0.95});
-  var doorWoodMat=new THREE.MeshStandardMaterial({map:barkTex,color:0xa87c52,roughness:0.92,flatShading:true});
-  function archWindow(g,wx,wy,wz,ry,s){
-    var w=new THREE.Group();w.position.set(wx,wy,wz);w.rotation.y=ry;w.scale.setScalar(s||1);g.add(w);
-    var glow=aMesh(new THREE.CylinderGeometry(0.2,0.2,0.07,12),winMat,0,0.06,0,w);
-    glow.rotation.x=Math.PI/2;
-    aMesh(new THREE.BoxGeometry(0.4,0.3,0.07),winMat,0,-0.12,0,w);
-    var frame=aMesh(new THREE.TorusGeometry(0.21,0.04,6,14,Math.PI),doorMat,0,0.06,0.03,w);
-    aMesh(new THREE.BoxGeometry(0.05,0.52,0.05),doorMat,-0.21,-0.12,0.03,w);
-    aMesh(new THREE.BoxGeometry(0.05,0.52,0.05),doorMat,0.21,-0.12,0.03,w);
-    aMesh(new THREE.BoxGeometry(0.04,0.5,0.04),doorMat,0,-0.08,0.045,w);   /* cruz da janelinha */
-    aMesh(new THREE.BoxGeometry(0.4,0.04,0.04),doorMat,0,-0.1,0.045,w);
-    aMesh(new THREE.BoxGeometry(0.56,0.07,0.16),doorWoodMat,0,-0.32,0.05,w); /* peitoril */
-    return w;
+  /* casinhas cogumelo aprovadas em volta da pracinha, portas
+     viradas pra pracinha: classica vermelha, alta de pagode,
+     chapeu largo, saiote, redondinha e a mae com casinhas filhas */
+  var houseDefs=[
+    {cap:'#d84a30',seed:701,stemH:2.35,stemR:1.18,capR:2.2,capH:1.35,pos:[-11.5,-8]},
+    {cap:'#a06a3c',seed:719,tall:true,stemH:3.0,stemR:1.08,capR:1.95,capH:1.18,pos:[10.8,-9.5]},
+    {cap:'#7d8c46',seed:733,stemH:2.0,stemR:1.28,capR:2.8,capH:0.95,pos:[-12.8,7.4]},
+    {cap:'#bc6a80',seed:751,skirt:true,stemH:2.4,stemR:1.12,capR:2.1,capH:1.24,pos:[12.2,8.1]},
+    {cap:'#8a5a9e',seed:769,stemH:2.0,stemR:1.38,capR:2.15,capH:1.55,pos:[0.7,-15.5]},
+    {cap:'#d98a3e',seed:787,kids:true,stemH:2.25,stemR:1.16,capR:2.15,capH:1.28,pos:[-4.7,14.8]}
+  ];
+  function registerHouse(built,def,x,z,yaw,anim,scaleK){
+    var dirX=Math.sin(yaw),dirZ=Math.cos(yaw);
+    var doorD=anim.doorZ*scaleK;
+    var rec={group:built.group,hinge:anim.hinge,innerGlow:anim.innerGlow,
+      cap:anim.cap,leaves:anim.leaves,smoke:anim.smoke,smokeTop:anim.smokeTop,
+      doorAngle:0,doorTarget:0,x:x,z:z,
+      doorX:x+dirX*doorD,doorZ:z+dirZ*doorD,
+      outX:x+dirX*(doorD+1.55),outZ:z+dirZ*(doorD+1.55),
+      inX:x+dirX*(doorD-1.2),inZ:z+dirZ*(doorD-1.2)};
+    villageHouses.push(rec);
+    return rec;
   }
-  /* casinhas cogumelo nas variedades das referencias: classica de
-     chapeu vermelho, alta, de chapeu largo e chato, com saiote de
-     outro chapeu, redondinha e com cogumelinhos filhos do lado.
-     Porta grande em arco de madeira com tranca, janelinha em arco
-     com peitoril, janelinha no chapeu e pedras na base. */
-  function mushroomHouse(dx,dz,scale,roofCol,yaw,variant){
-    var x=VILLAGE.x+dx,z=VILLAGE.z+dz,y=terrainH(x,z);
-    var g=new THREE.Group();g.position.set(x,y-0.12,z);g.rotation.y=yaw;
-    g.scale.setScalar(scale);scene.add(g);
-    var tall=variant===1,wide=variant===2,skirt=variant===3,round=variant===4;
-    var stemH=tall?3.1:2.1,stemR=tall?0.82:0.98;
-    var stem=aMesh(new THREE.CylinderGeometry(stemR*0.88,stemR*1.28,stemH,13),stemMat,0,stemH/2,0,g,true);
-    stem.scale.z=0.92;
-    var capY=stemH+0.18,capR=wide?2.7:(round?2.0:2.15),capSquash=wide?0.42:(round?0.92:0.68);
-    var gills=aMesh(new THREE.CylinderGeometry(0.35,capR*0.97,0.42,20),gillFanMat,0,capY-0.08,0,g);
-    gills.scale.z=0.96;
-    var roof=aMesh(new THREE.SphereGeometry(capR,20,12,0,Math.PI*2,0,Math.PI*0.55),
-      animalMat(roofCol,0,'bone'),0,capY,0,g,true);
-    roof.scale.set(1,capSquash,0.96);
-    for(var i=0;i<8;i++){
-      var a=rand(0,6.28),r=rand(0.45,capR*0.8);
-      var spot=aMesh(new THREE.SphereGeometry(rand(0.15,0.34),8,6),MAT_CREAM,
-        Math.cos(a)*r,capY+Math.sqrt(Math.max(0,1-(r/capR)*(r/capR)))*capR*capSquash*0.97,
-        Math.sin(a)*r*0.96,g);
-      spot.scale.y=0.3;
-    }
-    if(skirt){ /* saiote: segundo chapeuzinho em volta do tronco */
-      var sk=aMesh(new THREE.CylinderGeometry(0.75,1.85,0.85,16,1,true),
-        animalMat(roofCol,0,'membrane'),0,stemH*0.62,0,g,true);
-      sk.scale.z=0.94;
-      var skGills=aMesh(new THREE.CylinderGeometry(0.7,1.8,0.3,16),gillFanMat,0,stemH*0.62-0.42,0,g);
-    }
-    /* porta grande em arco, de madeira, com moldura e tranca */
-    var doorG=new THREE.Group();doorG.position.set(0,0,stemR*1.13);g.add(doorG);
-    var doorTop=aMesh(new THREE.CylinderGeometry(0.46,0.46,0.12,14),doorWoodMat,0,1.06,0,doorG,true);
-    doorTop.rotation.x=Math.PI/2;
-    aMesh(new THREE.BoxGeometry(0.92,1.1,0.12),doorWoodMat,0,0.55,0,doorG,true);
-    var arch=aMesh(new THREE.TorusGeometry(0.5,0.075,7,16,Math.PI),doorMat,0,1.06,0.05,doorG);
-    aMesh(new THREE.BoxGeometry(0.13,1.12,0.14),doorMat,-0.52,0.56,0.03,doorG);
-    aMesh(new THREE.BoxGeometry(0.13,1.12,0.14),doorMat,0.52,0.56,0.03,doorG);
-    aMesh(new THREE.BoxGeometry(0.62,0.09,0.06),doorMat,0.1,0.78,0.1,doorG); /* tranca */
-    aMesh(new THREE.SphereGeometry(0.06,8,6),beadMat,0.34,0.62,0.1,doorG);
-    aMesh(new THREE.BoxGeometry(1.15,0.12,0.5),animalMat(0x9a948a,0,'bone'),0,0.03,0.3,doorG); /* degrau de pedra */
-    archWindow(g,0.78,stemH*0.62,stemR*0.82,0.55,1);
-    archWindow(g,-0.8,stemH*0.7,stemR*0.78,-0.6,0.85);
-    /* janelinha dormindo no chapeu, como na referencia */
-    var dorm=new THREE.Group();
-    dorm.position.set(capR*0.42,capY+capR*capSquash*0.52,capR*0.55);
-    dorm.rotation.set(-0.5,0.65,0);g.add(dorm);
-    aMesh(new THREE.BoxGeometry(0.42,0.5,0.3),stemMat,0,0,0,dorm,true);
-    var dRoof=aMesh(new THREE.ConeGeometry(0.4,0.3,4),animalMat(roofCol,0,'bone'),0,0.38,0,dorm,true);
-    dRoof.rotation.y=Math.PI/4;
-    archWindow(dorm,0,0,0.17,0,0.72);
-    if(variant===5){ /* cogumelinhos filhos encostados na casa */
-      [[-1.7,0.5,0.85],[1.75,-0.3,0.65]].forEach(function(mp){
-        var mg=new THREE.Group();mg.position.set(mp[0],0,mp[1]);mg.scale.setScalar(mp[2]);g.add(mg);
-        aMesh(new THREE.CylinderGeometry(0.4,0.58,1.5,10),stemMat,0,0.75,0,mg,true);
-        var mc=aMesh(new THREE.SphereGeometry(1.05,14,9,0,Math.PI*2,0,Math.PI*0.55),
-          animalMat(roofCol,0,'bone'),0,1.55,0,mg,true);
-        mc.scale.y=0.66;
-        archWindow(mg,0,0.85,0.5,0,0.8);
+  houseDefs.forEach(function(def){
+    var built=H_buildHouse(def);
+    var x=VILLAGE.x+def.pos[0],z=VILLAGE.z+def.pos[1];
+    var y=terrainH(x,z);
+    var yaw=Math.atan2(-def.pos[0],-def.pos[1]); /* porta pra pracinha */
+    built.group.position.set(x,y-0.1,z);
+    built.group.rotation.y=yaw;
+    built.group.scale.setScalar(H_SCALE);
+    scene.add(built.group);
+    /* pecinha miuda nao projeta sombra: alivia o celular */
+    built.group.traverse(function(o){
+      if(!o.isMesh)return;
+      if(o.geometry){
+        if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();
+        var bs=o.geometry.boundingSphere;
+        var sc=Math.max(Math.abs(o.scale.x),Math.abs(o.scale.y),Math.abs(o.scale.z));
+        if(bs&&bs.radius*sc<0.13)o.castShadow=false;
+      }
+    });
+    registerHouse(built,def,x,z,yaw,built.animated,H_SCALE);
+    colliders.push({x:x,z:z,r:def.stemR*1.16*H_SCALE,top:y+4.4});
+    H_avoidCircles.push({x:x,z:z,r:def.stemR*1.14*H_SCALE+0.32});
+    if(built.animated.kids){
+      built.group.updateMatrixWorld(true);
+      built.animated.kids.forEach(function(kid,ki){
+        var center=new THREE.Vector3();
+        kid.group.getWorldPosition(center);
+        var q=new THREE.Quaternion();
+        kid.group.getWorldQuaternion(q);
+        var fwd=new THREE.Vector3(0,0,1).applyQuaternion(q);
+        var kyaw=Math.atan2(fwd.x,fwd.z);
+        var rec=registerHouse(built,def,center.x,center.z,kyaw,kid,H_SCALE);
+        rec.outX=center.x+Math.sin(kyaw)*(kid.doorZ*H_SCALE+1.25);
+        rec.outZ=center.z+Math.cos(kyaw)*(kid.doorZ*H_SCALE+1.25);
+        rec.inX=center.x+Math.sin(kyaw)*(kid.doorZ*H_SCALE-0.95);
+        rec.inZ=center.z+Math.cos(kyaw)*(kid.doorZ*H_SCALE-0.95);
+        colliders.push({x:center.x,z:center.z,r:0.85,top:center.y+2.4});
+        H_avoidCircles.push({x:center.x,z:center.z,r:1.15});
       });
     }
-    /* pedras e matinho na base, caminhozinho ate a porta */
-    for(var rk=0;rk<5;rk++){
-      var ra=rand(0,6.28);
-      var rock=aMesh(new THREE.DodecahedronGeometry(rand(0.16,0.34),0),
-        animalMat(0x9a948a,0,'bone'),Math.cos(ra)*(stemR*1.3),0.1,Math.sin(ra)*(stemR*1.25),g,true);
-      rock.scale.y=0.65;rock.rotation.y=rand(0,3);
-    }
-    for(var ps=0;ps<3;ps++){
-      var pstone=aMesh(new THREE.CylinderGeometry(0.34-ps*0.04,0.4-ps*0.04,0.09,8),
-        animalMat(0xb0a894,0,'bone'),rand(-0.12,0.12),0.02,stemR*1.13+0.75+ps*0.62,g);
-      pstone.rotation.y=rand(0,3);
-    }
-    var chim=aMesh(new THREE.CylinderGeometry(0.15,0.19,0.75,8),stemMat,-capR*0.45,capY+capR*capSquash*0.78,-capR*0.3,g,true);
-    chim.rotation.z=0.16;
-    aMesh(new THREE.ConeGeometry(0.26,0.22,8),animalMat(roofCol,0,'bone'),
-      -capR*0.45-0.06,capY+capR*capSquash*0.78+0.45,-capR*0.3,g);
-    colliders.push({x:x,z:z,r:(stemR+0.45)*scale});
-    return g;
-  }
-  mushroomHouse(-8.5,-6,1.05,0xc03a28,0.7,0);   /* classica vermelha */
-  mushroomHouse(8,-7,0.95,roofCols[1],-0.6,1);  /* alta */
-  mushroomHouse(-9.5,5.5,0.92,roofCols[2],1.9,2);/* chapeu largo */
-  mushroomHouse(9,6,1.05,roofCols[3],-2.2,3);   /* saiote */
-  mushroomHouse(0.5,-11,1.0,roofCols[4],0.1,4); /* redondinha */
-  mushroomHouse(-3,10.5,0.88,roofCols[5],2.8,5);/* com filhos */
+  });
 
   /* pracinha: cogumelo grande no meio, lanterninhas e caminho */
   (function(){
     var x=VILLAGE.x,z=VILLAGE.z,y=terrainH(x,z);
-    var g=new THREE.Group();g.position.set(x,y-0.1,z);scene.add(g);
-    aMesh(new THREE.CylinderGeometry(0.5,0.85,2.6,12),stemMat,0,1.3,0,g,true);
-    var capBig=aMesh(new THREE.SphereGeometry(2.3,18,11,0,Math.PI*2,0,Math.PI*0.55),
-      animalMat(0xb84a34,0,'bone'),0,2.55,0,g,true);
-    capBig.scale.set(1,0.6,0.96);
-    for(var i=0;i<8;i++){
-      var a=rand(0,6.28),r=rand(0.6,1.9);
-      var spot=aMesh(new THREE.SphereGeometry(rand(0.16,0.34),8,6),MAT_CREAM,
-        Math.cos(a)*r,2.55+Math.sqrt(Math.max(0,1-(r/2.3)*(r/2.3)))*1.32,Math.sin(a)*r*0.96,g);
-      spot.scale.y=0.32;
+    var plaza=new THREE.Group();
+    plaza.position.set(x,y-0.05,z); plaza.scale.setScalar(1.3);
+    scene.add(plaza);
+    H_smoothLathe(plaza,H_stemMat(),H_stemProfile(2.7,0.72));
+    H_addCap(plaza,H_capMat('#b84a34',809),2.6,1.35,2.55,811);
+    colliders.push({x:x,z:z,r:1.05,top:y+4.6});
+    H_avoidCircles.push({x:x,z:z,r:1.35});
+    var stoneMat=H_cachedFur('#a8a294',821);
+    A_seed=823;
+    for(var st=0;st<18;st++){
+      var sa=st/18*Math.PI*2,sr=3.6+((st*7)%3)*1.6;
+      var stone=A_ell(plaza,stoneMat,Math.cos(sa)*sr,0.03,Math.sin(sa)*sr,
+        0.45+A_rnd()*0.2,0.06,0.38+A_rnd()*0.16);
+      stone.rotation.y=A_rnd()*3; stone.castShadow=false;
     }
-    colliders.push({x:x,z:z,r:1.0});
     for(var l=0;l<6;l++){
-      var la=l/6*Math.PI*2+0.4,lx=VILLAGE.x+Math.cos(la)*7.5,lz=VILLAGE.z+Math.sin(la)*7.5;
-      var lg=new THREE.Group();lg.position.set(lx,terrainH(lx,lz),lz);scene.add(lg);
-      aMesh(new THREE.CylinderGeometry(0.045,0.06,1.5,7),doorMat,0,0.75,0,lg,true);
-      aMesh(new THREE.SphereGeometry(0.17,10,8),winMat,0,1.58,0,lg);
-      var lcap=aMesh(new THREE.ConeGeometry(0.3,0.24,9),animalMat(0xb84a34,0,'bone'),0,1.8,0,lg,true);
+      var la=l/6*Math.PI*2+0.4;
+      var lg=new THREE.Group();
+      lg.position.set(Math.cos(la)*7.2,0,Math.sin(la)*7.2);
+      plaza.add(lg);
+      A_cap(lg,H_woodMat(),0,0.75,0,0.05,1.4);
+      var lampGlowMat=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.7});
+      H_winGlowMats.push(lampGlowMat);
+      A_ell(lg,lampGlowMat,0,1.62,0,0.16,0.18,0.16).castShadow=false;
+      var lc=new THREE.Group(); lc.position.y=1.76; lg.add(lc);
+      H_addCap(lc,H_capMat('#b84a34',827),0.36,0.24,0,829,0);
+      var halo=A_glowSprite(0xffc46b,1.5,0);
+      halo.position.y=1.62; lg.add(halo);
+      H_lanternGlows.push(halo);
     }
-    for(var st=0;st<16;st++){ /* pedrinhas do caminho da pracinha */
-      var sa=st/16*Math.PI*2,sr=3.4+((st*7)%3)*1.5;
-      var sx=VILLAGE.x+Math.cos(sa)*sr,sz=VILLAGE.z+Math.sin(sa)*sr;
-      var stone=aMesh(new THREE.CylinderGeometry(rand(0.4,0.62),rand(0.5,0.72),0.12,8),
-        animalMat(0x9a948a,0,'bone'),sx,terrainH(sx,sz)+0.03,sz,scene);
-      stone.rotation.y=rand(0,3);
-    }
-    for(var m=0;m<26;m++){ /* cogumelinhos bebês em volta */
-      var ma=rand(0,6.28),mr=rand(4,14);
-      var mx=VILLAGE.x+Math.cos(ma)*mr,mz=VILLAGE.z+Math.sin(ma)*mr;
-      var mg=new THREE.Group();mg.position.set(mx,terrainH(mx,mz),mz);
-      mg.scale.setScalar(rand(0.5,1.3));scene.add(mg);
-      aMesh(new THREE.CylinderGeometry(0.07,0.1,0.3,8),stemMat,0,0.15,0,mg);
-      var mc=aMesh(new THREE.SphereGeometry(0.2,10,7,0,Math.PI*2,0,Math.PI*0.55),
-        animalMat(roofCols[m%roofCols.length],0,'bone'),0,0.28,0,mg,true);
-      mc.scale.y=0.7;
+    /* cogumelinhos de enfeite longe das casas e da pracinha */
+    A_seed=839;
+    for(var m=0;m<14;m++){
+      var mx=0,mz=0,ok=false;
+      for(var tries=0;tries<24&&!ok;tries++){
+        var ma=A_rnd()*Math.PI*2,mr=5.5+A_rnd()*11;
+        mx=Math.cos(ma)*mr; mz=Math.sin(ma)*mr;
+        ok=Math.hypot(mx,mz)>4.6;
+        for(var hp=0;hp<houseDefs.length&&ok;hp++)
+          if(Math.hypot(mx-houseDefs[hp].pos[0],mz-houseDefs[hp].pos[1])<5.4)ok=false;
+      }
+      if(!ok)continue;
+      var holder=new THREE.Group();
+      var wx=VILLAGE.x+mx,wz=VILLAGE.z+mz;
+      holder.position.set(wx,terrainH(wx,wz)-0.03,wz);
+      scene.add(holder);
+      H_babyMushroom(holder,0,0,0.5+A_rnd()*0.8,
+        ['#c03a28','#8a5a34','#6e7a3e','#a85a6e','#7a4a8a','#c47a34'][m%6]);
     }
   })();
 })();
@@ -14505,7 +16442,7 @@ function setChatTurn(){
   if(Math.hypot(player.pos.x-cur.v.x,player.pos.z-cur.v.z)<18)villagerMurmur();
 }
 function startVillagerChat(){
-  var free=villagers.filter(function(v){return v.talkT<=0;});
+  var free=villagers.filter(function(v){return v.talkT<=0&&!v.sleeping&&!v.inside&&!v.homeState&&!v.patrol;});
   if(free.length<2)return false;
   var a=free[Math.floor(Math.random()*free.length)],b=null,bd=1e9;
   free.forEach(function(v){
@@ -14600,7 +16537,7 @@ function updateVillagers(dt){
     if(v.swingT>0)v.swingT-=dt;
     var dxP=player.pos.x-v.x,dzP=player.pos.z-v.z;
     var distP=Math.hypot(dxP,dzP);
-    if(distP<nd){nd=distP;nearest=v;}
+    if(!v.sleeping&&!v.inside&&distP<nd){nd=distP;nearest=v;}
     var moving=false,defending=false;
     if(threat){
       /* corre para cima do bicho e bate com o bracinho (o Vo, de cajado) */
@@ -14642,10 +16579,16 @@ function updateVillagers(dt){
         v.z+=Math.cos(v.heading)*chatSp*dt;
         moving=true;
       }
+    }else if(v.homeState){
+      /* entrando ou saindo da casinha pela porta */
+      moving=H_homeMove(v,dt);
+    }else if(v.patrol){
+      /* patrulha com a carroca do esquilo */
+      moving=H_patrolMove(v,dt);
     }else if(distP<3.2&&state==='normal'){
       /* para e olha para o jogador que chegou perto */
       v.heading=angleLerp(v.heading,Math.atan2(dxP,dzP),1-Math.exp(-4*dt));
-    }else if(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z)>13){
+    }else if(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z)>19){
       /* voltou da defesa: corre de volta para a pracinha */
       var dxH=v.homeX-v.x,dzH=v.homeZ-v.z;
       v.heading=angleLerp(v.heading,Math.atan2(dxH,dzH),1-Math.exp(-6*dt));
@@ -14674,28 +16617,52 @@ function updateVillagers(dt){
         }
       }
     }
+    if(!v.homeState||v.homeState==='toDoor')H_avoidHouses(v);
     v.phase+=dt*(moving?(defending?11.5:7.5):1.6);
     var bob=moving?Math.abs(Math.sin(v.phase))*(defending?0.085:0.05)
       :Math.sin(elapsed*1.8+v.phase)*0.012;
     var hop=v.talkT>3.7?Math.sin((4.2-v.talkT)/0.5*Math.PI)*0.09:0;
     if(v.chatSpeaking)hop+=Math.abs(Math.sin(elapsed*5+v.phase))*0.03;
-    v.g.position.set(v.x,terrainH(v.x,v.z)+bob+hop,v.z);
+    v.g.position.set(v.x,terrainH(v.x,v.z)+bob+hop+(v.rideY||0),v.z);
     /* contrarrotacao no passinho: ombros contra as perninhas */
     v.g.rotation.y=v.heading+(moving?Math.sin(v.phase)*0.09:0);
     if(v.blob)v.blob.position.set(v.x,terrainH(v.x,v.z)+0.04,v.z);
     v.g.rotation.z=moving?Math.sin(v.phase)*0.05:Math.sin(elapsed*0.9+v.phase)*0.015;
     var swing=moving?Math.sin(v.phase)*0.55:Math.sin(elapsed*1.6+v.phase)*0.06;
     v.legL.rotation.x=swing;v.legR.rotation.x=-swing;
-    if(defending){
-      /* bracinhos para cima correndo; na cajadada, desce com forca */
+    v.legL.rotation.z=0;v.legR.rotation.z=0;
+    if(!v.patrol){v.riding=false;v.rideY=0;}
+    var spread=v.armSpread||0.54; /* bracinhos abertinhos, por cima da barriga */
+    if(v.riding){
+      /* montado no Fagulha: perninhas abertas nos estribos e
+         maozinhas segurando as redeas, balancando no trote */
+      v.legL.rotation.set(-0.35,0,-0.9);
+      v.legR.rotation.set(-0.35,0,0.9);
+      v.armL.rotation.set(-1.0+Math.sin(elapsed*8.2+v.phase)*0.06,0,0.3);
+      v.armR.rotation.set(-1.0+Math.cos(elapsed*8.2+v.phase)*0.06,0,-0.3);
+      v.g.rotation.z=Math.sin(elapsed*8.2+v.phase)*0.025;
+    }else if(defending){
+      /* bracinhos para cima correndo; na cajadada, desce com forca
+         e o cajado acompanha a maozinha sem deitar */
       var hitK=v.swingT>0?Math.sin(clamp(1-v.swingT/0.38,0,1)*Math.PI):0;
       v.armR.rotation.x=lerp(-2.5+swing*0.3,-0.35,hitK);
       v.armL.rotation.x=lerp(-2.1-swing*0.3,-0.7,hitK);
-    }else if(v.staff){v.armR.rotation.x=-0.5+swing*0.25;v.armL.rotation.x=-swing*0.8;}
-    else{v.armL.rotation.x=-swing*0.85;v.armR.rotation.x=swing*0.85;}
-    if(v.talkT>0||v.chatSpeaking){ /* acena conversando */
-      v.armL.rotation.z=-0.13-Math.max(0,Math.sin(elapsed*6))*0.7;
-    }else v.armL.rotation.z=-0.13;
+      v.armL.rotation.z=-0.35;v.armR.rotation.z=0.35;
+    }else if(v.picking){ /* colhendo frutinhas na patrulha */
+      v.armL.rotation.x=-0.95+Math.sin(elapsed*7+v.phase)*0.55;
+      v.armR.rotation.x=-0.95+Math.sin(elapsed*7+v.phase+Math.PI)*0.55;
+      v.armL.rotation.z=0.35;v.armR.rotation.z=-0.35;
+    }else if(v.staff){
+      /* maozinha direita firme no cajado em pe, a outra balanca */
+      v.armR.rotation.x=-0.35;v.armR.rotation.z=spread;
+      v.armL.rotation.x=-swing*0.8;v.armL.rotation.z=-spread;
+    }else{
+      v.armL.rotation.x=-swing*0.85;v.armR.rotation.x=swing*0.85;
+      v.armL.rotation.z=-spread;v.armR.rotation.z=spread;
+    }
+    if(!v.riding&&(v.talkT>0||v.chatSpeaking)){ /* acena conversando */
+      v.armL.rotation.z=-spread-Math.max(0,Math.sin(elapsed*6))*0.55;
+    }
     v.cap.rotation.z=Math.sin(v.phase*0.5)*0.045+(moving?Math.sin(v.phase)*0.03:0);
     v.cap.rotation.x=moving?0.07:Math.sin(elapsed*1.3+v.phase)*0.02;
   }
@@ -16458,11 +18425,36 @@ function updateFishing(dt){
 
 /* ----- rotina dos aldeoes: dormem nas casinhas a noite, acordam
    de manha e a Lili toca flautinha na pracinha de dia ----- */
-var villagerDoors=[[-8.5,-6],[8,-7],[-9.5,5.5],[9,6],[0.5,-11],[-3,10.5],[0,2]];
+/* cada aldeao tem sua casinha: Vo na alta de pagode, Dona Lamela
+   na classica vermelha, Lili na casinha filha pequenininha... */
+var villagerHomeIdx=[1,0,2,3,4,6,5];
 villagers.forEach(function(v,i){
-  var off=villagerDoors[i%villagerDoors.length];
-  v.doorX=VILLAGE.x+off[0]*0.8;v.doorZ=VILLAGE.z+off[1]*0.8;
-  v.sleeping=false;
+  v.home=villageHouses[villagerHomeIdx[i%villagerHomeIdx.length]];
+  v.doorX=v.home.doorX; v.doorZ=v.home.doorZ;
+  v.sleeping=false; v.inside=false; v.homeState=null; v.homeSleep=false;
+  v.homeTimer=26+i*19+rand(0,14); /* primeira entradinha logo logo */
+  v.patrol=null; v.picking=false;
+  /* cestinha de frutas da patrulha, aparece depois da colheita */
+  var basket=new THREE.Group();
+  basket.position.set(0,0.8,0.38); basket.visible=false; v.g.add(basket);
+  var bWood=H_woodMat();
+  var cup=new THREE.Mesh(
+    new THREE.CylinderGeometry(0.21,0.15,0.24,12,1,true),
+    new THREE.MeshStandardMaterial({map:bWood.map,color:0xc9a06b,
+      roughness:0.9,side:THREE.DoubleSide}));
+  cup.castShadow=false; basket.add(cup);
+  var rim=new THREE.Mesh(new THREE.TorusGeometry(0.21,0.028,8,20),
+    A_mat(0x6e4a2c,{rough:0.9}));
+  rim.rotation.x=Math.PI/2; rim.position.y=0.12; basket.add(rim);
+  var bCols=[0xd84a30,0xf28c3e,0x8a5a9e,0xf7d774];
+  [[-0.09,0.14,0.02],[0.09,0.15,-0.03],[0,0.2,0.08],[-0.02,0.16,-0.1]]
+    .forEach(function(fp,fi){
+      A_ell(basket,A_mat(bCols[fi%4],{rough:0.55}),fp[0],fp[1],fp[2],
+        0.085,0.08,0.085).castShadow=false;
+    });
+  A_drop(basket,H_cachedFur('#5d8a3e',1249),0.05,0.24,0,0.15,0.04,0.4)
+    .castShadow=false;
+  v.basket=basket;
 });
 var zzzTex=(function(){
   var c=document.createElement('canvas');c.width=c.height=64;
@@ -16534,30 +18526,58 @@ updateVillagers=function(dt){
     life.musicMsg=false;
   }
   if(night||threatNear)life.musicSession=false;
+  /* portas, fumacinhas, carroca e patrulha andando */
+  H_updateHouses(dt);
+  H_updatePatrol(dt);
+  if(threatNear&&patrol&&patrol.members.length)H_cancelPatrol();
+  if(night&&patrol&&patrol.phase==='out'){
+    /* escureceu no caminho: volta correndo com a carroca */
+    patrol.hurry=true; patrol.phase='return'; patrol.wp=0;
+    var pa=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
+    patrol.returnRoute=[
+      {x:VILLAGE.x+Math.sin(pa)*17.5,z:VILLAGE.z+Math.cos(pa)*17.5},
+      {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
+  }
+  if(night&&patrol)patrol.hurry=true;
+  if(!patrol&&!night&&nightW<0.35&&!threatNear){
+    patrolTimer-=dt;
+    if(patrolTimer<=0&&!H_startPatrol())patrolTimer=16;
+  }
   villagers.forEach(function(v){
-    if(threatNear&&v.sleeping){ /* perigo na vila: todo mundo acorda */
-      v.sleeping=false;v.g.visible=true;if(v.blob)v.blob.visible=true;
+    if(threatNear&&(v.sleeping||v.inside||v.homeState)){
+      /* perigo na vila: todo mundo acorda e sai pra defender */
+      v.sleeping=false; v.inside=false;
+      if(v.homeState==='inside'||v.homeState==='entering'){
+        v.x=v.home.outX; v.z=v.home.outZ;
+      }
+      v.homeState=null; v.home.doorTarget=0;
+      v.g.visible=true; if(v.blob)v.blob.visible=true;
     }
-    if(night&&!threatNear&&!v.sleeping&&v.talkT<=0&&!v.chatPartner){
-      v.tx=v.doorX;v.tz=v.doorZ;v.state='walk';v.t=999;
-      if(Math.hypot(v.x-v.doorX,v.z-v.doorZ)<1.35&&
-         Math.hypot(player.pos.x-v.x,player.pos.z-v.z)>3.4){
-        v.sleeping=true;v.g.visible=false;if(v.blob)v.blob.visible=false;
-        if(!life.sleepMsg&&started&&
-           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<27){
-          life.sleepMsg=true;
-          showBuildMsg('Os aldeões foram dormir nas casinhas... Boa noite, vila dos cogumelos.',5200);
-        }
+    if(night&&!threatNear&&!v.sleeping&&!v.inside&&!v.homeState&&
+       !v.patrol&&v.talkT<=0&&!v.chatPartner){
+      /* noite: cada um pra sua casinha, entrando pela porta */
+      v.homeState='toDoor'; v.homeSleep=true;
+      if(!life.sleepMsg&&started&&
+         Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<30){
+        life.sleepMsg=true;
+        showBuildMsg('Os aldeões estão entrando nas casinhas pra dormir. Boa noite, vila dos cogumelos.',5600);
       }
     }
-    if(!night&&nightW<0.32&&v.sleeping){
-      v.sleeping=false;v.g.visible=true;if(v.blob)v.blob.visible=true;
-      v.state='idle';v.t=rand(0.5,3);
-      if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<24)
+    if(!night&&nightW<0.32&&v.homeState==='inside'&&v.homeSleep){
+      v.homeLeave=true;
+      if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<26)
         showBuildMsg(v.name+' acordou e saiu da casinha. Bom dia!',3600);
     }
-    if(v.sleeping)v.talkT=0;
-    if(life.musicSession&&v.name==='Lili'&&!v.sleeping&&
+    if(!night&&nightW<0.4&&!threatNear&&!v.homeState&&!v.patrol&&
+       v.talkT<=0&&!v.chatPartner&&
+       !(v.name==='Lili'&&life.musicSession)){
+      /* de vez em quando, de dia, um aldeao entra em casa um pouquinho */
+      v.homeTimer-=dt;
+      if(v.homeTimer<=0){ v.homeState='toDoor'; v.homeSleep=false; }
+    }
+    if(v.sleeping||v.inside)v.talkT=0;
+    if(life.musicSession&&v.name==='Lili'&&!v.sleeping&&!v.inside&&
+       !v.homeState&&!v.patrol&&
        v.talkT<=0&&!v.chatPartner&&!threatNear){
       v.tx=VILLAGE.x+2.7;v.tz=VILLAGE.z+1.6;v.state='walk';v.t=999;
     }
@@ -16622,6 +18642,10 @@ var _origTalkToVillager=talkToVillager;
 talkToVillager=function(v){
   if(v&&v.sleeping){
     showBuildMsg(v.name+' está dormindo na casinha... Deixa ela descansar até de manhã.',4200);
+    return;
+  }
+  if(v&&(v.inside||v.homeState==='inside'||v.homeState==='entering')){
+    showBuildMsg(v.name+' está dentro da casinha agora. Espera um pouquinho que já sai.',4200);
     return;
   }
   _origTalkToVillager(v);
