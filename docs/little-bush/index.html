@@ -1000,6 +1000,7 @@
   <button class="fxRow" data-fx="quality">Qualidade <span class="pill">alta</span></button>
   <button class="fxRow" data-fx="sound">Som da floresta <span class="pill">ligado</span></button>
   <button class="fxRow" data-fx="music">Música ambiente <span class="pill">ligado</span></button>
+  <button class="fxRow" data-fx="season">Estação do ano <span class="pill">primavera</span></button>
   <button class="fxRow" data-fx="rain">Chuvinha suave <span class="pill">chamar</span></button>
   <button class="fxRow" data-fx="storm">Tempestade <span class="pill">chamar</span></button>
   <button class="fxRow off" data-fx="camera">Primeira pessoa <span class="pill">desligado</span></button>
@@ -1012,6 +1013,7 @@
   <span>Madeira <b id="invWood">0</b></span><span class="dot">&middot;</span>
   <span>Pedra <b id="invStone">0</b></span><span class="dot">&middot;</span>
   <span>Fruta <b id="invFood">2</b></span><span class="dot">&middot;</span>
+  <span>Peixe <b id="invFish">0</b></span><span class="dot">&middot;</span>
   <span>Muda <b id="invSapling">1</b></span>
 </button>
 <div id="energyWrap" role="progressbar" aria-label="Energia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
@@ -6512,6 +6514,8 @@ function updateSurvivalHUD(){
   document.getElementById('invWood').textContent=inv.wood;
   document.getElementById('invStone').textContent=inv.stone;
   document.getElementById('invFood').textContent=inv.food;
+  var fishEl=document.getElementById('invFish');
+  if(fishEl)fishEl.textContent=inv.fish||0;
   document.getElementById('invSapling').textContent=inv.sapling;
   var fill=document.getElementById('energyFill');
   if(fill)fill.style.width=clamp(energia,0,100)+'%';
@@ -6533,7 +6537,17 @@ function nearLitFire(){
 }
 function eatFruit(){
   initAudio();begin();
-  if(inv.food<=0){showBuildMsg('Sem fruta na bolsa. Procura arbustos com frutinhas vermelhas ou bate numa macieira com a Espada.');return;}
+  if(inv.food<=0&&(inv.fish||0)>0){ /* sem fruta, o peixinho da pescaria alimenta */
+    if(energia>96&&playerHP>92){showBuildMsg('Energia cheia. Guarda o peixe para a noite.');return;}
+    inv.fish--;
+    energia=clamp(energia+46,0,100);
+    playerHP=clamp(playerHP+14,0,playerMaxHP);updateHealthHUD();
+    energiaWarned=false;updateSurvivalHUD();
+    chime(740);heroCenter(_c);spawnBurst(_c,16,1.4,2,0.6);
+    showBuildMsg('Comeu um peixinho da pescaria: energia de volta.',2600);
+    return;
+  }
+  if(inv.food<=0){showBuildMsg('Sem fruta na bolsa. Procura arbustos com frutinhas vermelhas, bate numa macieira com a Espada ou pesca no lago.');return;}
   if(energia>96&&playerHP>92){showBuildMsg('Energia cheia. Guarda a fruta para a noite.');return;}
   inv.food--;
   var warm=nearLitFire();
@@ -7877,6 +7891,7 @@ var flyMats={
   wood:new THREE.MeshStandardMaterial({map:barkTex,color:0xb08a5e,roughness:0.95,flatShading:true}),
   stone:stonePieceMat,
   food:new THREE.MeshStandardMaterial({color:0xd93a2e,roughness:0.45,flatShading:true}),
+  fish:new THREE.MeshStandardMaterial({color:0x7ab8d8,emissive:0x2a6a9a,emissiveIntensity:0.5,roughness:0.35,flatShading:true}),
   sapling:new THREE.MeshStandardMaterial({color:0x7ab84e,roughness:0.9,flatShading:true})
 };
 /* fisica de item largado (ideia do Better Physics, adaptada):
@@ -7887,7 +7902,9 @@ function flyItem(kind,from,amount,delay){
   var geo=kind==='wood'?new THREE.CylinderGeometry(0.11,0.13,0.85,7)
     :(kind==='stone'?new THREE.DodecahedronGeometry(0.2,0)
     :(kind==='food'?new THREE.SphereGeometry(0.17,10,8)
-    :new THREE.ConeGeometry(0.16,0.5,7)));
+    :(kind==='fish'?new THREE.SphereGeometry(0.2,10,7)
+    :new THREE.ConeGeometry(0.16,0.5,7))));
+  if(kind==='fish')geo.scale(0.55,0.75,1.7); /* peixinho comprido voando para a bolsa */
   var m=new THREE.Mesh(geo,flyMats[kind]);
   m.position.copy(from);m.castShadow=true;m.visible=false;scene.add(m);
   var a=rand(0,6.28),sp=rand(0.7,1.7);
@@ -8587,6 +8604,7 @@ fxPanel.addEventListener('click',function(e){
   var row=e.target.closest('[data-fx]');if(!row)return;
   var name=row.getAttribute('data-fx');initAudio();
   if(name==='hide'){fxPanel.classList.remove('open');return;}
+  if(name==='season'){if(typeof advanceSeason==='function')advanceSeason(true);fxPanel.classList.remove('open');return;}
   if(name==='rain'){if(typeof startRain==='function')startRain();fxPanel.classList.remove('open');return;}
   if(name==='storm'){if(typeof startStorm==='function')startStorm();fxPanel.classList.remove('open');return;}
   if(name==='camera'){toggleFirstPerson();return;}
@@ -14146,6 +14164,964 @@ function resetCozy(){
   hatOwl.nightRolled=false;hatOwl.willCome=false;
   closeNotebook();
 }
+
+
+
+/* ---------- vida nova 2: plantacao, pesca, estacoes, aldeoes
+   com rotina, cervo albino raro e otimizacao automatica ----------
+   Tudo aprovado pelo Paulo: plantar fruta e flor perto da
+   casinha (ou na vila), regar e colher; pescar sentado na
+   margem do lago com varinha de cipo; a floresta mudando de
+   estacao (flores na primavera, folhas douradas no outono);
+   aldeoes dormindo nas casinhas a noite, acordando de manha e
+   a Lili tocando flautinha na pracinha; um cervo albino
+   especial, de galhada bonita e brilho branco bem forte, que
+   aparece de longe observando e some se chegar perto (sem
+   coruja albina); e o jogo aliviando os graficos sozinho,
+   por FPS, para celular fraco nao travar nem esquentar. */
+if(inv.fish===undefined)inv.fish=0;
+var life={plots:[],harvests:0,flowersPicked:0,fishCaught:0,goldenFish:0,
+  albinoSeen:0,seasonIdx:0,seasonT:0,seasonBlend:1,seasonFrom:null,
+  seasonApplyT:0,perfLevel:0,perfEma:16,perfTimer:0,perfGoodT:0,
+  perfMsg:false,ratioCap:9,fishing:null,secondary:null,
+  sleepMsg:false,musicSession:false,musicT:14,musicPlaying:false,
+  musicMsg:false,noteT:0,noteStep:0,albinoTimer:70};
+var SEASON_LEN=260;
+var SEASONS=[
+  {name:'Primavera',canopy:[1.07,1.0,0.9],grass:[1.0,1.06,0.88],
+   terrain:0xfff6e2,flower:0.85,petal:0xffb7c9,petals:true,
+   msg:'Primavera na floresta: flores por todo lado e a plantação crescendo rapidinho.'},
+  {name:'Verão',canopy:[0.94,1.06,0.88],grass:[0.94,1.03,0.8],
+   terrain:0xfff0d0,flower:0.5,petal:0xffd98a,petals:false,
+   msg:'Verão chegou: verde bem vivo e o lago chamando para pescar.'},
+  {name:'Outono',canopy:[1.28,0.7,0.36],grass:[1.2,0.92,0.52],
+   terrain:0xf4dcb0,flower:0.24,petal:0xe88a3a,petals:true,
+   msg:'Outono na floresta: as copas douraram e as folhas caem dançando no vento.'},
+  {name:'Inverno',canopy:[0.8,0.9,1.06],grass:[0.84,0.92,1.02],
+   terrain:0xe9eff4,flower:0.14,petal:0xffffff,petals:false,
+   msg:'Inverno chegou: a floresta ficou clarinha e quietinha. A plantação cresce devagar.'}
+];
+/* ----- estacoes: recolore copas, grama e chao sem recriar nada.
+   Guarda a cor original de cada instancia/material uma vez e
+   multiplica pelo tom da estacao, misturando devagarinho. ----- */
+var seasonInstanced=[],seasonMats=[],seasonTerrainMat=null,
+    seasonTerrainOrig=null,seasonFlowerMat=null;
+(function collectSeasonTargets(){
+  var heroMats=[],instancedMats=[];
+  hero.traverse(function(o){
+    var ms=Array.isArray(o.material)?o.material:(o.material?[o.material]:[]);
+    ms.forEach(function(m){if(heroMats.indexOf(m)<0)heroMats.push(m);});
+  });
+  scene.traverse(function(o){
+    if(o.isInstancedMesh&&o.material&&instancedMats.indexOf(o.material)<0)
+      instancedMats.push(o.material);
+  });
+  scene.traverse(function(o){
+    if(o.isInstancedMesh&&o.instanceColor&&o.material){
+      var m=o.material,kind=null;
+      if(m.map===canopyTex||m.map===pineTex)kind='canopy';
+      else if(m.vertexColors)kind='grass';
+      if(kind)seasonInstanced.push({mesh:o,kind:kind,
+        orig:new Float32Array(o.instanceColor.array)});
+      if(o.geometry&&o.geometry.type==='IcosahedronGeometry'&&
+         o.geometry.parameters&&o.geometry.parameters.radius<0.1)
+        seasonFlowerMat=m; /* florzinhas espalhadas pelo chao */
+      return;
+    }
+    if(o.isMesh&&o.material&&!Array.isArray(o.material)){
+      var mm=o.material;
+      if(o.geometry&&o.geometry.type==='PlaneGeometry'&&
+         o.geometry.parameters&&o.geometry.parameters.width>400){
+        seasonTerrainMat=mm;seasonTerrainOrig=mm.color.clone();return;
+      }
+      if((mm.map===canopyTex||mm.map===pineTex)&&mm.color&&
+         heroMats.indexOf(mm)<0&&instancedMats.indexOf(mm)<0&&
+         mm!==thatchMat){
+        var found=false;
+        seasonMats.forEach(function(s){if(s.mat===mm)found=true;});
+        if(!found)seasonMats.push({mat:mm,orig:mm.color.clone()});
+      }
+    }
+  });
+})();
+function seasonValues(idx){
+  var s=SEASONS[idx];
+  return {canopy:s.canopy.slice(),grass:s.grass.slice(),
+    terrain:new THREE.Color(s.terrain),flower:s.flower};
+}
+var seasonCur=seasonValues(0);
+function applySeasonColors(){
+  var i,j;
+  for(i=0;i<seasonInstanced.length;i++){
+    var e=seasonInstanced[i],mul=seasonCur[e.kind],
+        arr=e.mesh.instanceColor.array,orig=e.orig;
+    for(j=0;j<arr.length;j+=3){
+      arr[j]=orig[j]*mul[0];arr[j+1]=orig[j+1]*mul[1];arr[j+2]=orig[j+2]*mul[2];
+    }
+    e.mesh.instanceColor.needsUpdate=true;
+  }
+  seasonMats.forEach(function(s){
+    s.mat.color.setRGB(s.orig.r*seasonCur.canopy[0],
+      s.orig.g*seasonCur.canopy[1],s.orig.b*seasonCur.canopy[2]);
+  });
+  if(seasonTerrainMat)seasonTerrainMat.color.copy(seasonCur.terrain);
+  if(seasonFlowerMat)seasonFlowerMat.emissiveIntensity=seasonCur.flower;
+}
+function advanceSeason(manual){
+  life.seasonFrom={canopy:seasonCur.canopy.slice(),grass:seasonCur.grass.slice(),
+    terrain:seasonCur.terrain.clone(),flower:seasonCur.flower};
+  life.seasonIdx=(life.seasonIdx+1)%SEASONS.length;
+  life.seasonT=0;life.seasonBlend=0;
+  var s=SEASONS[life.seasonIdx];
+  setRow('season',true,s.name.toLowerCase());
+  if(started)showBuildMsg(s.msg,5600);
+  chime(659);setTimeout(function(){chime(880);},190);
+  if(petalPoints)petalPoints.material.color.setHex(s.petal);
+}
+/* petalas da primavera e folhas do outono caindo no mesmo vento */
+var PETAL_N=190,petalPoints,petalSeeds=[];
+(function buildPetals(){
+  var pos=new Float32Array(PETAL_N*3);
+  for(var i=0;i<PETAL_N;i++){
+    petalSeeds.push({x:rand(-23,23),y:rand(0,15),z:rand(-23,23),
+      sp:rand(0.55,1.15),ph:rand(0,6.28)});
+    pos[i*3+1]=-60;
+  }
+  var geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.BufferAttribute(pos,3));
+  petalPoints=new THREE.Points(geo,new THREE.PointsMaterial({map:glowTex,
+    color:SEASONS[0].petal,size:0.24,transparent:true,opacity:0.85,
+    depthWrite:false}));
+  petalPoints.frustumCulled=false;petalPoints.renderOrder=6;
+  scene.add(petalPoints);
+})();
+function updateSeasons(dt){
+  if(started){
+    life.seasonT+=dt;
+    if(life.seasonT>=SEASON_LEN)advanceSeason(false);
+  }
+  if(life.seasonBlend<1){
+    life.seasonBlend=clamp(life.seasonBlend+dt/14,0,1);
+    var k=life.seasonBlend,kk=k*k*(3-2*k),from=life.seasonFrom,
+        to=seasonValues(life.seasonIdx);
+    ['canopy','grass'].forEach(function(kind){
+      for(var i=0;i<3;i++)
+        seasonCur[kind][i]=lerp(from[kind][i],to[kind][i],kk);
+    });
+    seasonCur.terrain.copy(from.terrain).lerp(to.terrain,kk);
+    seasonCur.flower=lerp(from.flower,to.flower,kk);
+    life.seasonApplyT-=dt;
+    if(life.seasonApplyT<=0||life.seasonBlend>=1){
+      life.seasonApplyT=0.22;applySeasonColors();
+    }
+  }
+  var s=SEASONS[life.seasonIdx];
+  petalPoints.visible=s.petals&&started;
+  if(petalPoints.visible){
+    var pos=petalPoints.geometry.attributes.position;
+    var drift=(0.55+windAmp.value*0.55)*(reduced?0.5:1);
+    for(var i=0;i<PETAL_N;i++){
+      var d=petalSeeds[i];
+      d.y-=dt*0.85*d.sp;d.x+=dt*drift*0.95;d.z+=dt*drift*0.3;
+      if(d.y<0){d.y=rand(9,15);d.x=rand(-23,23);d.z=rand(-23,23);}
+      if(d.x>23)d.x-=46;if(d.z>23)d.z-=46;
+      pos.array[i*3]=player.pos.x+d.x+Math.sin(elapsed*1.7+d.ph)*0.7;
+      pos.array[i*3+1]=player.pos.y+d.y;
+      pos.array[i*3+2]=player.pos.z+d.z+Math.cos(elapsed*1.4+d.ph)*0.7;
+    }
+    pos.needsUpdate=true;
+  }
+}
+applySeasonColors();
+
+/* ----- plantacaozinha: canteiro de frutinha ou florzinha perto
+   da casinha (ou na vila), regar para crescer mais rapido,
+   chuva rega sozinha, colher e plantar de novo no mesmo lugar */
+function makePlot(x,z,type){
+  var y=terrainH(x,z),g=new THREE.Group();
+  g.position.set(x,y,z);scene.add(g);
+  var soilMat=new THREE.MeshStandardMaterial({color:0x6e4c2c,roughness:1,flatShading:true});
+  var soil=new THREE.Mesh(new THREE.CylinderGeometry(0.88,1.02,0.2,12),soilMat);
+  soil.position.y=0.08;soil.receiveShadow=true;g.add(soil);
+  for(var i=0;i<7;i++){
+    var a=i/7*Math.PI*2;
+    var stone=new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.13,0.2),0),
+      stonePieceMat);
+    stone.position.set(Math.cos(a)*0.98,0.1,Math.sin(a)*0.98);
+    stone.rotation.set(rand(0,3),rand(0,3),0);g.add(stone);
+  }
+  var sprout=new THREE.Group();sprout.position.y=0.16;g.add(sprout);
+  var stem=new THREE.Mesh(new THREE.CylinderGeometry(0.035,0.05,0.5,6),
+    new THREE.MeshStandardMaterial({color:0x3d7d4a,roughness:0.9,flatShading:true}));
+  stem.position.y=0.25;sprout.add(stem);
+  [-1,1].forEach(function(sd){
+    var leaf=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.42,6),
+      new THREE.MeshStandardMaterial({color:0x5da83d,roughness:0.9,flatShading:true}));
+    leaf.position.set(0.16*sd,0.52,0);leaf.rotation.z=sd*-1.05;
+    leaf.scale.z=0.4;sprout.add(leaf);
+  });
+  var bush=new THREE.Mesh(new THREE.IcosahedronGeometry(0.58,1),
+    new THREE.MeshStandardMaterial({map:canopyTex,alphaTest:0.4,
+      side:THREE.DoubleSide,roughness:0.95,flatShading:true}));
+  bush.position.y=0.62;bush.scale.setScalar(0.01);bush.castShadow=true;g.add(bush);
+  var fruits=[];
+  var fruitCols=type==='fruit'?[0xe03a2a,0xff8a3a,0xe03a2a,0xffb84d]
+                              :[0xff9db0,0xffd98a,0xc9a8ff,0xffffff];
+  for(var f=0;f<5;f++){
+    var fa=f/5*Math.PI*2+0.4;
+    var fr=new THREE.Mesh(new THREE.SphereGeometry(type==='fruit'?0.14:0.11,9,7),
+      new THREE.MeshStandardMaterial({color:fruitCols[f%4],
+        emissive:fruitCols[f%4],emissiveIntensity:0.35,roughness:0.45,flatShading:true}));
+    fr.position.set(Math.cos(fa)*0.48,0.72+((f%2)*0.28),Math.sin(fa)*0.48);
+    fr.visible=false;g.add(fr);fruits.push(fr);
+  }
+  var halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,
+    color:type==='fruit'?0xffb84d:0xff9db0,transparent:true,opacity:0,
+    depthWrite:false,blending:THREE.AdditiveBlending}));
+  halo.position.y=0.85;halo.scale.set(1.9,1.5,1);g.add(halo);
+  var plot={g:g,x:x,z:z,y:y,type:type,growth:0.04,wet:55,soilMat:soilMat,
+    sprout:sprout,bush:bush,fruits:fruits,halo:halo,readyMsg:false,
+    phase:rand(0,6.28)};
+  life.plots.push(plot);
+  return plot;
+}
+function nearestPlot(maxD){
+  var best=null,bd=maxD||2.7;
+  life.plots.forEach(function(p){
+    var d=Math.hypot(p.x-player.pos.x,p.z-player.pos.z);
+    if(d<bd&&Math.abs(player.pos.y-p.y)<3){bd=d;best=p;}
+  });
+  return best;
+}
+function plantSpot(){
+  if(state!=='normal'||!player.grounded||life.plots.length>=10)return null;
+  if(lakeDist(player.pos.x,player.pos.z)<1.12)return null;
+  if(waterDepthAt(player.pos.x,player.pos.z)>0.12)return null;
+  var nearHome=houses.some(function(h){
+    return h.done&&Math.hypot(player.pos.x-h.cx,player.pos.z-h.cz)<11.5;
+  });
+  var nearVillage=Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<15;
+  if(!nearHome&&!nearVillage)return null;
+  if(nearestPlot(2.5))return null;
+  var x=player.pos.x+Math.sin(player.facing)*1.25,
+      z=player.pos.z+Math.cos(player.facing)*1.25;
+  if(lakeDist(x,z)<1.1)return null;
+  return {x:x,z:z};
+}
+function updateGarden(dt){
+  var seasonK=[1.3,1.1,0.9,0.45][life.seasonIdx];
+  life.plots.forEach(function(p){
+    if(weather.rainK>0.4)p.wet=70; /* a chuvinha rega sozinha */
+    else if(p.wet>0)p.wet-=dt;
+    if(p.growth<1){
+      var rate=dt/(p.type==='fruit'?165:135)*seasonK*(p.wet>0?1:0.22);
+      p.growth=clamp(p.growth+rate,0,1);
+      if(p.growth>=1&&!p.readyMsg){
+        p.readyMsg=true;
+        if(Math.hypot(player.pos.x-p.x,player.pos.z-p.z)<20){
+          showBuildMsg(p.type==='fruit'
+            ?'A plantação de frutinhas ficou pronta para colher!'
+            :'A florzinha plantada floresceu! Pode colher.',4600);
+          chime(988);
+        }
+      }
+    }
+    var g=p.growth;
+    p.sprout.scale.setScalar(0.45+g*0.75);
+    p.sprout.visible=g<0.72;
+    var bs=clamp((g-0.18)/0.62,0.01,1);
+    p.bush.scale.set(bs,bs*0.86,bs);
+    p.bush.rotation.y=Math.sin(elapsed*1.3+p.phase)*0.05;
+    var ready=g>=1;
+    p.fruits.forEach(function(fr,i){
+      fr.visible=g>0.9;
+      if(fr.visible)fr.scale.setScalar(ready?1+Math.sin(elapsed*3+i)*0.12:0.7);
+    });
+    p.halo.material.opacity=ready?0.42+Math.sin(elapsed*2.6+p.phase)*0.16:0;
+    p.soilMat.color.setHex(p.wet>0?0x4a3018:0x7d5a34); /* terra molhada escurece */
+  });
+}
+function doGardenAction(action){
+  if(action.type==='plant'){
+    var spot=plantSpot();if(!spot)return;
+    var p=makePlot(spot.x,spot.z,action.plantType);
+    _vTmp.set(p.x,p.y+0.5,p.z);spawnBurst(_vTmp,26,1.5,2,0.7);
+    rustle(0.1,0.5,1500);chime(740);
+    showBuildMsg(action.plantType==='fruit'
+      ?'Frutinha plantada! Rega de vez em quando (a chuva também rega) e colhe quando brilhar.'
+      :'Florzinha plantada! Rega de vez em quando e colhe quando florescer para o caderninho.',5600);
+  }else if(action.type==='water'){
+    var pl=action.plot;pl.wet=85;
+    _vTmp.set(pl.x,pl.y+0.8,pl.z);spawnBurst(_vTmp,22,1.2,1.8,0.6);
+    splashSound(0.5);chime(587);
+    showBuildMsg('Regou a plantação. A terra ficou molhadinha e ela cresce mais rápido.',3600);
+  }else if(action.type==='harvest'){
+    var hp=action.plot;
+    hp.growth=0.14;hp.readyMsg=false;hp.wet=Math.max(hp.wet,35);
+    _vTmp.set(hp.x,hp.y+1,hp.z);spawnBurst(_vTmp,30,1.7,2.2,0.7);
+    if(hp.type==='fruit'){
+      life.harvests++;
+      flyItem('food',_vTmp,1,0.08);flyItem('food',_vTmp,1,0.32);
+      showBuildMsg('Colheu frutinhas da plantação! O canteiro já está brotando de novo.',4400);
+    }else{
+      life.flowersPicked++;
+      spawnHearts(hp.x,hp.y+1.2,hp.z,5);
+      showBuildMsg('Florzinha colhida para o caderninho! Flores plantadas: '+life.flowersPicked+'.',4400);
+    }
+    chime(880);rustle(0.09,0.45,1700);
+    if(notePanelEl.classList.contains('open'))renderNotebook();
+  }else if(action.type==='plotInfo'){
+    var ip=action.plot;
+    showBuildMsg('A '+(ip.type==='fruit'?'frutinha':'florzinha')+' está crescendo: '+
+      Math.round(ip.growth*100)+'%'+(ip.wet>0?', terra molhadinha.':'. A terra secou, rega ela!'),3800);
+    rustle(0.06,0.35,1900);
+  }
+}
+
+/* ----- pesca no lago: varinha de cipo, boiazinha, beliscada e
+   puxada na hora certa. Peixe vai para a bolsa e alimenta. ----- */
+var rodGroup=new THREE.Group(),rodMesh,rodLine,rodLinePos,bobber;
+(function buildRod(){
+  rodMesh=new THREE.Mesh(new THREE.CylinderGeometry(0.016,0.03,1,6),
+    new THREE.MeshStandardMaterial({map:barkTex,color:0x8a6a48,roughness:0.95}));
+  rodMesh.geometry.translate(0,0.5,0);
+  rodGroup.add(rodMesh);
+  rodLinePos=new Float32Array(6);
+  var lg=new THREE.BufferGeometry();
+  lg.setAttribute('position',new THREE.BufferAttribute(rodLinePos,3));
+  rodLine=new THREE.Line(lg,new THREE.LineBasicMaterial({color:0xfff3d6,
+    transparent:true,opacity:0.85}));
+  rodLine.frustumCulled=false;rodGroup.add(rodLine);
+  bobber=new THREE.Group();
+  var bTop=new THREE.Mesh(new THREE.SphereGeometry(0.11,10,7,0,Math.PI*2,0,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0xe03a2a,roughness:0.4,flatShading:true}));
+  var bBot=new THREE.Mesh(new THREE.SphereGeometry(0.11,10,7,0,Math.PI*2,Math.PI/2,Math.PI/2),
+    new THREE.MeshStandardMaterial({color:0xfff6e2,roughness:0.4,flatShading:true}));
+  bobber.add(bTop);bobber.add(bBot);rodGroup.add(bobber);
+  rodGroup.visible=false;scene.add(rodGroup);
+})();
+function fishSpot(){
+  if(state!=='normal'||!player.grounded||insideHouse())return null;
+  var ld=lakeDist(player.pos.x,player.pos.z);
+  if(ld<0.88||ld>1.32)return null;
+  if(waterDepthAt(player.pos.x,player.pos.z)>0.45)return null;
+  var bx=player.pos.x+Math.sin(player.facing)*3.5,
+      bz=player.pos.z+Math.cos(player.facing)*3.5;
+  if(lakeDist(bx,bz)>1.0){
+    var best=null,bd=1e9;
+    LAKES.forEach(function(L){
+      var d=Math.hypot(player.pos.x-L.x,player.pos.z-L.z);
+      if(d<bd){bd=d;best=L;}
+    });
+    if(!best)return null;
+    var dx=best.x-player.pos.x,dz=best.z-player.pos.z,dl=Math.hypot(dx,dz)||1;
+    bx=player.pos.x+dx/dl*3.5;bz=player.pos.z+dz/dl*3.5;
+    if(lakeDist(bx,bz)>1.02)return null;
+  }
+  return {x:bx,z:bz};
+}
+function startFishing(){
+  var spot=fishSpot();if(!spot)return;
+  life.fishing={phase:'wait',t:rand(4,10),bx:spot.x,bz:spot.z,
+    px:player.pos.x,pz:player.pos.z};
+  rodGroup.visible=true;
+  spawnRipple(spot.x,spot.z,0.8);splashSound(0.35);
+  rustle(0.07,0.4,1600);
+  showBuildMsg('Varinha de cipó na água... fica quietinho e espera o peixinho beliscar a boia.',5200);
+}
+function stopFishing(msg){
+  life.fishing=null;rodGroup.visible=false;
+  if(msg)showBuildMsg(msg,3600);
+}
+var FISH_NAMES=['um lambari','uma tilápia','um peixinho prateado','um carazinho'];
+function catchFish(){
+  var f=life.fishing;if(!f)return;
+  var golden=Math.random()<0.12;
+  life.fishCaught++;
+  _vTmp.set(f.bx,WATER_Y+0.25,f.bz);
+  spawnSplash(f.bx,f.bz,26,1.25);spawnRipple(f.bx,f.bz,1.2);
+  splashSound(0.8);
+  if(golden){
+    life.goldenFish++;
+    flyItem('fish',_vTmp,2,0.1);
+    spawnHearts(player.pos.x,player.pos.y+2,player.pos.z,6);
+    showBuildMsg('Um peixinho DOURADO! Raridade do lago: vale por dois na bolsa.',5600);
+    chime(1318);setTimeout(function(){chime(1568);},170);
+  }else{
+    flyItem('fish',_vTmp,1,0.1);
+    showBuildMsg('Pegou '+FISH_NAMES[Math.floor(Math.random()*FISH_NAMES.length)]+
+      '! Peixes pescados: '+life.fishCaught+'. Toca no inventário para comer.',4800);
+    chime(988);
+  }
+  stopFishing(null);
+  if(notePanelEl.classList.contains('open'))renderNotebook();
+}
+var _rodFrom=new THREE.Vector3(),_rodTip=new THREE.Vector3(),_rodDir=new THREE.Vector3();
+function updateFishing(dt){
+  var f=life.fishing;if(!f)return;
+  if(state!=='normal'||swordT>0||castT>0||
+     Math.hypot(player.pos.x-f.px,player.pos.z-f.pz)>1.5){
+    stopFishing('A pescaria parou. Chega na margem e toca em Pescar quando quiser.');
+    return;
+  }
+  f.t-=dt;
+  if(f.phase==='wait'&&f.t<=0){
+    f.phase='bite';f.t=2.3;
+    spawnRipple(f.bx,f.bz,1.0);splashSound(0.55);chime(1175);
+    showBuildMsg('Beliscou! Toca em Puxar a varinha agora!',3000);
+  }else if(f.phase==='bite'&&f.t<=0){
+    f.phase='wait';f.t=rand(5,10);
+    spawnRipple(f.bx,f.bz,0.7);
+    showBuildMsg('Ele escapou... a varinha continua na água, espera outro.',4200);
+  }
+  var bite=f.phase==='bite';
+  var bobY=WATER_Y+0.05+waveHeightAt(f.bx,f.bz)
+    +(bite?-0.13+Math.sin(elapsed*16)*0.035:Math.sin(elapsed*2.1)*0.025);
+  bobber.position.set(f.bx,bobY,f.bz);
+  if(bite&&Math.random()<dt*7)spawnRipple(f.bx,f.bz,0.55);
+  /* varinha na mao dele, linha ate a boia */
+  _rodFrom.set(player.pos.x+Math.cos(player.facing)*0.34,
+    player.pos.y+1.28,player.pos.z-Math.sin(player.facing)*0.34);
+  _rodTip.set(f.bx+(player.pos.x-f.bx)*0.24,
+    player.pos.y+2.15,f.bz+(player.pos.z-f.bz)*0.24);
+  _rodDir.copy(_rodTip).sub(_rodFrom);
+  var len=_rodDir.length();
+  rodMesh.position.copy(_rodFrom);
+  rodMesh.scale.set(1,len,1);
+  rodMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),_rodDir.normalize());
+  rodLinePos[0]=_rodTip.x;rodLinePos[1]=_rodTip.y;rodLinePos[2]=_rodTip.z;
+  rodLinePos[3]=f.bx;rodLinePos[4]=bobY+0.1;rodLinePos[5]=f.bz;
+  rodLine.geometry.attributes.position.needsUpdate=true;
+  /* bracinho segurando a varinha */
+  if(armR){armR.rotation.x=-0.95;armR.rotation.z=0.3;
+    if(armR.userData.fore)armR.userData.fore.rotation.x=-0.35;}
+}
+
+/* ----- rotina dos aldeoes: dormem nas casinhas a noite, acordam
+   de manha e a Lili toca flautinha na pracinha de dia ----- */
+var villagerDoors=[[-8.5,-6],[8,-7],[-9.5,5.5],[9,6],[0.5,-11],[-3,10.5],[0,2]];
+villagers.forEach(function(v,i){
+  var off=villagerDoors[i%villagerDoors.length];
+  v.doorX=VILLAGE.x+off[0]*0.8;v.doorZ=VILLAGE.z+off[1]*0.8;
+  v.sleeping=false;
+});
+var zzzTex=(function(){
+  var c=document.createElement('canvas');c.width=c.height=64;
+  var g=c.getContext('2d');
+  g.font='bold 44px Georgia,serif';g.textAlign='center';
+  g.fillStyle='#cfe3ff';g.shadowColor='rgba(20,30,70,0.8)';g.shadowBlur=5;
+  g.fillText('z',32,46);
+  return new THREE.CanvasTexture(c);
+})();
+var zzzSprites=villagers.map(function(v){
+  var s=new THREE.Sprite(new THREE.SpriteMaterial({map:zzzTex,transparent:true,
+    opacity:0,depthWrite:false}));
+  s.scale.set(0.55,0.55,1);s.visible=false;s.renderOrder=9;scene.add(s);
+  return s;
+});
+/* flautinha da Lili e notinhas subindo */
+var flute=null,notePool=[];
+(function buildFlute(){
+  var lili=null;
+  villagers.forEach(function(v){if(v.name==='Lili')lili=v;});
+  if(!lili)return;
+  flute=new THREE.Group();
+  var tube=new THREE.Mesh(new THREE.CylinderGeometry(0.026,0.03,0.58,7),
+    new THREE.MeshStandardMaterial({map:barkTex,color:0xa87c4e,roughness:0.85}));
+  tube.rotation.z=Math.PI/2.25;flute.add(tube);
+  for(var i=0;i<4;i++){
+    var hole=new THREE.Mesh(new THREE.SphereGeometry(0.014,6,5),MAT_DARK);
+    hole.position.set(-0.1+i*0.09,0.1-i*0.075,0.026);flute.add(hole);
+  }
+  flute.position.set(0.14,0.94,0.2);flute.rotation.y=-0.35;
+  flute.visible=false;lili.g.add(flute);
+  var c=document.createElement('canvas');c.width=c.height=64;
+  var g=c.getContext('2d');
+  g.font='44px Georgia,serif';g.textAlign='center';
+  g.fillStyle='#ffd98a';g.shadowColor='rgba(90,50,10,0.75)';g.shadowBlur=4;
+  g.fillText('♪',32,46);
+  var tex=new THREE.CanvasTexture(c);
+  for(var n=0;n<12;n++){
+    var s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,
+      opacity:0,depthWrite:false}));
+    s.scale.set(0.4,0.4,1);s.visible=false;s.renderOrder=9;scene.add(s);
+    notePool.push({s:s,life:0});
+  }
+})();
+function spawnNote(x,y,z){
+  for(var i=0;i<notePool.length;i++){
+    var n=notePool[i];if(n.life>0)continue;
+    n.life=rand(1.4,2);n.s.visible=true;
+    n.s.position.set(x+rand(-0.25,0.25),y,z+rand(-0.25,0.25));
+    return;
+  }
+}
+var _origUpdateVillagers=updateVillagers;
+updateVillagers=function(dt){
+  var night=nightW>0.55;
+  var threatNear=false;
+  predatorList().forEach(function(pr){
+    if(!pr.dead&&Math.hypot(pr.x-VILLAGE.x,pr.z-VILLAGE.z)<VILLAGE_DEFEND_R)
+      threatNear=true;
+  });
+  if(nightW<0.3)life.sleepMsg=false;
+  if(night&&villagerChat)endVillagerChat(20);
+  if(night)villagerChatCd=Math.max(villagerChatCd,8);
+  /* sessao de flautinha da Lili, so de dia e sem perigo */
+  life.musicT-=dt;
+  if(life.musicT<=0){
+    life.musicSession=!life.musicSession&&nightW<0.35&&!threatNear;
+    life.musicT=life.musicSession?rand(30,48):rand(22,42);
+    life.musicMsg=false;
+  }
+  if(night||threatNear)life.musicSession=false;
+  villagers.forEach(function(v){
+    if(threatNear&&v.sleeping){ /* perigo na vila: todo mundo acorda */
+      v.sleeping=false;v.g.visible=true;if(v.blob)v.blob.visible=true;
+    }
+    if(night&&!threatNear&&!v.sleeping&&v.talkT<=0&&!v.chatPartner){
+      v.tx=v.doorX;v.tz=v.doorZ;v.state='walk';v.t=999;
+      if(Math.hypot(v.x-v.doorX,v.z-v.doorZ)<1.35&&
+         Math.hypot(player.pos.x-v.x,player.pos.z-v.z)>3.4){
+        v.sleeping=true;v.g.visible=false;if(v.blob)v.blob.visible=false;
+        if(!life.sleepMsg&&started&&
+           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<27){
+          life.sleepMsg=true;
+          showBuildMsg('Os aldeões foram dormir nas casinhas... Boa noite, vila dos cogumelos.',5200);
+        }
+      }
+    }
+    if(!night&&nightW<0.32&&v.sleeping){
+      v.sleeping=false;v.g.visible=true;if(v.blob)v.blob.visible=true;
+      v.state='idle';v.t=rand(0.5,3);
+      if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<24)
+        showBuildMsg(v.name+' acordou e saiu da casinha. Bom dia!',3600);
+    }
+    if(v.sleeping)v.talkT=0;
+    if(life.musicSession&&v.name==='Lili'&&!v.sleeping&&
+       v.talkT<=0&&!v.chatPartner&&!threatNear){
+      v.tx=VILLAGE.x+2.7;v.tz=VILLAGE.z+1.6;v.state='walk';v.t=999;
+    }
+  });
+  _origUpdateVillagers(dt);
+  /* depois da rotina normal: sono, flautinha e botao */
+  var lili=null;
+  villagers.forEach(function(v,i){
+    if(v.name==='Lili')lili=v;
+    var z=zzzSprites[i];
+    if(v.sleeping){
+      v.g.visible=false;if(v.blob)v.blob.visible=false;
+      var cyc=(elapsed*0.4+i*0.37)%1;
+      z.visible=true;
+      z.position.set(v.doorX,terrainH(v.doorX,v.doorZ)+1.7+cyc*0.9,v.doorZ);
+      z.material.opacity=Math.sin(cyc*Math.PI)*0.9;
+      var zs=0.4+cyc*0.45;z.scale.set(zs,zs,1);
+    }else z.visible=false;
+  });
+  if(talkTarget&&talkTarget.sleeping){
+    talkTarget=null;
+    if(btnTalkEl)btnTalkEl.classList.remove('show');
+  }
+  life.musicPlaying=false;
+  if(lili&&life.musicSession&&!lili.sleeping&&lili.talkT<=0&&
+     !lili.chatPartner&&!threatNear&&
+     Math.hypot(lili.x-(VILLAGE.x+2.7),lili.z-(VILLAGE.z+1.6))<1.1){
+    life.musicPlaying=true;
+    lili.heading=angleLerp(lili.heading,
+      Math.atan2(player.pos.x-lili.x,player.pos.z-lili.z),1-Math.exp(-2.5*dt));
+    lili.armL.rotation.x=-1.2;lili.armR.rotation.x=-1.05;
+    lili.armL.rotation.z=-0.5;lili.armR.rotation.z=0.45;
+    lili.cap.rotation.z=Math.sin(elapsed*2.2)*0.09;
+    if(flute)flute.visible=true;
+    life.noteT-=dt;
+    if(life.noteT<=0){
+      life.noteT=0.46;
+      spawnNote(lili.x,terrainH(lili.x,lili.z)+1.25,lili.z);
+      var distP=Math.hypot(player.pos.x-lili.x,player.pos.z-lili.z);
+      if(distP<27&&audio.ctx&&audio.on){
+        ensureMusic();
+        var scale=[523.25,587.33,659.25,783.99,880,1046.5];
+        life.noteStep=clamp(life.noteStep+Math.floor(rand(-2,3)),0,scale.length-1);
+        pluck(scale[life.noteStep],audio.ctx.currentTime+0.02,0.045,1.1);
+      }
+      if(!life.musicMsg&&started&&distP<24){
+        life.musicMsg=true;
+        showBuildMsg('A Lili está tocando flautinha na pracinha. Que bonitinho!',4800);
+      }
+    }
+  }else if(flute)flute.visible=false;
+  notePool.forEach(function(n){
+    if(n.life<=0)return;
+    n.life-=dt;
+    n.s.position.y+=dt*0.65;
+    n.s.position.x+=dt*0.3;
+    n.s.material.opacity=clamp(n.life/0.8,0,1)*0.95;
+    if(n.life<=0)n.s.visible=false;
+  });
+};
+var _origTalkToVillager=talkToVillager;
+talkToVillager=function(v){
+  if(v&&v.sleeping){
+    showBuildMsg(v.name+' está dormindo na casinha... Deixa ela descansar até de manhã.',4200);
+    return;
+  }
+  _origTalkToVillager(v);
+};
+
+/* ----- cervo albino especial: galhada bonita e grande, brilho
+   branco bem forte em volta, aparece de longe observando o
+   guardiao e some entre as arvores se ele chegar perto.
+   Sem coruja albina: o evento raro e so dele. ----- */
+function limbBetween(parent,p1,p2,r1,r2,mat){
+  var dir=new THREE.Vector3().subVectors(p2,p1),len=dir.length();
+  var m=new THREE.Mesh(new THREE.CylinderGeometry(r2,r1,len,7),mat);
+  m.position.copy(p1).addScaledVector(dir,0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  m.castShadow=true;parent.add(m);return m;
+}
+var albino=null;
+(function buildAlbino(){
+  makeDeer(0,-170,1.16,0xf7f3ea,true);
+  var a=animals.deer.pop();
+  var ai=allAnimals.indexOf(a);if(ai>=0)allAnimals.splice(ai,1);
+  var mats=[],remove=[];
+  a.g.traverse(function(o){
+    if(!o.isMesh)return;
+    if(o.material===MAT_ANTLER){remove.push(o);return;} /* galhada comum sai */
+    o.material=o.material.clone();
+    o.material.transparent=true;
+    var c=o.material.color;
+    if(c&&c.getHex()===0x7a5228)c.setHex(0xe9e1d2);      /* faixa do dorso clarinha */
+    if(c&&c.getHex()===0xf7f3ea){c.setHex(0xfdfaf2);
+      o.material.emissive=new THREE.Color(0xffffff);
+      o.material.emissiveIntensity=0.42;}                /* pelo branco brilhando */
+    if(c&&c.getHex()===0xf2e3c2){o.material.emissive=new THREE.Color(0xffffff);
+      o.material.emissiveIntensity=0.3;}
+    if(c&&c.getHex()===0x2e2015){c.setHex(0x9a4a5e);     /* olhinhos rosados de albino */
+      o.material.emissive=new THREE.Color(0xcc5a72);
+      o.material.emissiveIntensity=0.55;}
+    mats.push(o.material);
+  });
+  remove.forEach(function(o){if(o.parent)o.parent.remove(o);});
+  /* galhada bonita: tronco curvado subindo e abrindo, com pontas */
+  var ivory=new THREE.MeshStandardMaterial({color:0xf6ead0,
+    emissive:0xffe9b8,emissiveIntensity:0.6,roughness:0.35,flatShading:true,
+    transparent:true});
+  mats.push(ivory);
+  [-1,1].forEach(function(sd){
+    function P(x,y,z){return new THREE.Vector3(x*sd,y,z);}
+    var base=P(0.12,0.15,-0.03),p1=P(0.2,0.44,-0.1),
+        p2=P(0.35,0.76,-0.22),p3=P(0.46,1.08,-0.34),p4=P(0.5,1.32,-0.44);
+    limbBetween(a.head,base,p1,0.04,0.032,ivory);
+    limbBetween(a.head,p1,p2,0.032,0.026,ivory);
+    limbBetween(a.head,p2,p3,0.026,0.02,ivory);
+    limbBetween(a.head,p3,p4,0.02,0.011,ivory);
+    limbBetween(a.head,base,P(0.26,0.36,0.16),0.024,0.01,ivory);
+    limbBetween(a.head,p1,P(0.34,0.72,0.04),0.022,0.009,ivory);
+    limbBetween(a.head,p2,P(0.55,1.02,-0.1),0.02,0.008,ivory);
+    limbBetween(a.head,p3,P(0.66,1.34,-0.26),0.016,0.007,ivory);
+  });
+  /* brilho branco bem forte: halo grande, halo do corpo, chao
+     aceso, luz de verdade e faisquinhas girando em volta */
+  var haloBig=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,
+    color:0xffffff,transparent:true,opacity:0.5,depthWrite:false,
+    blending:THREE.AdditiveBlending}));
+  haloBig.position.y=1.5;haloBig.scale.set(8.2,8.2,1);haloBig.renderOrder=8;
+  a.g.add(haloBig);
+  var haloBody=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,
+    color:0xffffff,transparent:true,opacity:0.65,depthWrite:false,
+    blending:THREE.AdditiveBlending}));
+  haloBody.position.y=1.35;haloBody.scale.set(4.2,3.4,1);haloBody.renderOrder=8;
+  a.g.add(haloBody);
+  var groundGlow=new THREE.Mesh(new THREE.CircleGeometry(2.9,26),
+    new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.24,
+      depthWrite:false,blending:THREE.AdditiveBlending}));
+  groundGlow.rotation.x=-Math.PI/2;groundGlow.position.y=0.06;
+  groundGlow.renderOrder=3;a.g.add(groundGlow);
+  var light=new THREE.PointLight(0xffffff,8,17,1.6);
+  light.position.y=2.1;a.g.add(light);
+  var sparkN=52,sparkPos=new Float32Array(sparkN*3);
+  for(var i=0;i<sparkN;i++){
+    var sa=rand(0,6.28),sr=rand(0.7,2.3);
+    sparkPos[i*3]=Math.cos(sa)*sr;
+    sparkPos[i*3+1]=rand(0.25,3.1);
+    sparkPos[i*3+2]=Math.sin(sa)*sr;
+  }
+  var sparkGeo=new THREE.BufferGeometry();
+  sparkGeo.setAttribute('position',new THREE.BufferAttribute(sparkPos,3));
+  var sparks=new THREE.Points(sparkGeo,new THREE.PointsMaterial({map:glowTex,
+    color:0xffffff,size:0.19,transparent:true,opacity:0.95,depthWrite:false,
+    blending:THREE.AdditiveBlending}));
+  sparks.renderOrder=8;a.g.add(sparks);
+  a.g.visible=false;
+  albino={a:a,mats:mats,haloBig:haloBig,haloBody:haloBody,
+    groundGlow:groundGlow,light:light,sparks:sparks,
+    mode:'away',t:0,fade:0,watched:0,gifted:false,x:0,z:0};
+})();
+function albinoSetFade(k){
+  albino.fade=k;
+  albino.mats.forEach(function(m){m.opacity=k;});
+  var pulse=0.5+0.16*Math.sin(elapsed*2.4);
+  albino.haloBig.material.opacity=pulse*k;
+  albino.haloBody.material.opacity=(0.62+0.16*Math.sin(elapsed*3.1))*k;
+  albino.groundGlow.material.opacity=0.26*k;
+  albino.light.intensity=8.5*k;
+  albino.sparks.material.opacity=0.95*k;
+}
+function spawnAlbino(){
+  for(var tries=0;tries<16;tries++){
+    var ang=rand(0,Math.PI*2),dist=rand(27,37);
+    var x=player.pos.x+Math.cos(ang)*dist,
+        z=player.pos.z+Math.sin(ang)*dist;
+    if(Math.abs(x)>195||Math.abs(z)>195)continue;
+    if(lakeDist(x,z)<1.18)continue;
+    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<34)continue;
+    if(Math.abs(terrainH(x+1.5,z)-terrainH(x,z))>1.6)continue;
+    var a=albino.a;
+    albino.x=x;albino.z=z;a.x=x;a.z=z;
+    a.heading=Math.atan2(player.pos.x-x,player.pos.z-z);
+    a.g.position.set(x,terrainH(x,z),z);
+    a.g.rotation.y=a.heading;
+    a.g.visible=true;
+    albino.mode='in';albino.t=0;albino.watched=0;albino.gifted=false;
+    albinoSetFade(0);
+    life.albinoSeen++;
+    showBuildMsg('Um cervo albino apareceu de longe, brilhando de branco e te observando... Chega devagarinho, sem correr.',6800);
+    chime(1318);setTimeout(function(){chime(1047);},240);
+    return true;
+  }
+  return false;
+}
+function updateAlbino(dt){
+  if(!albino)return;
+  var a=albino.a;
+  if(albino.mode==='away'){
+    if(started&&state==='normal'){
+      life.albinoTimer-=dt;
+      if(life.albinoTimer<=0){
+        if(!spawnAlbino())life.albinoTimer=18;
+      }
+    }
+    return;
+  }
+  albino.t+=dt;
+  var distP=Math.hypot(player.pos.x-albino.x,player.pos.z-albino.z);
+  /* respira, mexe a orelha e o rabinho, olhando para ele */
+  var br=1+Math.sin(elapsed*1.6)*0.012;
+  a.g.scale.set(1.16,1.16*br,1.16);
+  a.g.position.y=terrainH(albino.x,albino.z);
+  a.heading=angleLerp(a.heading,
+    Math.atan2(player.pos.x-albino.x,player.pos.z-albino.z),
+    1-Math.exp(-2.2*dt));
+  a.g.rotation.y=a.heading;
+  if(a.neck)a.neck.rotation.x=lerp(a.neck.rotation.x,0.05,1-Math.exp(-3*dt));
+  if(a.tail)a.tail.rotation.z=Math.sin(elapsed*2.6)*0.35;
+  if(a.ears)a.ears.forEach(function(e,i){
+    e.rotation.x=Math.sin(elapsed*1.9+i*2.4)>0.92?0.5:Math.sin(elapsed*2.2+i)*0.07;
+  });
+  albino.sparks.rotation.y+=dt*0.55;
+  albino.haloBig.scale.setScalar(8.2+Math.sin(elapsed*2.4)*0.85);
+  if(albino.mode==='in'){
+    albinoSetFade(clamp(albino.t/1.5,0,1));
+    if(albino.t>=1.5){albino.mode='watch';albino.t=0;}
+    return;
+  }
+  if(albino.mode==='watch'){
+    albinoSetFade(1);
+    /* quem observa quietinho ganha um presente dele */
+    if(distP>14&&distP<32&&player.speed<1.1&&state==='normal'){
+      albino.watched+=dt;
+      if(albino.watched>10&&!albino.gifted){
+        albino.gifted=true;
+        _vTmp.set(albino.x,terrainH(albino.x,albino.z)+1.6,albino.z);
+        flyItem('food',_vTmp,1,0.15);
+        spawnHearts(albino.x,terrainH(albino.x,albino.z)+2.2,albino.z,6);
+        showBuildMsg('O cervo albino gostou da sua calma e te deu uma frutinha brilhante!',5600);
+        chime(1568);
+      }
+    }
+    var scared=distP<13.5||swordT>0||castT>0||
+      (player.speed>6.4&&distP<21)||state==='fly';
+    if(scared||albino.t>34){
+      albino.mode='out';albino.t=0;
+      _vTmp.set(albino.x,terrainH(albino.x,albino.z)+1.5,albino.z);
+      spawnBurst(_vTmp,60,2.4,2.8,1.1);
+      showBuildMsg(scared
+        ?'O cervo albino se assustou e sumiu entre as árvores, deixando um brilho branco no ar...'
+        :'O cervo albino se despediu em silêncio e sumiu entre as árvores...',5600);
+      rustle(0.1,0.8,1200);
+    }
+    return;
+  }
+  if(albino.mode==='out'){
+    var k=clamp(1-albino.t/1.8,0,1);
+    albinoSetFade(k);
+    albino.haloBig.material.opacity=0.75*Math.sin(clamp(albino.t/1.8,0,1)*Math.PI);
+    if(albino.t>=1.8){
+      a.g.visible=false;albino.mode='away';
+      life.albinoTimer=rand(170,280);
+    }
+  }
+}
+
+/* ----- otimizacao automatica por FPS: celular fraco alivia
+   sozinho (resolucao, sombra, brilho) e volta quando sobra
+   forca. Nunca mexe no personagem nem na jogabilidade. ----- */
+var _origSmoothPixelRatio=smoothPixelRatio;
+smoothPixelRatio=function(){
+  return Math.min(_origSmoothPixelRatio(),life.ratioCap);
+};
+function applyPerfLevel(level,announce){
+  life.perfLevel=clamp(level,0,4);
+  var L=life.perfLevel;
+  life.ratioCap=[9,1.15,0.95,0.8,0.65][L];
+  if(!pixelMode)applyPixelRatio();
+  if(L>=3){sun.castShadow=false;}
+  else{
+    sun.castShadow=fx.shadows;
+    var size=L===2?512:(L===1?1024:(qualityHigh?1536:1024));
+    if(sun.shadow.mapSize.x!==size){
+      sun.shadow.mapSize.set(size,size);
+      if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+    }
+  }
+  if(postMat&&postMat.uniforms.uBloom)
+    postMat.uniforms.uBloom.value=(fx.glow&&L<3)?1:0;
+  shaftGroup.visible=L<3;
+  mistGroup.visible=fx.fog&&L<3;
+  pollen.visible=fx.glow&&L<4;
+  if(announce&&L>=2&&!life.perfMsg){
+    life.perfMsg=true;
+    showBuildMsg('O jogo aliviou os gráficos sozinho para rodar lisinho no seu celular.',5200);
+  }
+}
+(function weakPhoneStart(){
+  var cores=navigator.hardwareConcurrency||8;
+  var mem=navigator.deviceMemory||8;
+  if(cores<=4||mem<=3)applyPerfLevel(1,false);
+})();
+function updatePerf(dt){
+  if(!started)return;
+  life.perfEma=lerp(life.perfEma,dt*1000,0.045);
+  life.perfTimer+=dt;
+  if(life.perfEma<14.5)life.perfGoodT+=dt;else life.perfGoodT=0;
+  if(life.perfTimer<2.6)return;
+  life.perfTimer=0;
+  if(life.perfEma>34&&life.perfLevel<4)applyPerfLevel(life.perfLevel+1,true);
+  else if(life.perfEma>27&&life.perfLevel<2)applyPerfLevel(life.perfLevel+1,true);
+  else if(life.perfGoodT>15&&life.perfLevel>0){
+    life.perfGoodT=0;
+    applyPerfLevel(life.perfLevel-1,false);
+  }
+}
+
+/* ----- caderninho ganha as novidades ----- */
+var _origRenderNotebook=renderNotebook;
+renderNotebook=function(){
+  _origRenderNotebook();
+  var season=SEASONS[life.seasonIdx].name;
+  var perf=['cheio','leve 1','leve 2','leve 3','leve 4'][life.perfLevel];
+  noteRowsEl.innerHTML+=
+    '<div class="noteRow"><span class="noteIco">&#10047;</span>'+
+    '<span class="noteName">Plantação<small>canteiros perto da casinha ou da vila: plantar, regar e colher</small></span>'+
+    '<span class="noteCount">'+life.plots.length+' canteiro(s) · '+life.harvests+' colheita(s)</span></div>'+
+    '<div class="noteRow"><span class="noteIco">&#128031;</span>'+
+    '<span class="noteName">Pesca no lago<small>na margem, toca em Pescar e puxa quando a boia beliscar</small></span>'+
+    '<span class="noteCount">'+life.fishCaught+' peixe(s)'+
+    (life.goldenFish?' · '+life.goldenFish+' dourado(s)':'')+'</span></div>'+
+    '<div class="noteRow"><span class="noteIco">&#10052;</span>'+
+    '<span class="noteName">Estação e desempenho<small>a floresta muda de estação sozinha; os gráficos aliviam por FPS no celular fraco</small></span>'+
+    '<span class="noteCount">'+season+' · '+perf+'</span></div>'+
+    '<div class="noteRow"><span class="noteIco">&#10024;</span>'+
+    '<span class="noteName">Cervo albino<small>raro, de galhada bonita e brilho branco: observa de longe e some se correr até ele</small></span>'+
+    '<span class="noteCount">'+life.albinoSeen+' avistamento(s)</span></div>';
+  noteHintEl.innerHTML+=' Perto da <b>casinha</b> ou da <b>vila</b> dá para <b>plantar</b> '+
+    'frutinha e florzinha, <b>regar</b> e <b>colher</b>. Na <b>margem do lago</b>, '+
+    '<b>pescar</b> com a varinha de cipó. À noite os <b>aldeões dormem</b> nas casinhas '+
+    'e de dia a <b>Lili toca flautinha</b> na pracinha.';
+};
+
+/* ----- botoes de interacao das novidades, na pilha de baixo ----- */
+var _origCozyContext=cozyContext;
+cozyContext=function(){
+  if(life.fishing){
+    return life.fishing.phase==='bite'
+      ?{action:{type:'catchFish'},label:'Puxar a varinha! O peixe beliscou!'}
+      :{action:{type:'stopFish'},label:'Esperando o peixe... tocar recolhe a varinha'};
+  }
+  var orig=_origCozyContext();
+  if(orig&&orig.action.type==='sleep')return orig;
+  var plot=nearestPlot(2.7);
+  if(plot&&state==='normal'){
+    if(plot.growth>=1)
+      return {action:{type:'harvest',plot:plot},
+        label:plot.type==='fruit'?'Colher as frutinhas':'Colher a florzinha'};
+    if(plot.wet<25)
+      return {action:{type:'water',plot:plot},label:'Regar a plantação'};
+    return {action:{type:'plotInfo',plot:plot},
+      label:'Plantação crescendo: '+Math.round(plot.growth*100)+'%'};
+  }
+  if(fishSpot())
+    return {action:{type:'fishStart'},label:'Pescar no lago'};
+  if(plantSpot())
+    return {action:{type:'plant',plantType:'fruit'},label:'Plantar frutinha aqui'};
+  return orig;
+};
+var _origDoCozyAction=doCozyAction;
+doCozyAction=function(action){
+  if(action.type==='plant'||action.type==='water'||
+     action.type==='harvest'||action.type==='plotInfo'){doGardenAction(action);return;}
+  if(action.type==='fishStart'){startFishing();return;}
+  if(action.type==='catchFish'){catchFish();return;}
+  if(action.type==='stopFish'){stopFishing('Recolheu a varinha de cipó.');return;}
+  _origDoCozyAction(action);
+};
+/* segundo botaozinho (o da cesta) vira Plantar florzinha fora de casa */
+btnCozyEl.addEventListener('pointerdown',function(e){
+  if(life.secondary&&!insideHouse()){
+    e.preventDefault();initAudio();begin();
+    doGardenAction(life.secondary.action);
+  }
+});
+
+function updateLife(dt){
+  updateSeasons(dt);
+  updateGarden(dt);
+  updateFishing(dt);
+  updateAlbino(dt);
+  updatePerf(dt);
+  /* botaozinho secundario: plantar florzinha onde da para plantar */
+  life.secondary=null;
+  if(started&&state==='normal'&&!life.fishing&&!insideHouse()&&plantSpot()){
+    life.secondary={action:{type:'plant',plantType:'flower'},
+      label:'Plantar florzinha aqui'};
+    if(btnCozyEl.textContent!==life.secondary.label)
+      btnCozyEl.textContent=life.secondary.label;
+    btnCozyEl.classList.add('show');
+  }
+}
+var _origUpdateCozy=updateCozy;
+updateCozy=function(dt){
+  _origUpdateCozy(dt);
+  updateLife(dt);
+};
+var _origResetCozy=resetCozy;
+resetCozy=function(){
+  _origResetCozy();
+  life.plots.forEach(function(p){scene.remove(p.g);});
+  life.plots=[];life.harvests=0;life.flowersPicked=0;
+  life.fishCaught=0;life.goldenFish=0;life.albinoSeen=0;
+  stopFishing(null);
+  if(albino){albino.a.g.visible=false;albino.mode='away';}
+  life.albinoTimer=70;
+  villagers.forEach(function(v){
+    v.sleeping=false;v.g.visible=true;if(v.blob)v.blob.visible=true;
+  });
+  life.musicSession=false;life.musicPlaying=false;
+  if(flute)flute.visible=false;
+  updateSurvivalHUD();
+};
+updateSurvivalHUD();
 
 
 applyPixelTextures();
