@@ -6635,6 +6635,10 @@ var heroAct={flipT:0,flipDur:0.62,flipAxis:'x',flipDir:1,flipUsed:false,
   /* animacao procedural 12: antecipacao do pulo, pouso leve,
      impacto no corpo e inclinacao de curva/aceleracao */
   jumpT:0,jumpVy:0,landSmallT:0,landSmallAmp:0,hitT:0,hitPitch:0,hitRoll:0,
+  /* estudio de jogo: tempo de resposta do pulo — coyote (pular um
+     instante depois de sair da beirada) e buffer (apertar um
+     instante antes de pousar ja vale o proximo pulo) */
+  coyoteT:0,jumpBufT:0,coyoteJump:false,
   prevFacing:null,prevSpeed:0,turnLean:0,accelLean:0};
 /* sombra de contato macia sob o personagem (estudo de luz dos
    arquivos: blob suave ancora o corpo no chao em qualquer hora) */
@@ -6646,8 +6650,15 @@ function doJump(){
   if(state==='faint')return; /* desacordado nao pula */
   initAudio();
   if(state==='normal'){
-    if(!player.grounded&&!player.swimming&&heroAct.flipT<=0&&heroAct.rollT<=0
-       &&!heroAct.flipUsed&&player.vy>-7.5){
+    if(!player.grounded&&!player.swimming&&heroAct.coyoteT>0&&heroAct.jumpT<=0){
+      /* coyote: saiu da beirada agorinha, o pulo ainda sai do chao
+         em vez de virar cambalhota */
+      heroAct.coyoteT=0;heroAct.jumpBufT=0;heroAct.coyoteJump=true;
+      heroAct.jumpT=0.1;
+      heroAct.jumpVy=9.6*(1-0.38*waterState.wade);
+      player.squash=0.42;rustle(0.05,0.3,1600);
+    }else if(!player.grounded&&!player.swimming&&heroAct.flipT<=0&&heroAct.rollT<=0
+       &&heroAct.jumpT<=0&&!heroAct.flipUsed&&player.vy>-7.5){
       /* cambalhota no ar: gira para onde o corpo ja vai, sem
          ganhar altura de pulo duplo, so um sustento leve */
       heroAct.flipUsed=true;heroAct.flipT=heroAct.flipDur;
@@ -6679,6 +6690,10 @@ function doJump(){
         spawnRipple(player.pos.x,player.pos.z,0.9);
         splashSound(0.09);
       }
+    }else if(!player.grounded&&!player.swimming){
+      /* buffer: apertou caindo (sem cambalhota disponivel), o
+         aperto fica guardado um instante e o pulo sai no pouso */
+      heroAct.jumpBufT=0.15;
     }
   }else if(state==='pile'){
     reform();player.vy=8.6;player.grounded=false;player.peakY=player.pos.y;
@@ -9830,6 +9845,25 @@ window.addEventListener('keyup',function(e){
   if(e.code==='Space')held.jump=false;
   if(e.code==='KeyF')held.leaf=false;
 });
+/* estudio de jogo, robustez de controle: trocar de aba/app no meio
+   do toque nao pode deixar tecla, joystick ou botao presos (o
+   personagem andando sozinho ao voltar), nem o som da floresta
+   tocando escondido gastando bateria */
+function clearStuckInput(){
+  for(var code in keys)keys[code]=false;
+  held.jump=false;held.leaf=false;
+  joy.id=null;joySet(0,0);
+  drag.id=null;
+}
+window.addEventListener('blur',clearStuckInput);
+document.addEventListener('visibilitychange',function(){
+  if(document.hidden){
+    clearStuckInput();
+    if(audio.ctx&&audio.ctx.state==='running')audio.ctx.suspend();
+  }else if(started&&audio.on&&audio.ctx&&audio.ctx.state==='suspended'){
+    audio.ctx.resume();
+  }
+});
 document.addEventListener('contextmenu',function(e){e.preventDefault();});
 document.addEventListener('touchmove',function(e){
   if(e.target.closest&&e.target.closest('#buildPanel,#fxPanel,#zooPanel,#helpPanel'))return; /* janela rola com o dedo */
@@ -10017,6 +10051,7 @@ function _colPush(c){
     player.pos.x=c.x+ddx/d*rr;player.pos.z=c.z+ddz/d*rr;
   }
 }
+var edgeMsgT=0; /* ultimo aviso de borda do mapa */
 function tryMove(dx,dz){
   /* eixo X */
   var nx=player.pos.x+dx;
@@ -10032,6 +10067,13 @@ function tryMove(dx,dz){
   }
   for(var j=0;j<_colBig.length;j++)_colPush(_colBig[j]);
   var r=Math.hypot(player.pos.x,player.pos.z);
+  /* fronteira avisa antes de travar (estudio de jogo): chegando
+     perto da borda, um recado curto; a trava continua em 262 */
+  if(r>246&&typeof elapsed!=='undefined'&&elapsed>edgeMsgT
+     &&typeof showBuildMsg==='function'){
+    edgeMsgT=elapsed+24;
+    showBuildMsg('A floresta acaba por aqui... o caminho continua pra dentro.',3400);
+  }
   if(r>262){player.pos.x*=262/r;player.pos.z*=262/r;} /* borda do mapa maior, cabendo tudo */
 }
 function angleLerp(a,b,t){
@@ -10048,6 +10090,11 @@ function updatePlayer(dt){
   _move.set(0,0,0).addScaledVector(_fwd,-inp.y).addScaledVector(_right,inp.x);
   var running=(keys.ShiftLeft||keys.ShiftRight||runToggle)&&energia>0; /* sem energia nao corre */
   var ground=groundAt(player.pos.x,player.pos.z);
+  /* relogio do pulo responsivo: no chao o coyote renova; no ar
+     ele e o buffer vao vencendo */
+  if(state==='normal'&&player.grounded&&!player.swimming)heroAct.coyoteT=0.12;
+  else if(heroAct.coyoteT>0)heroAct.coyoteT-=dt;
+  if(heroAct.jumpBufT>0)heroAct.jumpBufT-=dt;
 
   if(state==='normal'){
     /* --- agua de verdade: profundidade, arrasto e flutuacao ---
@@ -10207,10 +10254,21 @@ function updatePlayer(dt){
         if(Math.abs(player.pos.y-ground)<0.02)player.pos.y=ground;
       }
     }
+    /* buffer vencendo no pouso: apertou um instante antes de
+       encostar, o proximo pulo ja comeca a antecipacao (pouso
+       pesado com rolamento/agachamento nao entra) */
+    if(heroAct.jumpBufT>0&&player.grounded&&!player.swimming
+       &&heroAct.jumpT<=0&&heroAct.rollT<=0&&heroAct.landT<=0){
+      heroAct.jumpBufT=0;
+      heroAct.jumpT=0.1;
+      heroAct.jumpVy=9.6*(1-0.38*waterState.wade);
+      player.squash=0.42;rustle(0.05,0.3,1600);
+    }
     /* fim da antecipacao: o agachamento vira impulso para cima */
     if(heroAct.jumpT>0){
       heroAct.jumpT-=dt;
-      if(heroAct.jumpT<=0&&player.grounded&&state==='normal'){
+      if(heroAct.jumpT<=0&&(player.grounded||heroAct.coyoteJump)&&state==='normal'){
+        heroAct.coyoteJump=false;heroAct.coyoteT=0; /* sem pulo duplo */
         player.vy=heroAct.jumpVy;player.grounded=false;player.peakY=player.pos.y;
         player.squash=-0.55;rustle(0.07,0.35,2000);
         heroCenter(_c);_c.y=player.pos.y+0.15;spawnBurst(_c,14,1.3,1.1,0.55);
