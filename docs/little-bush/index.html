@@ -788,6 +788,220 @@
   #helpHint b{color:#ffd98a;font-weight:normal}
   body.pixel #helpPanel{border-radius:10px;backdrop-filter:none;box-shadow:4px 4px 0 rgba(0,0,0,.5)}
   body.pixel .helpKeys kbd{border-radius:3px}
+
+  /* ---------- mini mapa + hotbar tipo Minecraft + mochila ----------
+     A barrinha de texto do canto aposenta: os numeros moram agora
+     nos slots da barra inferior. Os controles sobem um degrau para
+     a hotbar morar na beirinha de baixo, como no Minecraft. */
+  :root{--hotbar-space:74px;--stack-base:318px}
+  #invBar{display:none}
+  #energyWrap{top:calc(env(safe-area-inset-top,0px) + 104px)}
+  #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 18px)}
+  #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 14px)}
+  #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 164px)}
+  #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 104px)}
+  #buildPanel{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 8px);
+    max-height:min(72dvh,calc(100dvh - var(--safe-bottom) - var(--hotbar-space) - 24px))}
+  body:not(.playing) #miniMapWrap,body:not(.playing) #hotbar,
+  body:not(.playing) #hotbarLabel,body:not(.playing) #miniInv{display:none}
+
+  /* mini mapa redondo na coluna da esquerda, embaixo da energia */
+  #miniMapWrap{position:fixed;z-index:6;left:12px;
+    top:calc(env(safe-area-inset-top,0px) + 134px);
+    width:132px;height:132px;padding:0;border:none;background:none;
+    cursor:pointer;font-family:inherit}
+  #miniMap{display:block;width:100%;height:100%;border-radius:50%;
+    border:3px solid #6b4a2a;outline:1.5px solid rgba(255,214,150,.75);
+    box-shadow:0 8px 22px rgba(0,0,0,.5),inset 0 0 0 2px rgba(0,0,0,.35);
+    background:#2e5a38}
+  #miniMapWrap:active #miniMap{filter:brightness(1.12)}
+  #miniMapWrap:focus{outline:none}
+  #miniMapWrap:focus-visible #miniMap{outline:3px solid #ffd94d;outline-offset:2px}
+  .hotSlot:focus{outline:none}
+  .hotSlot:focus-visible{outline:3px solid #ffd94d;outline-offset:1px}
+  #miniMapNorth{position:absolute;top:5px;left:50%;transform:translateX(-50%);
+    font-size:12px;font-weight:bold;color:#ffe9bd;pointer-events:none;
+    text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 7px rgba(0,0,0,.7)}
+  #miniMapPlace{position:absolute;left:50%;bottom:7px;transform:translateX(-50%);
+    max-width:92%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-size:11px;color:#fff7e6;background:rgba(16,28,21,.78);
+    border:1px solid rgba(255,214,150,.45);border-radius:999px;
+    padding:2.5px 9px;pointer-events:none;text-shadow:0 1px 3px rgba(0,0,0,.8)}
+
+  /* barra inferior de itens: 9 slots de madeira e pedra */
+  #hotbar{position:fixed;z-index:12;left:50%;transform:translateX(-50%);
+    bottom:calc(var(--safe-bottom) + 8px);
+    display:flex;gap:3px;padding:4px;border-radius:14px;
+    background:linear-gradient(180deg,rgba(74,52,30,.92),rgba(43,32,20,.94));
+    border:2px solid rgba(255,214,150,.55);
+    box-shadow:0 10px 26px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,233,189,.35)}
+  .hotSlot{position:relative;flex:0 0 auto;
+    width:min(52px,calc((100vw - 48px)/9));height:min(52px,calc((100vw - 48px)/9));
+    padding:0;cursor:pointer;font-family:inherit;color:#ffe9bd;
+    background:rgba(12,20,14,.55);border:2px solid #241a10;border-radius:9px;
+    box-shadow:inset 2px 2px 0 rgba(255,255,255,.16),inset -2px -2px 0 rgba(0,0,0,.5);
+    display:flex;align-items:center;justify-content:center;
+    transition:transform .1s,border-color .1s,background .1s}
+  .hotSlot svg{width:62%;height:62%;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+    filter:drop-shadow(1.5px 2px 0 rgba(0,0,0,.55))}
+  .hotSlot svg .fill{fill:currentColor;stroke:none}
+  .hotSlot[data-hot="sword"]{color:#a8e063}
+  .hotSlot[data-hot="gust"]{color:#ffe9a0}
+  .hotSlot[data-hot="shroom"]{color:#ff9a7a}
+  .hotSlot[data-hot="food"]{color:#ff6a55}
+  .hotSlot[data-hot="fish"]{color:#8fd8f2}
+  .hotSlot[data-hot="wood"]{color:#d9a86a}
+  .hotSlot[data-hot="stone"]{color:#c8cdd2}
+  .hotSlot[data-hot="sapling"]{color:#8fe08a}
+  .hotSlot[data-hot="bag"]{color:#ffd98a}
+  .hotKey{position:absolute;top:1px;left:4px;font-size:9.5px;color:rgba(255,247,230,.75);
+    text-shadow:1px 1px 0 rgba(0,0,0,.8);pointer-events:none}
+  .hotCount{position:absolute;right:3px;bottom:0;font-size:14px;font-weight:bold;
+    color:#fff7e6;font-variant-numeric:tabular-nums;pointer-events:none;
+    text-shadow:1.5px 1.5px 0 rgba(0,0,0,.9),0 0 5px rgba(0,0,0,.7)}
+  .hotSlot.empty svg{opacity:.38;filter:grayscale(.7)}
+  .hotSlot.empty .hotCount{color:#ff9a8a}
+  .hotSlot.sel{border-color:#ffd94d;background:rgba(96,72,28,.72);
+    transform:translateY(-4px);
+    box-shadow:inset 2px 2px 0 rgba(255,255,255,.22),inset -2px -2px 0 rgba(0,0,0,.45),
+      0 0 0 2px rgba(255,217,77,.45),0 6px 14px rgba(0,0,0,.5)}
+  .hotSlot:active{transform:translateY(-1px) scale(.96)}
+  .hotSlot.sel:active{transform:translateY(-4px) scale(.96)}
+  #hotbarLabel{position:fixed;z-index:12;left:50%;
+    bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 4px);
+    transform:translate(-50%,6px);max-width:88vw;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;pointer-events:none;
+    font-size:14.5px;color:#ffe9bd;background:rgba(16,28,21,.85);
+    border:1px solid rgba(255,214,150,.5);border-radius:999px;
+    padding:5px 15px;text-shadow:0 1px 4px rgba(0,0,0,.8);
+    opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility .2s}
+  #hotbarLabel.show{opacity:1;visibility:visible;transform:translate(-50%,0)}
+  #hotbarLabel b{color:#ffd94d;font-weight:normal}
+
+  /* mochila: mini inventario em grade, logo acima da hotbar */
+  #miniInv{position:fixed;z-index:11;left:50%;transform:translate(-50%,14px);
+    bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 14px);
+    width:min(440px,calc(100vw - 18px));
+    max-height:min(64dvh,calc(100dvh - var(--safe-bottom) - var(--hotbar-space) - 34px));
+    overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;
+    -webkit-overflow-scrolling:touch;scrollbar-width:thin;
+    scrollbar-color:rgba(255,214,150,.55) transparent;
+    background:linear-gradient(180deg,rgba(52,40,24,.96),rgba(24,34,24,.97));
+    border:2px solid rgba(255,214,150,.55);border-radius:18px;
+    padding:13px 14px 10px;box-shadow:0 18px 46px rgba(0,0,0,.6);
+    opacity:0;visibility:hidden;pointer-events:none;
+    transition:opacity .22s,transform .22s,visibility .22s}
+  #miniInv.open{opacity:1;visibility:visible;pointer-events:auto;
+    transform:translate(-50%,0)}
+  #miniInv *{touch-action:pan-y}
+  #miniInv::-webkit-scrollbar{width:5px}
+  #miniInv::-webkit-scrollbar-thumb{background:rgba(255,214,150,.55);border-radius:999px}
+  #miniInvHead{display:flex;align-items:flex-start;gap:10px}
+  #miniInvHead h2{margin:0;font-size:20px;font-weight:normal;letter-spacing:.1em;color:#ffe9bd}
+  #miniInvHead p{margin:2px 0 0;font-size:12px;color:#cfe3c8;line-height:1.4}
+  #btnMiniInvClose{margin-left:auto;flex:0 0 auto;width:36px;height:36px;border-radius:50%;
+    border:1px solid rgba(255,214,150,.45);background:rgba(20,34,26,.7);color:#ffe9bd;
+    font-size:15px;cursor:pointer;font-family:inherit}
+  #miniInvStats{display:flex;gap:14px;margin:10px 2px 2px;font-size:12px;color:#dff2bd}
+  #miniInvStats .stat{flex:1;display:flex;align-items:center;gap:7px}
+  #miniInvStats .bar{flex:1;height:9px;border-radius:999px;overflow:hidden;
+    background:rgba(10,18,12,.75);border:1px solid rgba(255,214,150,.4)}
+  #miniInvStats .bar i{display:block;height:100%;width:100%;border-radius:999px}
+  #miniInvHp{background:linear-gradient(90deg,#b8120d,#ff6a55)}
+  #miniInvEnergy{background:linear-gradient(90deg,#4d8a42,#a8d86a 60%,#ffd98a)}
+  #miniInvGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:11px}
+  .invSlot{position:relative;cursor:pointer;font-family:inherit;color:#ffe9bd;
+    background:rgba(12,20,14,.55);border:2px solid #241a10;border-radius:12px;
+    box-shadow:inset 2px 2px 0 rgba(255,255,255,.14),inset -2px -2px 0 rgba(0,0,0,.5);
+    padding:9px 4px 7px;display:flex;flex-direction:column;align-items:center;gap:2px;
+    min-height:76px}
+  .invSlot svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.8;
+    stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+    filter:drop-shadow(1.5px 2px 0 rgba(0,0,0,.55))}
+  .invSlot svg .fill{fill:currentColor;stroke:none}
+  .invSlot .invName{font-size:11.5px;line-height:1.15;color:#fff7e6;text-align:center}
+  .invSlot .invCount{position:absolute;top:3px;right:5px;font-size:12.5px;font-weight:bold;
+    color:#ffd94d;font-variant-numeric:tabular-nums;
+    background:rgba(10,16,10,.72);border-radius:999px;padding:0 6px;
+    text-shadow:1.5px 1.5px 0 rgba(0,0,0,.9)}
+  .invSlot.empty svg{opacity:.38;filter:grayscale(.7)}
+  .invSlot.empty .invCount{color:#ff9a8a}
+  .invSlot:active{transform:scale(.95)}
+  .invSlot[data-inv="sword"]{color:#a8e063}.invSlot[data-inv="gust"]{color:#ffe9a0}
+  .invSlot[data-inv="shroom"]{color:#ff9a7a}.invSlot[data-inv="food"]{color:#ff6a55}
+  .invSlot[data-inv="fish"]{color:#8fd8f2}.invSlot[data-inv="wood"]{color:#d9a86a}
+  .invSlot[data-inv="stone"]{color:#c8cdd2}.invSlot[data-inv="sapling"]{color:#8fe08a}
+  .invSlot[data-inv="spore"]{color:#ffd94d}.invSlot[data-inv="firefly"]{color:#eaff9a}
+  .invSlot[data-inv="flower"]{color:#ffb7d5}.invSlot[data-inv="stored"]{color:#ffb36a}
+  .invSlot[data-inv="pieces"]{color:#d9c9a0}
+  #miniInvHint{margin:10px 2px 2px;font-size:12px;line-height:1.5;color:#cfe3c8}
+  #miniInvHint b{color:#ffd98a;font-weight:normal}
+  /* mochila aberta: botoes de contexto e legenda saem da frente */
+  body.miniInvOpen #btnContext,body.miniInvOpen #btnTalk,
+  body.miniInvOpen #btnCozy,body.miniInvOpen #buildMsg,body.miniInvOpen #hotbarLabel{
+    opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+  body.pixel #hotbar,body.pixel #miniInv{border-radius:8px}
+  body.pixel .hotSlot,body.pixel .invSlot{border-radius:5px}
+  body.pixel #miniMap{border-radius:14px}
+  body.pixel #hotbarLabel,body.pixel #miniMapPlace{border-radius:6px}
+
+  @media (orientation:portrait) and (max-width:600px){
+    :root{--hotbar-space:62px;--stack-base:312px}
+    #energyWrap{top:calc(env(safe-area-inset-top,0px) + 102px)}
+    #miniMapWrap{left:10px;top:calc(env(safe-area-inset-top,0px) + 130px);
+      width:112px;height:112px}
+    #miniMapPlace{font-size:10px;bottom:6px;padding:2px 7px}
+    .hotCount{font-size:12.5px}
+    .hotKey{display:none}
+    #freeBar{bottom:calc(var(--safe-bottom) + 214px)}
+    #miniInvGrid{grid-template-columns:repeat(4,1fr)}
+    .invSlot{min-height:70px}
+    .invSlot svg{width:30px;height:30px}
+  }
+  @media (orientation:landscape) and (max-height:560px){
+    :root{--hotbar-space:58px;--stack-base:74px}
+    .hotSlot{width:44px;height:44px}
+    #energyWrap{top:calc(env(safe-area-inset-top,0px) + 88px)}
+    /* deitado o mini mapa mora no topo do meio, longe dos botoes */
+    #miniMapWrap{left:50%;transform:translateX(-50%);
+      top:calc(env(safe-area-inset-top,0px) + 6px);width:92px;height:92px}
+    #miniMapPlace{font-size:9.5px;bottom:5px;padding:1.5px 6px}
+    #miniMapNorth{font-size:10.5px;top:3px}
+    #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 6px)}
+    #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) - 2px)}
+    #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 66px)}
+    #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 16px)}
+    body:has(#freeBar.show) #btnTalk,body:has(#freeBar.show) #btnCozy,
+    body:has(#freeBar.show) #buildMsg{
+      bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 66px)}
+    body:has(#freeBar.show):has(#btnTalk.show) #buildMsg,
+    body:has(#freeBar.show):has(#btnCozy.show) #buildMsg{
+      bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 102px)}
+    body:has(#hotbarLabel.show){--stack-base:112px}
+    #hotbarLabel{font-size:12.5px;padding:4px 12px}
+    .hotKey{display:none}
+    .hotCount{font-size:12px}
+    #miniInv{width:min(560px,96vw);padding:10px 12px 8px}
+    #miniInvHead h2{font-size:17px}
+    #miniInvGrid{grid-template-columns:repeat(7,1fr);gap:6px;margin-top:8px}
+    .invSlot{min-height:62px;padding:7px 2px 5px}
+    .invSlot svg{width:27px;height:27px}
+    .invSlot .invName{font-size:10px}
+    #miniInvHint{font-size:11px;margin-top:7px}
+  }
+  @media (min-width:761px) and (min-height:561px){
+    :root{--stack-base:84px}
+    body:has(#hotbarLabel.show){--stack-base:122px}
+    #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 104px)}
+  }
+  @media (min-width:761px) and (max-height:700px){
+    #miniMapWrap{width:108px;height:108px;
+      top:calc(env(safe-area-inset-top,0px) + 132px)}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .hotSlot,#hotbarLabel,#miniInv{transition:none}
+  }
 </style>
 </head>
 <body>
@@ -1063,7 +1277,7 @@
   <button class="fxRow" data-fx="hide">Esconder estes botões <span class="pill">fechar</span></button>
 </div>
 
-<button id="invBar" aria-label="Inventário. Tocar come uma fruta">
+<button id="invBar" aria-hidden="true" tabindex="-1">
   <span>Madeira <b id="invWood">0</b></span><span class="dot">&middot;</span>
   <span>Pedra <b id="invStone">0</b></span><span class="dot">&middot;</span>
   <span>Fruta <b id="invFood">2</b></span><span class="dot">&middot;</span>
@@ -1073,6 +1287,32 @@
 <div id="energyWrap" role="progressbar" aria-label="Energia" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
   <span>Energia</span><div id="energyBar"><div id="energyFill"></div></div>
 </div>
+
+<button id="miniMapWrap" aria-label="Mini mapa da floresta. Tocar muda o zoom: perto, médio ou longe">
+  <canvas id="miniMap" width="264" height="264" aria-hidden="true"></canvas>
+  <span id="miniMapNorth" aria-hidden="true">N</span>
+  <span id="miniMapPlace">Clareira</span>
+</button>
+
+<div id="hotbarLabel" role="status" aria-live="polite"></div>
+<div id="hotbar" role="toolbar" aria-label="Barra de itens"></div>
+
+<section id="miniInv" aria-label="Mochila: mini inventário">
+  <div id="miniInvHead">
+    <div>
+      <h2>Mochila</h2>
+      <p>Tudo que o Homem Folha carrega, num lugar só.</p>
+    </div>
+    <button id="btnMiniInvClose" aria-label="Fechar a mochila">✕</button>
+  </div>
+  <div id="miniInvStats">
+    <span class="stat">Vida <span class="bar"><i id="miniInvHp"></i></span></span>
+    <span class="stat">Energia <span class="bar"><i id="miniInvEnergy"></i></span></span>
+  </div>
+  <div id="miniInvGrid"></div>
+  <p id="miniInvHint">Toca num item para usar. Na barra de baixo, <b>1–9</b> escolhe o slot,
+  a <b>roda do mouse</b> troca de item e <b>I</b> abre e fecha a mochila.</p>
+</section>
 
 <button id="btnBuild" aria-label="Construir: peças livres e moldes de casas guiados" aria-expanded="false">
   <svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-2.6 2.6-5-5z"/><path d="M12.4 9.6L4 18l2 2 8.4-8.4"/><path d="M17 3l4 4"/></svg>
@@ -1172,6 +1412,8 @@
       <p class="helpSec">Mexer nas coisas</p>
       <div class="helpRow"><div class="helpKeys"><kbd>E</kbd></div><span>Interagir<small>o botão que aparece embaixo: colocar peça do molde, replantar, pescar…</small></span></div>
       <div class="helpRow"><div class="helpKeys"><kbd>B</kbd></div><span>Construir<small>abre e fecha o painel de peças e casas</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>1</kbd><span class="plus">–</span><kbd>9</kbd></div><span>Escolher item da barra<small>a roda do mouse também troca de slot</small></span></div>
+      <div class="helpRow"><div class="helpKeys"><kbd>I</kbd></div><span>Mochila<small>mini inventário com tudo que ele carrega</small></span></div>
       <div class="helpRow"><div class="helpKeys"><kbd>Enter</kbd></div><span>Começar<small>na tela inicial, no lugar do Jogar</small></span></div>
       <div class="helpRow"><div class="helpKeys"><kbd>Esc</kbd></div><span>Fechar as janelinhas</span></div>
       <div class="helpRow"><div class="helpKeys"><kbd>H</kbd></div><span>Esta ajuda</span></div>
@@ -1184,8 +1426,9 @@
     </div>
   </div>
   <p id="helpHint">Os botões da tela continuam funcionando com o mouse também,
-  inclusive comer uma fruta clicando na barrinha do inventário e conversar
-  com os aldeões pelo botãozinho que aparece perto deles.</p>
+  inclusive comer uma fruta tocando nela na barra de itens de baixo e conversar
+  com os aldeões pelo botãozinho que aparece perto deles. O mini mapa mostra
+  onde você está: toca nele para aproximar ou afastar a vista.</p>
 </div>
 <div id="freeBar" aria-label="Posicionar a peça">
   <button class="freeBtn" data-free="rotL" aria-label="Girar para a esquerda"><b>&#8634;</b><span>Girar</span></button>
@@ -6629,6 +6872,7 @@ function updateSurvivalHUD(){
   var wrap=document.getElementById('energyWrap');
   if(wrap){wrap.classList.toggle('low',energia<28);
     wrap.setAttribute('aria-valuenow',String(Math.round(clamp(energia,0,100))));}
+  if(typeof refreshHotbar==='function')refreshHotbar(); /* numeros da hotbar na hora */
 }
 function nearLitFire(){
   for(var i=0;i<campfires.length;i++){
@@ -6642,9 +6886,10 @@ function nearLitFire(){
   }
   return null;
 }
-function eatFruit(){
+function eatFruit(kind){
   initAudio();begin();
-  if(inv.food<=0&&(inv.fish||0)>0){ /* sem fruta, o peixinho da pescaria alimenta */
+  if(kind==='fish'||(kind!=='food'&&inv.food<=0&&(inv.fish||0)>0)){ /* sem fruta, o peixinho da pescaria alimenta */
+    if((inv.fish||0)<=0){showBuildMsg('Sem peixe na mochila. Pesca no lago para pegar um.');return;}
     if(energia>96&&playerHP>92){showBuildMsg('Energia cheia. Guarda o peixe para a noite.');return;}
     inv.fish--;
     energia=clamp(energia+46,0,100);
@@ -6654,7 +6899,7 @@ function eatFruit(){
     showBuildMsg('Comeu um peixinho da pescaria: energia de volta.',2600);
     return;
   }
-  if(inv.food<=0){showBuildMsg('Sem fruta na bolsa. Procura arbustos com frutinhas vermelhas, bate numa macieira com a Espada ou pesca no lago.');return;}
+  if(inv.food<=0){showBuildMsg('Sem fruta na mochila. Procura arbustos com frutinhas vermelhas, bate numa macieira com a Espada ou pesca no lago.');return;}
   if(energia>96&&playerHP>92){showBuildMsg('Energia cheia. Guarda a fruta para a noite.');return;}
   inv.food--;
   var warm=nearLitFire();
@@ -7723,7 +7968,7 @@ function renderBuildPanel(){
     inv.food+' frutas</b> e <b>'+inv.sapling+' mudas</b> · <b>'+freePiecesPlaced.length+
     ' peças</b> na sua obra. Madeira: bate nas árvores com a <b>Espada</b> '+
     '(derruba e ganha muda para <b>replantar</b>) ou pega troncos caídos. '+
-    'Tocar no inventário come uma fruta.';
+    'Tocar na fruta da barra de baixo come uma.';
   var canUnmark=activeProject&&activeProject.placed===0;
   btnUnmarkEl.style.display=canUnmark?'block':'none';
 }
@@ -8339,7 +8584,7 @@ function chopWithSword(fx,fz){
     flyItem('food',_vTmp,1,0.08);flyItem('food',_vTmp,1,0.3);
     rustle(0.13,0.5,1400);
     if(!pickupSeen.apple){pickupSeen.apple=true;
-      showBuildMsg('Maçãs! Toca no inventário para comer e recuperar energia.',4200);}
+      showBuildMsg('Maçãs! Toca na fruta da barra de baixo para comer e recuperar energia.',4200);}
     return;
   }
   best=null;bestD=3.35;
@@ -8622,7 +8867,7 @@ function updateBuild(dt){
         pickupSeen[pk.kind]=true;
         showBuildMsg(pk.kind==='wood'?'Tronco caído: +3 madeiras para construir.'
           :(pk.kind==='stone'?'Pedras: +2 para a fogueira e a chaminé.'
-          :'Frutinhas! Toca no inventário para comer.'),4200);
+          :'Frutinhas! Toca na fruta da barra de baixo para comer.'),4200);
       }
     }
   });
@@ -8685,7 +8930,7 @@ function updateBuild(dt){
     }
     if(energia<=0&&!energiaWarned){
       energiaWarned=true;
-      showBuildMsg('Sem energia! Come uma fruta (toca no inventário) ou descansa perto de uma fogueira.',6200);
+      showBuildMsg('Sem energia! Come uma fruta da barra de baixo ou descansa perto de uma fogueira.',6200);
       rustle(0.12,0.7,900);
     }
     if(energia>25)energiaWarned=false;
@@ -20029,7 +20274,7 @@ function catchFish(){
   }else{
     flyItem('fish',_vTmp,1,0.1);
     showBuildMsg('Pegou '+FISH_NAMES[Math.floor(Math.random()*FISH_NAMES.length)]+
-      '! Peixes pescados: '+life.fishCaught+'. Toca no inventário para comer.',4800);
+      '! Peixes pescados: '+life.fishCaught+'. Toca no peixe da barra de baixo para comer.',4800);
     chime(988);
   }
   stopFishing(null);
@@ -20692,6 +20937,518 @@ resetCozy=function(){
 };
 updateSurvivalHUD();
 
+/* ---------- mini mapa + hotbar + mochila ----------
+   Pedido do amigo do Paulo: mini mapa, HUD de itens na barra
+   inferior tipo Minecraft e um mini inventario. Tudo ligado nos
+   sistemas de verdade: os numeros sao o inv de sempre, tocar num
+   slot usa o item (espada corta, fruta come, madeira/pedra entra
+   na construcao livre, muda replanta no toco) e o mini mapa
+   desenha a floresta real em volta dele, com vila, lago, caverna,
+   esporo mais perto, casinhas e bicho bravo por perto. */
+var HOT_ITEMS=[
+  {id:'sword',name:'Espada de folhas',hint:'toca para cortar',
+   icon:'<svg viewBox="0 0 24 24"><path d="M5 19C9 11 14 5.5 20 3c-.6 6.4-4.5 12-11.5 15.5"/><path d="M5 19c2.5-3.5 6-8 11-12"/><path d="M4 16l4 4M3 21l2.5-2.5"/></svg>'},
+  {id:'gust',name:'Rajada de folhas',hint:'toca para soprar',
+   icon:'<svg viewBox="0 0 24 24"><path d="M4 12h13"/><path d="M13 6l6 6-6 6"/><path d="M4 7h6M4 17h6"/></svg>'},
+  {id:'shroom',name:'Cogumelo trampolim',hint:'toca para plantar',
+   icon:'<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 16 0Z"/><path d="M9 12v6a3 3 0 0 0 6 0v-6"/><circle class="fill" cx="9" cy="8" r="1"/><circle class="fill" cx="15" cy="7" r="1"/></svg>'},
+  {id:'food',name:'Fruta',hint:'toca para comer',
+   icon:'<svg viewBox="0 0 24 24"><path d="M12 8c-1-2.4.4-4.6 3-5.4.2 2.6-1 4.6-3 5.4Z"/><path d="M12 8v-2"/><path d="M12 9c-1.2-1.4-4-1.6-5.6.2C4.6 11.2 5.6 16 8 19c1.2 1.5 2.6 1.6 4 .8 1.4.8 2.8.7 4-.8 2.4-3 3.4-7.8 1.6-9.8C16 7.4 13.2 7.6 12 9Z"/></svg>'},
+  {id:'fish',name:'Peixe',hint:'toca para comer',
+   icon:'<svg viewBox="0 0 24 24"><path d="M3 12c3-4.4 7-6.6 11-6.6 3.4 0 6 2.4 7 6.6-1 4.2-3.6 6.6-7 6.6-4 0-8-2.2-11-6.6Z"/><path d="M3 12l-1-5M3 12l-1 5"/><circle class="fill" cx="16.5" cy="10.5" r="1.1"/></svg>'},
+  {id:'wood',name:'Madeira',hint:'toca para construir com tronco',
+   icon:'<svg viewBox="0 0 24 24"><path d="M3 16h14"/><circle cx="19.5" cy="16" r="3"/><circle cx="19.5" cy="16" r="1.2"/><path d="M5 11.5h11M5 20h9"/></svg>'},
+  {id:'stone',name:'Pedra',hint:'toca para construir com pedra',
+   icon:'<svg viewBox="0 0 24 24"><path d="M5 19l-1.4-7L9.5 6h7L20 12l-2 7z"/><path d="M9.5 6l2 6.5L20 12M11.5 12.5L13 19"/></svg>'},
+  {id:'sapling',name:'Muda',hint:'chega num toco para replantar',
+   icon:'<svg viewBox="0 0 24 24"><path d="M12 21v-8"/><path d="M12 13C12 9.5 9.5 7 5.5 6.5 6 10.5 8.5 13 12 13Z"/><path d="M12 11c0-3.5 2.5-6 6.5-6.5C18 8.5 15.5 11 12 11Z"/><path d="M7 21h10"/></svg>'},
+  {id:'bag',name:'Mochila',hint:'toca para abrir o mini inventário',
+   icon:'<svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0v11a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2Z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/><path d="M9 21v-6a3 3 0 0 1 6 0v6"/></svg>'}
+];
+var hotbarEl=document.getElementById('hotbar'),
+    hotbarLabelEl=document.getElementById('hotbarLabel'),
+    miniInvEl=document.getElementById('miniInv'),
+    miniInvGridEl=document.getElementById('miniInvGrid'),
+    hotSlots=[],selectedHot=0,hotLabelT=null,hotSig='',miniInvSig='';
+function hotCount(id){
+  if(id==='wood')return inv.wood;
+  if(id==='stone')return inv.stone;
+  if(id==='food')return inv.food;
+  if(id==='fish')return inv.fish||0;
+  if(id==='sapling')return inv.sapling;
+  return null;
+}
+HOT_ITEMS.forEach(function(item,i){
+  var b=document.createElement('button');
+  b.className='hotSlot';b.setAttribute('data-hot',item.id);
+  b.setAttribute('aria-pressed','false');
+  b.innerHTML='<span class="hotKey">'+(i+1)+'</span>'+item.icon+
+    '<span class="hotCount"></span>';
+  b.addEventListener('click',function(e){
+    e.preventDefault();initAudio();begin();
+    selectHot(i,false);
+    useHot(item.id);
+  });
+  hotbarEl.appendChild(b);hotSlots.push(b);
+});
+function showHotLabel(html,ms){
+  hotbarLabelEl.innerHTML=html;
+  hotbarLabelEl.classList.add('show');
+  clearTimeout(hotLabelT);
+  hotLabelT=setTimeout(function(){hotbarLabelEl.classList.remove('show');},ms||1700);
+}
+function selectHot(i,announce){
+  selectedHot=clamp(i,0,HOT_ITEMS.length-1);
+  hotSlots.forEach(function(b,j){
+    b.classList.toggle('sel',j===selectedHot);
+    b.setAttribute('aria-pressed',j===selectedHot?'true':'false');
+  });
+  if(announce){
+    var item=HOT_ITEMS[selectedHot],n=hotCount(item.id);
+    showHotLabel('<b>'+item.name+'</b>'+(n===null?'':' · '+n)+' · '+item.hint);
+  }
+}
+function refreshHotbar(){
+  if(!hotSlots||!hotSlots.length)return;
+  var sig=HOT_ITEMS.map(function(it){return hotCount(it.id);}).join(',');
+  if(sig===hotSig)return;
+  hotSig=sig;
+  HOT_ITEMS.forEach(function(item,i){
+    var n=hotCount(item.id),b=hotSlots[i];
+    b.querySelector('.hotCount').textContent=n===null?'':n;
+    b.classList.toggle('empty',n!==null&&n<=0);
+    b.setAttribute('aria-label',(i+1)+' '+item.name+
+      (n===null?'':': '+n)+' — '+item.hint);
+    b.title=item.name+(n===null?'':' ('+n+')');
+  });
+}
+function useHot(id){
+  initAudio();begin();
+  if(id==='bag'){toggleMiniInv();return;}
+  if(id==='sword')doSword();
+  else if(id==='gust')doGust();
+  else if(id==='shroom')doShroom();
+  else if(id==='food')eatFruit('food');
+  else if(id==='fish')eatFruit('fish');
+  else if(id==='wood'){closeMiniInv();selectFreePiece('tronco');}
+  else if(id==='stone'){closeMiniInv();selectFreePiece('pedra');}
+  else if(id==='sapling'){
+    if(contextAction&&contextAction.type==='replant')doContextAction();
+    else showBuildMsg(inv.sapling>0
+      ?'Muda na mochila: chega pertinho de um toco de árvore cortada e toca na muda de novo para replantar.'
+      :'Sem muda na mochila. Derruba uma árvore com a Espada para ganhar uma.',4600);
+  }
+  refreshHotbar();
+  if(miniInvEl.classList.contains('open'))renderMiniInv(true);
+}
+
+/* mochila: grade com tudo que ele carrega, inclusive a colecao */
+var INV_EXTRA=[
+  {id:'spore',name:'Esporos',icon:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg>'},
+  {id:'firefly',name:'Vagalumes',icon:'<svg viewBox="0 0 24 24"><path d="M8 5h8M9 5v3l-1.5 2v9a2 2 0 0 0 2 2h5a2 2 0 0 0 2-2v-9L15 8V5"/><circle class="fill" cx="11" cy="14" r="1.2"/><circle class="fill" cx="14.5" cy="17" r="1"/></svg>'},
+  {id:'flower',name:'Flores raras',icon:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="2.4"/><path d="M12 9.6C10.5 7 10.8 4 12 2.8c1.2 1.2 1.5 4.2 0 6.8ZM14.1 10.8c2.6-1.5 5.6-1.2 6.8 0-1.2 1.2-4.2 1.5-6.8 0ZM14.1 13.2c2.6 1.5 2.9 4.5 1.7 5.7-1.2-1.2-1.5-4.2-1.7-5.7ZM9.9 13.2c-2.6 1.5-5.6 1.2-6.8 0 1.2-1.2 4.2-1.5 6.8 0ZM9.9 10.8C7.3 9.3 7 6.3 8.2 5.1c1.2 1.2 1.5 4.2 1.7 5.7Z"/></svg>'},
+  {id:'stored',name:'Fruta na cesta',icon:'<svg viewBox="0 0 24 24"><path d="M4 10h16l-2 9a2 2 0 0 1-2 1.6H8A2 2 0 0 1 6 19Z"/><path d="M4 10c2-3.4 5-5 8-5s6 1.6 8 5"/><path d="M9 14v4M12 14v4M15 14v4"/></svg>'},
+  {id:'pieces',name:'Peças na obra',icon:'<svg viewBox="0 0 24 24"><path d="M14.5 4.5l5 5-2.6 2.6-5-5z"/><path d="M12.4 9.6L4 18l2 2 8.4-8.4"/><path d="M17 3l4 4"/></svg>'}
+];
+function invExtraCount(id){
+  if(id==='spore')return sporesGot+'/12';
+  if(id==='firefly')return cozy.jar;
+  if(id==='flower')return cozy.flowersGot+'/'+cozy.flowers.length;
+  if(id==='stored')return storedFruitTotal();
+  if(id==='pieces')return freePiecesPlaced.length;
+  return '';
+}
+function renderMiniInv(force){
+  if(!miniInvGridEl)return;
+  document.getElementById('miniInvHp').style.width=
+    clamp(playerHP/playerMaxHP*100,0,100)+'%';
+  document.getElementById('miniInvEnergy').style.width=
+    clamp(energia,0,100)+'%';
+  var items=HOT_ITEMS.slice(0,8).map(function(it){
+    var n=hotCount(it.id);
+    return {id:it.id,name:it.name.split(' ')[0],icon:it.icon,count:n===null?'':n};
+  }).concat(INV_EXTRA.map(function(it){
+    return {id:it.id,name:it.name,icon:it.icon,count:invExtraCount(it.id)};
+  }));
+  var sig=items.map(function(it){return it.id+':'+it.count;}).join(',');
+  if(!force&&sig===miniInvSig)return;
+  miniInvSig=sig;
+  miniInvGridEl.innerHTML=items.map(function(it){
+    var empty=(typeof it.count==='number'&&it.count<=0);
+    return '<button class="invSlot'+(empty?' empty':'')+'" data-inv="'+it.id+'" '+
+      'aria-label="'+it.name+(it.count===''?'':': '+it.count)+'">'+it.icon+
+      '<span class="invName">'+it.name+'</span>'+
+      (it.count===''?'':'<span class="invCount">'+it.count+'</span>')+'</button>';
+  }).join('');
+}
+miniInvGridEl.addEventListener('click',function(e){
+  var b=e.target.closest('[data-inv]');if(!b)return;
+  e.preventDefault();initAudio();begin();
+  var id=b.getAttribute('data-inv');
+  var hotIndex=-1;
+  HOT_ITEMS.forEach(function(it,i){if(it.id===id)hotIndex=i;});
+  if(hotIndex>=0){selectHot(hotIndex,false);useHot(id);return;}
+  if(id==='spore'||id==='firefly'||id==='flower'){
+    closeMiniInv();
+    if(!notePanelEl.classList.contains('open'))btnNotebookEl.click();
+  }else if(id==='stored'){
+    showBuildMsg(storedFruitTotal()>0
+      ?'Tem '+storedFruitTotal()+' fruta(s) guardada(s) na cesta da casinha. Chega lá para pegar.'
+      :'A cesta da casinha está vazia. Constrói uma casa e guarda fruta lá para a viagem.',4600);
+  }else if(id==='pieces'){
+    closeMiniInv();openBuildPanel();
+  }
+});
+function closeMiniInv(){
+  miniInvEl.classList.remove('open');
+  document.body.classList.remove('miniInvOpen');
+  hotSlots[8].setAttribute('aria-expanded','false');
+}
+function toggleMiniInv(){
+  initAudio();begin();
+  if(miniInvEl.classList.contains('open')){closeMiniInv();return;}
+  closeBuildPanel();
+  fxPanel.classList.remove('open');
+  closeNotebook();
+  if(typeof closeZoo==='function'&&zooOpen)closeZoo();
+  helpPanelEl.classList.remove('open');
+  renderMiniInv(true);
+  miniInvEl.classList.add('open');
+  document.body.classList.add('miniInvOpen');
+  hotSlots[8].setAttribute('aria-expanded','true');
+  rustle(0.07,0.35,1900);
+}
+document.getElementById('btnMiniInvClose').addEventListener('click',function(e){
+  e.preventDefault();closeMiniInv();
+});
+/* tocar fora da mochila (e fora da hotbar) fecha ela */
+window.addEventListener('pointerdown',function(e){
+  if(!miniInvEl.classList.contains('open'))return;
+  if(e.target.closest&&e.target.closest('#miniInv,#hotbar'))return;
+  closeMiniInv();
+},true);
+/* arrastar dentro da mochila rola a grade, nao gira a camera */
+miniInvEl.addEventListener('pointerdown',function(e){e.stopPropagation();});
+miniInvEl.addEventListener('touchmove',function(e){e.stopPropagation();},{passive:true});
+function anyPanelOpen(){
+  return buildPanelEl.classList.contains('open')||
+    miniInvEl.classList.contains('open')||
+    notePanelEl.classList.contains('open')||
+    zooPanelEl.classList.contains('open')||
+    helpPanelEl.classList.contains('open')||
+    fxPanel.classList.contains('open')||
+    document.getElementById('techPanel').classList.contains('open');
+}
+window.addEventListener('keydown',function(e){
+  if(e.target&&e.target.tagName==='INPUT')return;
+  if(/^Digit[1-9]$/.test(e.code)){
+    initAudio();begin();
+    selectHot(Number(e.code.slice(5))-1,true);
+  }else if(e.code==='KeyI'){
+    e.preventDefault();toggleMiniInv();
+  }else if(e.code==='Escape'&&miniInvEl.classList.contains('open')){
+    closeMiniInv();
+  }
+});
+var hotWheelT=0;
+window.addEventListener('wheel',function(e){
+  if(!started||anyPanelOpen())return;
+  var now=performance.now();
+  if(now-hotWheelT<110)return;
+  hotWheelT=now;
+  selectHot((selectedHot+(e.deltaY>0?1:-1)+HOT_ITEMS.length)%HOT_ITEMS.length,true);
+},{passive:true});
+
+/* mini mapa: base da floresta inteira desenhada uma vez so, e a
+   janelinha redonda recorta o pedaco em volta dele, norte para
+   cima, com a setinha dele e o cone do olhar da camera */
+var MM_R=278,MM_BASE=640,mmZoom=1,mmZooms=[46,80,132],
+    mmZoomNames=['perto','médio','longe'],mmPlaceText='';
+var miniMapEl=document.getElementById('miniMap'),
+    miniMapCtx=miniMapEl.getContext('2d'),
+    miniMapPlaceEl=document.getElementById('miniMapPlace');
+var MM_LANDMARKS=[
+  {x:0,z:12,name:'Clareira',type:'clearing'},
+  {x:LAKE.x,z:LAKE.z,name:'Lago grande',type:'lake'},
+  {x:13,z:-62,name:'Cachoeira',type:'fall'},
+  {x:CAVE.x,z:CAVE.z,name:'Caverna dos ursos',type:'cave'},
+  {x:VILLAGE.x,z:VILLAGE.z,name:'Vila dos Cogumelos',type:'village'},
+  {x:152,z:94,name:'Gruta dos Cristais',type:'crystal'},
+  {x:HIGH_LAKE.x,z:HIGH_LAKE.z,name:'Lago do topo',type:'lake'},
+  {x:CLIFF.x,z:CLIFF.z,name:'Penhasco',type:'cliff'}
+];
+var mmBase=(function(){
+  var cv=document.createElement('canvas');cv.width=cv.height=MM_BASE;
+  var g=cv.getContext('2d'),S=MM_BASE;
+  function bx(x){return (x+MM_R)/(2*MM_R)*S;}
+  function bz(z){return (z+MM_R)/(2*MM_R)*S;}
+  function bs(v){return v/(2*MM_R)*S;}
+  var bg=g.createRadialGradient(S/2,S/2,40,S/2,S/2,S*0.72);
+  bg.addColorStop(0,'#4a7d44');bg.addColorStop(0.7,'#35603a');bg.addColorStop(1,'#22452e');
+  g.fillStyle=bg;g.fillRect(0,0,S,S);
+  /* arvorezinhas espalhadas, sempre nos mesmos lugares */
+  function hash(n){var v=Math.sin(n*127.1+311.7)*43758.5453;return v-Math.floor(v);}
+  var greens=['#2c5a34','#3a6e3e','#487f45','#57914e'];
+  for(var i=0;i<1500;i++){
+    var x=(hash(i*2+1)*2-1)*MM_R,z=(hash(i*2+2)*2-1)*MM_R;
+    if(Math.hypot(x,z)>MM_R-8)continue;
+    if(lakeDist(x,z)<1.08)continue;
+    if(Math.hypot(x-VILLAGE.x,z-VILLAGE.z)<29)continue;
+    g.fillStyle=greens[i%4];
+    g.globalAlpha=0.55+hash(i*3)*0.45;
+    g.beginPath();g.arc(bx(x),bz(z),bs(1.6+hash(i*5)*2.6),0,Math.PI*2);g.fill();
+  }
+  g.globalAlpha=1;
+  /* planalto atras da cachoeira */
+  g.fillStyle='#7a8a5e';
+  g.beginPath();g.ellipse(bx(PLATEAU.x),bz(PLATEAU.z),bs(PLATEAU.rx),bs(PLATEAU.rz),0,0,Math.PI*2);g.fill();
+  g.strokeStyle='rgba(90,74,52,0.65)';g.lineWidth=3;g.stroke();
+  /* pracinha da vila */
+  g.fillStyle='#8aa864';
+  g.beginPath();g.arc(bx(VILLAGE.x),bz(VILLAGE.z),bs(29),0,Math.PI*2);g.fill();
+  /* lagos com a margem ondulada de verdade */
+  LAKES.concat([HIGH_LAKE]).forEach(function(L){
+    g.fillStyle='#3e7ea6';g.beginPath();
+    for(var j=0;j<=44;j++){
+      var a=j/44*Math.PI*2,pt=lakePoint(L,a,1);
+      if(j===0)g.moveTo(bx(pt[0]),bz(pt[1]));else g.lineTo(bx(pt[0]),bz(pt[1]));
+    }
+    g.closePath();g.fill();
+    g.strokeStyle='#e3cb9c';g.lineWidth=2;g.stroke();
+  });
+  /* trilha da clareira ao lago */
+  g.strokeStyle='rgba(227,203,156,0.9)';g.lineWidth=3;g.lineCap='round';
+  g.beginPath();
+  [[0,15],[0.5,2],[-0.5,-10],[1,-22],[2,-33]].forEach(function(p,j){
+    if(j===0)g.moveTo(bx(p[0]),bz(p[1]));else g.lineTo(bx(p[0]),bz(p[1]));
+  });
+  g.stroke();
+  /* anel de montanhas da borda */
+  g.strokeStyle='rgba(216,200,180,0.5)';g.lineWidth=bs(17);
+  g.beginPath();g.arc(S/2,S/2,bs(261),0,Math.PI*2);g.stroke();
+  return cv;
+})();
+function mmMarker(g,type,x,y,s){
+  g.save();g.translate(x,y);g.scale(s,s);
+  g.lineWidth=1.6;g.strokeStyle='rgba(30,24,14,0.85)';
+  if(type==='village'){
+    g.fillStyle='#c4503a';
+    g.beginPath();g.arc(0,0,6,Math.PI,0);g.closePath();g.fill();g.stroke();
+    g.fillStyle='#f4e6c4';g.fillRect(-2.4,0,4.8,5);g.strokeRect(-2.4,0,4.8,5);
+    g.fillStyle='#fff3d6';
+    g.beginPath();g.arc(-2.6,-3,1.1,0,Math.PI*2);g.arc(2.2,-4,0.9,0,Math.PI*2);g.fill();
+  }else if(type==='cave'){
+    g.fillStyle='#4a4258';
+    g.beginPath();g.arc(0,1,6,Math.PI,0);g.lineTo(6,5);g.lineTo(-6,5);g.closePath();g.fill();g.stroke();
+    g.fillStyle='#14101e';
+    g.beginPath();g.arc(0,5,3.2,Math.PI,0);g.closePath();g.fill();
+  }else if(type==='fall'||type==='lake'){
+    g.fillStyle='#7fd0f2';
+    g.beginPath();g.moveTo(0,-6.5);
+    g.bezierCurveTo(4,-1,5,2,3.4,4.6);g.bezierCurveTo(1.8,6.8,-1.8,6.8,-3.4,4.6);
+    g.bezierCurveTo(-5,2,-4,-1,0,-6.5);g.fill();g.stroke();
+  }else if(type==='crystal'){
+    g.fillStyle='#c9a8e8';
+    g.beginPath();g.moveTo(0,-7);g.lineTo(4.5,0);g.lineTo(0,7);g.lineTo(-4.5,0);
+    g.closePath();g.fill();g.stroke();
+    g.strokeStyle='rgba(255,255,255,0.8)';g.beginPath();
+    g.moveTo(0,-7);g.lineTo(0,7);g.moveTo(-4.5,0);g.lineTo(4.5,0);g.stroke();
+  }else if(type==='cliff'){
+    g.fillStyle='#9a8a76';
+    g.beginPath();g.moveTo(-6,5);g.lineTo(-1,-6);g.lineTo(3,-2);g.lineTo(6,5);
+    g.closePath();g.fill();g.stroke();
+  }else if(type==='house'){
+    g.fillStyle='#ffd98a';g.fillRect(-4.5,-1,9,6);g.strokeRect(-4.5,-1,9,6);
+    g.fillStyle='#a85a3a';
+    g.beginPath();g.moveTo(-6,-1);g.lineTo(0,-6.5);g.lineTo(6,-1);g.closePath();g.fill();g.stroke();
+  }else if(type==='fire'){
+    g.fillStyle='#ff9a3a';
+    g.beginPath();g.moveTo(0,-6.5);
+    g.bezierCurveTo(4.5,-1,4,3.5,1.8,5.4);g.bezierCurveTo(0.4,6.6,-2.4,6,-3.6,3.8);
+    g.bezierCurveTo(-4.6,1,-2,-2.4,0,-6.5);g.fill();g.stroke();
+  }else{ /* clareira: folhinha */
+    g.fillStyle='#a8e063';
+    g.beginPath();g.moveTo(0,-6.5);
+    g.quadraticCurveTo(6,-2,3.5,4);g.quadraticCurveTo(1.5,6.5,0,6.5);
+    g.quadraticCurveTo(-4,4,-3.5,-1);g.quadraticCurveTo(-2.5,-5,0,-6.5);
+    g.fill();g.stroke();
+  }
+  g.restore();
+}
+function drawMiniMap(){
+  var g=miniMapCtx,S=264,C=S/2,viewR=mmZooms[mmZoom],scale=C/viewR;
+  var px=player.pos.x,pz=player.pos.z;
+  function pt(x,z){
+    return [C+(x-px)*scale,C+(z-pz)*scale,Math.hypot(x-px,z-pz)];
+  }
+  g.clearRect(0,0,S,S);
+  g.save();
+  g.beginPath();g.arc(C,C,C-1,0,Math.PI*2);g.clip();
+  g.fillStyle='#2e5a38';g.fillRect(0,0,S,S);
+  /* recorte da base no zoom atual */
+  var baseScale=MM_BASE/(2*MM_R),sw=viewR*2*baseScale;
+  var srcX=(px+MM_R)*baseScale-sw/2,srcY=(pz+MM_R)*baseScale-sw/2;
+  var srcW=sw,srcH=sw,dstX=0,dstY=0,dstW=S,dstH=S;
+  if(srcX<0){dstX=-srcX/sw*S;dstW-=dstX;srcW+=srcX;srcX=0;}
+  if(srcY<0){dstY=-srcY/sw*S;dstH-=dstY;srcH+=srcY;srcY=0;}
+  if(srcX+srcW>MM_BASE){var overX=srcX+srcW-MM_BASE;dstW-=overX/sw*S;srcW-=overX;}
+  if(srcY+srcH>MM_BASE){var overY=srcY+srcH-MM_BASE;dstH-=overY/sw*S;srcH-=overY;}
+  if(srcW>0&&srcH>0)
+    g.drawImage(mmBase,srcX,srcY,srcW,srcH,dstX,dstY,dstW,dstH);
+  if(nightW>0.02){g.fillStyle='rgba(10,16,44,'+(nightW*0.4)+')';g.fillRect(0,0,S,S);}
+  /* aneis de distancia e cruz do norte */
+  g.strokeStyle='rgba(255,243,214,0.22)';g.lineWidth=1.4;
+  [44,88].forEach(function(r){g.beginPath();g.arc(C,C,r,0,Math.PI*2);g.stroke();});
+  g.strokeStyle='rgba(255,243,214,0.14)';
+  g.beginPath();g.moveTo(C,4);g.lineTo(C,S-4);g.moveTo(4,C);g.lineTo(S-4,C);g.stroke();
+  /* coletaveis pertinho: tronquinho, pedra e frutinha */
+  pickups.forEach(function(pk){
+    if(!pk.active)return;
+    var p=pt(pk.x,pk.z);if(p[2]>viewR)return;
+    g.fillStyle=pk.kind==='food'?'#ff8a6a':(pk.kind==='wood'?'#e0b078':'#e8ecf0');
+    g.strokeStyle='rgba(30,24,14,0.7)';g.lineWidth=1;
+    g.beginPath();g.arc(p[0],p[1],3.4,0,Math.PI*2);g.fill();g.stroke();
+  });
+  /* aldeoes cogumelo passeando */
+  villagers.forEach(function(v){
+    if(v.inside)return;
+    var p=pt(v.x,v.z);if(p[2]>viewR)return;
+    g.fillStyle='#fff3d6';g.strokeStyle='#8a4a2a';g.lineWidth=1.2;
+    g.beginPath();g.arc(p[0],p[1],3.6,0,Math.PI*2);g.fill();g.stroke();
+  });
+  /* bicho bravo por perto: pontinho vermelho */
+  predatorList().forEach(function(pr){
+    if(pr.dead)return;
+    var p=pt(pr.x,pr.z);if(p[2]>Math.min(viewR,72))return;
+    var alert=pr.state==='chase'||pr.state==='warn';
+    g.fillStyle=alert?'#ff3a2a':'#e06a55';
+    g.strokeStyle='#fff3d6';g.lineWidth=1.4;
+    g.beginPath();g.arc(p[0],p[1],alert?5+Math.sin(elapsed*7)*1.2:4.2,0,Math.PI*2);
+    g.fill();g.stroke();
+  });
+  /* lugares conhecidos */
+  MM_LANDMARKS.forEach(function(lm){
+    var p=pt(lm.x,lm.z);if(p[2]>viewR)return;
+    mmMarker(g,lm.type,p[0],p[1],1);
+  });
+  /* casinhas e fogueiras que ele construiu */
+  houses.forEach(function(h){
+    if(!h.done)return;
+    var p=pt(h.cx,h.cz);if(p[2]>viewR)return;
+    mmMarker(g,'house',p[0],p[1],1);
+  });
+  campfires.forEach(function(f){
+    if(!f.done)return;
+    var p=pt(f.cx,f.cz);if(p[2]>viewR)return;
+    mmMarker(g,'fire',p[0],p[1],0.9);
+  });
+  if(activeProject&&!activeProject.done){
+    var ap=pt(activeProject.cx,activeProject.cz);
+    if(ap[2]<=viewR){
+      g.strokeStyle='rgba(216,255,122,'+(0.65+Math.sin(elapsed*4)*0.3)+')';
+      g.lineWidth=2.4;
+      g.beginPath();g.arc(ap[0],ap[1],10+Math.sin(elapsed*4)*2,0,Math.PI*2);g.stroke();
+    }
+  }
+  /* esporos dourados que faltam */
+  var nearestSpore=null,nsd=1e9;
+  spores.forEach(function(sp){
+    if(sp.got)return;
+    var p=pt(sp.group.position.x,sp.group.position.z);
+    if(p[2]<nsd){nsd=p[2];nearestSpore=p;}
+    if(p[2]>viewR)return;
+    g.fillStyle='#ffd94d';g.strokeStyle='#8a5a12';g.lineWidth=1.3;
+    g.beginPath();g.arc(p[0],p[1],4.4+Math.sin(elapsed*4+sp.phase)*0.9,0,Math.PI*2);
+    g.fill();g.stroke();
+  });
+  /* setinhas na borda para o que esta longe: esporo, vila, casinha */
+  function edgeBadge(p,type,dotColor){
+    if(!p||p[2]<=viewR)return;
+    var dx=p[0]-C,dy=p[1]-C,dl=Math.hypot(dx,dy)||1,r=C-17;
+    var ex=C+dx/dl*r,ey=C+dy/dl*r;
+    g.fillStyle='rgba(16,28,21,0.82)';
+    g.strokeStyle='rgba(255,214,150,0.8)';g.lineWidth=1.4;
+    g.beginPath();g.arc(ex,ey,11,0,Math.PI*2);g.fill();g.stroke();
+    if(type)mmMarker(g,type,ex,ey,0.85);
+    else{
+      g.fillStyle=dotColor;g.strokeStyle='#8a5a12';g.lineWidth=1.2;
+      g.beginPath();g.arc(ex,ey,4.6,0,Math.PI*2);g.fill();g.stroke();
+    }
+  }
+  edgeBadge(nearestSpore,null,'#ffd94d');
+  edgeBadge(pt(VILLAGE.x,VILLAGE.z),'village');
+  var nearestHouse=null,nhd=1e9;
+  houses.forEach(function(h){
+    if(!h.done)return;
+    var p=pt(h.cx,h.cz);
+    if(p[2]<nhd){nhd=p[2];nearestHouse=p;}
+  });
+  edgeBadge(nearestHouse,'house');
+  /* cone do olhar da camera */
+  var camFx=-Math.sin(camYaw),camFz=-Math.cos(camYaw);
+  g.save();g.translate(C,C);g.rotate(Math.atan2(camFx,-camFz));
+  g.fillStyle='rgba(255,233,189,0.20)';
+  g.beginPath();g.moveTo(0,0);
+  g.arc(0,0,60,-Math.PI/2-0.44,-Math.PI/2+0.44);g.closePath();g.fill();
+  g.restore();
+  /* ele, no meio, setinha para onde o corpo aponta */
+  g.save();g.translate(C,C);
+  g.rotate(Math.atan2(Math.sin(player.facing),-Math.cos(player.facing)));
+  g.fillStyle='#ffd94d';g.strokeStyle='#7a4a12';g.lineWidth=2;
+  g.beginPath();g.moveTo(0,-13);g.lineTo(8,9);g.lineTo(0,4.5);g.lineTo(-8,9);
+  g.closePath();g.fill();g.stroke();
+  g.restore();
+  g.fillStyle='#fff7e6';g.strokeStyle='#7a4a12';g.lineWidth=1.4;
+  g.beginPath();g.arc(C,C,3.4,0,Math.PI*2);g.fill();g.stroke();
+  g.restore();
+  g.strokeStyle='rgba(255,233,189,0.35)';g.lineWidth=2;
+  g.beginPath();g.arc(C,C,C-3,0,Math.PI*2);g.stroke();
+  /* nome do lugar mais perto, com a distancia */
+  var nearName='Floresta',nearD=1e9;
+  MM_LANDMARKS.forEach(function(lm){
+    var d=Math.hypot(lm.x-px,lm.z-pz);
+    if(d<nearD){nearD=d;nearName=lm.name;}
+  });
+  houses.forEach(function(h){
+    if(!h.done)return;
+    var d=Math.hypot(h.cx-px,h.cz-pz);
+    if(d<nearD){nearD=d;nearName='Casinha';}
+  });
+  var placeText=nearName+' · '+Math.round(nearD)+'m';
+  if(placeText!==mmPlaceText){
+    mmPlaceText=placeText;
+    miniMapPlaceEl.textContent=placeText;
+  }
+}
+document.getElementById('miniMapWrap').addEventListener('click',function(e){
+  e.preventDefault();initAudio();begin();
+  mmZoom=(mmZoom+1)%mmZooms.length;
+  drawMiniMap();
+  showHotLabel('Mini mapa · <b>'+mmZoomNames[mmZoom]+'</b>');
+  rustle(0.05,0.25,2100);
+});
+var hudT=0;
+function updateHudExtras(dt){
+  hudT-=dt;
+  if(hudT>0||!started)return;
+  hudT=0.12; /* 8x por segundo chega: leve no celular e no PC */
+  if(miniInvEl.classList.contains('open')&&
+     (buildPanelEl.classList.contains('open')||
+      notePanelEl.classList.contains('open')||
+      zooPanelEl.classList.contains('open')||
+      helpPanelEl.classList.contains('open')))closeMiniInv();
+  drawMiniMap();
+  refreshHotbar();
+  if(miniInvEl.classList.contains('open'))renderMiniInv(false);
+}
+selectHot(0,false);
+refreshHotbar();
+renderMiniInv(true);
+drawMiniMap();
+document.getElementById('btnPlay').addEventListener('click',function(){
+  drawMiniMap();refreshHotbar();
+});
+
 /* ----- pool de luzes pontuais: a cena tinha 10+ luzes pontuais
    (caverna, gruta, altar, fogueiras, lamparinas, vagalumes, cervo
    albino) e cada uma pesa em todo pixel de todo material, mesmo do
@@ -20983,6 +21740,7 @@ function frame(now){
     }else if(life.perfLevel<2||frameCount%2===0)
       updateVillagers(life.perfLevel<2?dt:dt*2); /* aldeoes cogumelo da vilazinha */
     updateCozy(dt);        /* chuva, colecao, amizade, coruja, musica */
+    updateHudExtras(dt);   /* mini mapa, hotbar e mochila */
     updateCamera(dt);
     updateCull(dt); /* mapa so na direcao do olhar, longe mais leve */
     updateLightPool(dt);   /* as 4 luzes do pool seguem as fontes perto */
