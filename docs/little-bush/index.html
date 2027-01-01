@@ -43,6 +43,8 @@
      botões, painéis e avisos. Raster amplia sem suavizar; a interface
      perde o vidro borrado e ganha cantos, sombras e dither de pixel. */
   body.pixel canvas,body.pixel img{image-rendering:pixelated;image-rendering:crisp-edges}
+  /* sem pixel art a ampliacao do canvas e sempre suave (nada de bloco) */
+  body:not(.pixel) #game canvas{image-rendering:auto}
   body.pixel svg{shape-rendering:crispEdges}
   body.pixel::after{content:"";position:fixed;inset:0;z-index:60;pointer-events:none;
     background:repeating-linear-gradient(0deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),
@@ -142,7 +144,7 @@
   .fxRow.off .pill{background:transparent;color:#9db8a4;border-color:rgba(157,184,164,.4)}
   /* joystick */
   #joyBase{position:fixed;z-index:6;left:calc(env(safe-area-inset-left,0px) + 20px);
-    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 40px);
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 16px);
     width:128px;height:128px;border-radius:50%;border:1.5px solid rgba(255,233,189,.4);
     background:radial-gradient(circle at 50% 42%,rgba(255,233,189,.14),rgba(20,34,26,.42) 68%);backdrop-filter:blur(3px);touch-action:none}
   #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;border-radius:50%;transform:translate(-50%,-50%);
@@ -150,7 +152,7 @@
     box-shadow:0 4px 14px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;color:#4a5d23;font-size:21px;pointer-events:none}
   /* ability buttons */
   #abilities{position:fixed;z-index:6;right:calc(env(safe-area-inset-right,0px) + 16px);
-    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 36px);
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 12px);
     width:252px;height:252px;pointer-events:none}
   .abBtn{position:absolute;pointer-events:auto;border-radius:50%;cursor:pointer;color:#fff7e6;font-family:inherit;
     border:1.5px solid rgba(255,233,189,.55);background:radial-gradient(circle at 38% 30%,rgba(255,233,189,.34),rgba(24,44,30,.78) 70%);
@@ -304,11 +306,11 @@
     #healthBar{left:37px;right:9px;height:13px}
     #joyBase{width:102px;height:102px;
       left:calc(env(safe-area-inset-left,0px) + 16px);
-      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 18px)}
+      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 6px)}
     #joyKnob{width:46px;height:46px;font-size:18px}
     #abilities{width:196px;height:196px;transform:none;
       right:calc(env(safe-area-inset-right,0px) + 10px);
-      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 12px)}
+      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 4px)}
     .abBtn svg{width:22px;height:22px}
     .abBtn span{font-size:11.5px}
     .abBtn.small{width:46px;height:46px}
@@ -360,7 +362,7 @@
     background:linear-gradient(90deg,#4d8a42,#a8d86a 60%,#ffd98a);transition:width .35s}
   #energyWrap.low #energyFill{background:linear-gradient(90deg,#b8120d,#ff8a3a)}
   #btnBuild{position:fixed;z-index:6;left:calc(env(safe-area-inset-left,0px) + 24px);
-    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 186px);
+    bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 154px);
     width:66px;height:66px;border-radius:50%;cursor:pointer;color:#fff7e6;font-family:inherit;
     border:1.5px solid rgba(255,233,189,.55);
     background:radial-gradient(circle at 38% 30%,rgba(255,217,138,.42),rgba(64,44,20,.82) 72%);
@@ -619,7 +621,7 @@
     #energyWrap{top:calc(env(safe-area-inset-top,0px) + 114px);left:10px;width:138px;font-size:9.5px;gap:5px}
     #energyBar{height:8px}
     #btnBuild{width:44px;height:44px;left:calc(env(safe-area-inset-left,0px) + 14px);
-      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 124px)}
+      bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 114px)}
     #btnBuild svg{width:17px;height:17px}
     #btnBuild span{font-size:8.5px}
     #btnContext{bottom:calc(max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)) + 58px);
@@ -1815,12 +1817,12 @@ var pixelMode=false,pixelAdapt=0;
 function isLandscape(){return window.innerWidth>window.innerHeight;}
 var detailLand=isLandscape()?1:0,lastLandscape=isLandscape();
 function basePixelSize(){
-  if(!qualityHigh)return isLandscape()?1.55:2.05;
-  return isLandscape()?1.12:2.05;
+  if(!qualityHigh)return isLandscape()?1.3:1.85;
+  return isLandscape()?0.92:1.7;
 }
 function pixelBudget(){
-  if(!qualityHigh)return isLandscape()?260000:240000;
-  return isLandscape()?440000:240000;
+  if(!qualityHigh)return isLandscape()?380000:300000;
+  return isLandscape()?640000:330000;
 }
 function pixelRatioCap(){
   if(!qualityHigh)return isLandscape()?1.5:1.4;
@@ -1838,8 +1840,8 @@ function smoothBudget(){
   /* deitado no PC a tela e larga e o campo de visao abre muito:
      teto um pouco menor segura o FPS sem borrar (a nitidez do
      pos-processo compensa) e o alivio automatico desce daqui */
-  if(!qualityHigh)return isLandscape()?440000:450000;
-  return isLandscape()?660000:700000;
+  if(!qualityHigh)return isLandscape()?560000:520000;
+  return isLandscape()?900000:860000;
 }
 function smoothPixelRatio(){
   var byBudget=Math.sqrt(smoothBudget()/Math.max(1,window.innerWidth*window.innerHeight));
@@ -1847,20 +1849,32 @@ function smoothPixelRatio(){
      descer de verdade no PC (tela grande, DPR 1) e no celular */
   return Math.max(0.5,Math.min(window.devicePixelRatio||1,pixelRatioCap(),byBudget));
 }
-/* MSAA dentro do pos-processo: no toque (celular/tablet) ele custa
-   banda demais junto do alvo HalfFloat; no PC com mouse fica */
-var postSamplesBase=0;
+/* MSAA dentro do pos-processo, inclusive no celular: sem ele toda
+   silhueta serrilha e a imagem parece quadriculada mesmo em
+   resolucao boa. So placa de software/integrada fraca de PC fica
+   sem; no toque ele fica ate o leve 2 (applyPerfLevel). */
+var postSamplesBase=2;
 try{
   var _coarse=window.matchMedia&&window.matchMedia('(pointer:coarse)').matches;
   if(!_coarse){
     var _gl0=renderer.getContext(),_ext0=_gl0.getExtension('WEBGL_debug_renderer_info');
     var _gpu0=_ext0?String(_gl0.getParameter(_ext0.UNMASKED_RENDERER_WEBGL)||''):'';
-    /* MSAA dentro do alvo HalfFloat e o que mais pesa em placa
-       integrada de PC; dedicada aguenta e fica com o contorno liso */
-    postSamplesBase=/intel|uhd|iris|mali|adreno|powervr|videocore|radeon\(tm\) graphics|vega|swiftshader|llvmpipe/i.test(_gpu0)?0:2;
+    postSamplesBase=/intel|uhd|iris|powervr|videocore|radeon\(tm\) graphics|vega|swiftshader|llvmpipe/i.test(_gpu0)?0:2;
   }
 }catch(e){ postSamplesBase=0; }
 function applyPixelRatio(){renderer.setPixelRatio(smoothPixelRatio());}
+/* nitidez do pos-processo: no alivio fundo (leve 3/4) a resolucao
+   cai e zerar a nitidez deixava cada pixel um bloco serrilhado,
+   mais quadriculado que o pixel art ligado. Valor negativo mistura
+   os vizinhos e amacia a borda (anti-serrilhado barato), entao o
+   modo liso continua liso mesmo aliviado. */
+function sharpForLevel(){
+  if(pixelMode)return 0;
+  var L=(typeof life!=='undefined'&&life)?life.perfLevel:0;
+  if(L>=3)return -0.3;
+  if(L===2)return 0.18;
+  return qualityHigh?0.38:0.3;
+}
 function applyRenderSize(){
   var w=window.innerWidth,h=window.innerHeight,land=isLandscape();
   if(land!==lastLandscape){ /* girou o celular: recomeca no detalhe cheio */
@@ -1870,7 +1884,7 @@ function applyRenderSize(){
   if(typeof postMat!=='undefined'&&postMat&&postMat.uniforms.uDetail)
     postMat.uniforms.uDetail.value=detailLand;
   if(typeof postMat!=='undefined'&&postMat&&postMat.uniforms.uSharp)
-    postMat.uniforms.uSharp.value=pixelMode?0:(qualityHigh?0.38:0.3);
+    postMat.uniforms.uSharp.value=sharpForLevel();
   if(pixelMode){
     renderer.setPixelRatio(1);
     /* teto de pixels: tela grande nao pesa, celular fica nitido */
@@ -1892,6 +1906,7 @@ function applyPixelTextures(){
     if(!tex||!tex.isTexture||seen.indexOf(tex)>=0)return;
     seen.push(tex);
     tex.magFilter=pixelMode?THREE.NearestFilter:THREE.LinearFilter;
+    tex.anisotropy=pixelMode?1:Math.min(8,renderer.capabilities.getMaxAnisotropy());
     tex.needsUpdate=true;
   }
   var roots=[
@@ -1986,7 +2001,7 @@ try{
       ' vec3 col=center;',
       /* desfoque e nitidez so amostram os vizinhos onde aparecem:
          no centro do quadro (a maior parte da tela) nao custa nada */
-      ' if(blurAmt>0.004||uSharp>0.004){',
+      ' if(blurAmt>0.004||abs(uSharp)>0.004){',
       '  vec2 br=texel*(1.0+blurAmt*2.0);',
       '  vec3 blurred=(texture2D(tColor,uv+vec2(br.x,0.0)).rgb',
       '   +texture2D(tColor,uv-vec2(br.x,0.0)).rgb',
@@ -9994,8 +10009,7 @@ fxPanel.addEventListener('click',function(e){
   fx[name]=!fx[name];
   if(name==='shadows'){
     renderer.shadowMap.enabled=fx.shadows;
-    sun.castShadow=fx.shadows&&
-      (typeof life==='undefined'||!life||life.perfLevel<3);
+    sun.castShadow=fx.shadows;
     renderer.shadowMap.needsUpdate=true;
     scene.traverse(function(o){if(o.material)o.material.needsUpdate=true;});
     setRow('shadows',fx.shadows,fx.shadows?'ligado':'desligado');
@@ -10003,8 +10017,7 @@ fxPanel.addEventListener('click',function(e){
   if(name==='glow'){
     glowGroup.visible=fx.glow;
     pollen.visible=fx.glow&&(typeof life==='undefined'||!life||life.perfLevel<4);
-    if(postMat)postMat.uniforms.uBloom.value=
-      (fx.glow&&(typeof life==='undefined'||!life||life.perfLevel<3))?1:0;
+    if(postMat)postMat.uniforms.uBloom.value=fx.glow?1:0;
     setRow('glow',fx.glow,fx.glow?'ligado':'desligado');
   }
   if(name==='fog'){
@@ -10016,6 +10029,11 @@ fxPanel.addEventListener('click',function(e){
     pixelMode=fx.pixel;
     document.body.classList.toggle('pixel',pixelMode);
     applyRenderSize();
+    if(postRT){
+      var _lvl=(typeof life!=='undefined'&&life)?life.perfLevel:0;
+      var _smp=(!pixelMode&&qualityHigh&&_lvl<=2)?postSamplesBase:0;
+      if(postRT.samples!==_smp){postRT.samples=_smp;postRT.dispose();}
+    }
     applyPixelTextures();
     if(zooRenderer){
       zooRenderer.setPixelRatio(pixelMode?1:Math.min(window.devicePixelRatio||1,2));
@@ -24366,41 +24384,48 @@ function updateAlbino(dt){
    piso). Nunca mexe no personagem nem na jogabilidade. ----- */
 var _origSmoothPixelRatio=smoothPixelRatio;
 smoothPixelRatio=function(){
-  return Math.max(0.38,_origSmoothPixelRatio()*(life.ratioScale||1));
+  /* piso de metade da tela: abaixo disso o modo liso renderizava
+     MENOS pixels que o pixel art ligado no mesmo nivel de alivio
+     (leve 4: ~436x196 contra ~548x247 no celular deitado) e a
+     ampliacao virava bloco, invertendo os dois modos */
+  return Math.max(0.5,_origSmoothPixelRatio()*(life.ratioScale||1));
 };
 function applyPerfLevel(level,announce){
   life.perfLevel=clamp(level,0,4);
   var L=life.perfLevel;
-  life.ratioScale=[1,0.74,0.58,0.46,0.36][L];
+  /* degraus suaves: o modo liso fica sempre mais fino que o
+     pixel art no mesmo nivel (antes o leve 4 caia a 36% e
+     quadriculava mais que o pixel art ligado) */
+  life.ratioScale=[1,0.88,0.78,0.68,0.58][L];
   if(pixelMode){
-    pixelAdapt=[0,0.15,0.3,0.45,0.55][L];
+    pixelAdapt=[0,0.1,0.2,0.3,0.4][L];
     applyRenderSize();
   }else applyPixelRatio();
-  if(L>=3){sun.castShadow=false;}
-  else{
-    sun.castShadow=fx.shadows;
-    var size=L>=2?512:(L===1?768:1024);
-    if(sun.shadow.mapSize.x!==size){
-      sun.shadow.mapSize.set(size,size);
-      if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
-    }
+  /* sombra nunca some no alivio: sem ela a cena achata inteira.
+     O mapa encolhe e atualiza em quadros alternados, so isso. */
+  sun.castShadow=fx.shadows;
+  var size=L>=2?512:(L===1?768:1024);
+  if(sun.shadow.mapSize.x!==size){
+    sun.shadow.mapSize.set(size,size);
+    if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
   }
   renderer.shadowMap.needsUpdate=true;
-  /* MSAA do pos-processo sai ja no primeiro degrau */
+  /* MSAA fica ate o leve 2 no modo liso (pixel art nao usa: o
+     bloco quadradinho e o estilo); sai so no alivio fundo */
   if(postRT){
-    var samples=(L===0&&qualityHigh)?postSamplesBase:0;
+    var samples=(!pixelMode&&qualityHigh&&L<=2)?postSamplesBase:0;
     if(postRT.samples!==samples){postRT.samples=samples;postRT.dispose();}
   }
   if(postMat&&postMat.uniforms.uBloom)
-    postMat.uniforms.uBloom.value=(fx.glow&&L<2)?1:0;
+    postMat.uniforms.uBloom.value=fx.glow?1:0;
   /* contorno de tinta e o passe mais caro do pos-processo: no alivio
      fundo ele enfraquece (menos amostragens uteis) antes de sumir */
   if(postMat&&postMat.uniforms.inkAmt)
     /* nivel 3+: contorno sai de vez e o shader nem amostra os
        vizinhos (era o passe mais caro do pos-processo) */
-    postMat.uniforms.inkAmt.value=(typeof fx!=='undefined'&&!fx.ink)?0:(L>=3?0:(L>=2?0.7:1));
+    postMat.uniforms.inkAmt.value=(typeof fx!=='undefined'&&!fx.ink)?0:(L>=3?0.6:(L>=2?0.85:1));
   if(postMat&&postMat.uniforms.uSharp)
-    postMat.uniforms.uSharp.value=pixelMode?0:(L>=3?0:(qualityHigh?0.38:0.3));
+    postMat.uniforms.uSharp.value=sharpForLevel();
   /* textura sob demanda: nivel 2+ usa o relevo leve do chao (256,
      1/4 da memoria e da banda); voltando o nivel, a detalhada volta */
   try{
@@ -24414,14 +24439,14 @@ function applyPerfLevel(level,announce){
         terr.lo.repeat.copy(terr.hi.repeat);
         terr.lo.anisotropy=1;
       }
-      var wantTex=L>=2?terr.lo:terr.hi;
+      var wantTex=terr.hi; /* relevo do chao sempre o detalhado */
       if(wantTex&&terr.mat.normalMap!==wantTex){
         terr.mat.normalMap=wantTex;terr.mat.needsUpdate=true;
       }
     }
   }catch(e){}
-  shaftGroup.visible=L<3;
-  mistGroup.visible=fx.fog&&L<3;
+  shaftGroup.visible=L<4;
+  mistGroup.visible=fx.fog&&L<4;
   pollen.visible=fx.glow&&L<4;
   if(announce&&L>=2&&!life.perfMsg){
     life.perfMsg=true;
@@ -24457,7 +24482,7 @@ function updatePerf(dt){
   /* tela de 60 Hz marca ~16,7 ms por quadro: o limiar de
      "sobrando forca" precisa ficar acima disso, senao a
      qualidade que desceu nunca mais volta */
-  if(life.perfEma<17.4)life.perfGoodT+=dt;else life.perfGoodT=0;
+  if(life.perfEma<19.5)life.perfGoodT+=dt;else life.perfGoodT=0;
   if(life.perfCool>0)life.perfCool-=dt;
   if(life.perfTimer<0.3)return;
   life.perfTimer=0;
@@ -24477,7 +24502,7 @@ function updatePerf(dt){
     window.__littleBushPerf.calls=renderer.info.render.calls;
     window.__littleBushPerf.triangles=renderer.info.render.triangles;
   }
-  if(life.perfEma>29&&life.perfLevel<4){
+  if(life.perfEma>38&&life.perfLevel<4){
     applyPerfLevel(life.perfLevel+2,true); /* travando feio: dois degraus */
     /* o degrau que travou fica marcado: a qualidade nao volta
        pra ele sozinha, senao o jogo fica em ciclo de lagar,
@@ -24485,11 +24510,11 @@ function updatePerf(dt){
        de sombra/resolucao) */
     life.perfFloor=Math.max(life.perfFloor||0,life.perfLevel);
     life.perfGoodT=0;life.perfCool=10;
-  }else if(life.perfEma>20&&life.perfLevel<4){
+  }else if(life.perfEma>27&&life.perfLevel<4){
     applyPerfLevel(life.perfLevel+1,true);
     life.perfFloor=Math.max(life.perfFloor||0,life.perfLevel);
     life.perfGoodT=0;life.perfCool=10;
-  }else if(life.perfGoodT>40&&life.perfLevel>(life.perfFloor||0)
+  }else if(life.perfGoodT>25&&life.perfLevel>(life.perfFloor||0)
       &&!(life.perfCool>0)){
     life.perfGoodT=0;
     applyPerfLevel(life.perfLevel-1,false);
