@@ -24,14 +24,16 @@
      (assets/fp-hand-*.webp, fundo removido), por cima do jogo e
      embaixo dos botoes; o balanco vem do updateViewmodel */
   .fpHand{position:fixed;z-index:4;pointer-events:none;display:none;
-    will-change:transform}
-  #fpHandL{left:-2vw;bottom:-1.5vh;height:min(46vh,72vw);transform-origin:18% 100%}
-  #fpHandR{right:-2vw;bottom:-1.5vh;height:min(40vh,66vw);transform-origin:82% 100%}
-  #fpHandSword{right:-2vw;bottom:-2.5vh;height:min(84vh,150vw);transform-origin:74% 82%}
+    will-change:transform;opacity:.93}
+  /* maos recolhidas nos cantos de baixo: o centro da tela fica livre
+     para explorar; a espada sobe so no golpe */
+  #fpHandL{left:-6vw;bottom:-3.5vh;height:min(36vh,56vw);transform-origin:18% 100%}
+  #fpHandR{right:-6vw;bottom:-3.5vh;height:min(32vh,52vw);transform-origin:82% 100%}
+  #fpHandSword{right:-6vw;bottom:-6vh;height:min(62vh,108vw);transform-origin:74% 82%}
   @media (min-aspect-ratio:1/1){
-    #fpHandL{height:56vh}
-    #fpHandR{height:49vh}
-    #fpHandSword{height:102vh}
+    #fpHandL{left:-4vw;height:40vh}
+    #fpHandR{right:-4vw;height:35vh}
+    #fpHandSword{right:-3vw;height:76vh}
   }
   /* Pixel art em tudo: jogo, carregamento, galeria, prévias, HUD,
      botões, painéis e avisos. Raster amplia sem suavizar; a interface
@@ -1686,7 +1688,7 @@ sun.castShadow=true;
 /* mapa menor com caixa mais justa: texel quase do mesmo tamanho,
    metade da memoria e do custo de filtrar a sombra */
 sun.shadow.mapSize.set(isLandscape()?1280:1024,isLandscape()?1280:1024);
-sun.shadow.camera.left=-36;sun.shadow.camera.right=36;sun.shadow.camera.top=36;sun.shadow.camera.bottom=-36;
+sun.shadow.camera.left=-33;sun.shadow.camera.right=33;sun.shadow.camera.top=33;sun.shadow.camera.bottom=-33;
 sun.shadow.camera.near=20;sun.shadow.camera.far=175;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.03;
 scene.add(sun); scene.add(sun.target);
 var hemi=new THREE.HemisphereLight(0xffe9d2,0x55804a,1.5); scene.add(hemi);
@@ -2086,14 +2088,17 @@ var PLATEAU={x:4,z:-118,rx:96,rz:54,y:27.4};
 var HIGH_LAKE={x:8,z:-96,rx:20,rz:12.5,y:26.95,ph:2.8,wob:0.5};
 function plateauK(x,z){
   var px=Math.abs((x-PLATEAU.x)/PLATEAU.rx),pz=Math.abs((z-PLATEAU.z)/PLATEAU.rz);
+  if(px>1.12||pz>1.12)return 0; /* longe do planalto: pd>1.12, smooth daria 0 */
   var pd=Math.pow(Math.pow(px,3.2)+Math.pow(pz,3.2),0.3125);
   return smooth(1.06,0.9,pd);
 }
 function lakeDist(x,z){
-  var best=1e9;
+  var best=3.2; /* teto: acima disso nenhum uso distingue (margem usa ate 2.1) */
   for(var i=0;i<LAKES.length;i++){
     var L=LAKES[i],dx=(x-L.x)/L.rx,dz=(z-L.z)/L.rz;
-    var d=Math.sqrt(dx*dx+dz*dz)/lakeWobble(L,Math.atan2(dz,dx));
+    var d2=dx*dx+dz*dz;
+    if(d2>14.5)continue; /* longe demais: nem atan2 nem seno da ondulacao */
+    var d=Math.sqrt(d2)/lakeWobble(L,Math.atan2(dz,dx));
     if(d<best)best=d;
   }
   return best;
@@ -2110,21 +2115,21 @@ function terrainH(x,z){
                       +1.5*Math.sin((x-z)*0.021+0.8));
   h+=smooth(248,332,r)*26;                                    /* borda vira montanha, bem mais longe */
   /* colinas do anel novo do mapa expandido */
-  h+=smooth(100,40,Math.sqrt((x-150)*(x-150)+(z-60)*(z-60)))*6.5;
-  h+=smooth(100,40,Math.sqrt((x+150)*(x+150)+(z+70)*(z+70)))*6;
-  h+=smooth(98,40,Math.sqrt((x-60)*(x-60)+(z-170)*(z-170)))*6;
-  h+=smooth(98,40,Math.sqrt((x+70)*(x+70)+(z+170)*(z+170)))*6.5;
+  if(Math.abs(x-150)<100&&Math.abs(z-60)<100)h+=smooth(100,40,Math.sqrt((x-150)*(x-150)+(z-60)*(z-60)))*6.5;
+  if(Math.abs(x+150)<100&&Math.abs(z+70)<100)h+=smooth(100,40,Math.sqrt((x+150)*(x+150)+(z+70)*(z+70)))*6;
+  if(Math.abs(x-60)<98&&Math.abs(z-170)<98)h+=smooth(98,40,Math.sqrt((x-60)*(x-60)+(z-170)*(z-170)))*6;
+  if(Math.abs(x+70)<98&&Math.abs(z+170)<98)h+=smooth(98,40,Math.sqrt((x+70)*(x+70)+(z+170)*(z+170)))*6.5;
   /* colinas localizadas: pico no centro e zero longe (antes a conta
      era invertida e todas empilhavam no meio do mapa, afundando o lago) */
-  h+=smooth(88,34,Math.sqrt((x+52)*(x+52)+(z+38)*(z+38)))*6;  /* morro a noroeste */
-  h+=smooth(92,36,Math.sqrt((x-74)*(x-74)+(z-58)*(z-58)))*7;   /* colina a sudeste */
-  h+=smooth(88,34,Math.sqrt((x+70)*(x+70)+(z-74)*(z-74)))*5.5; /* colina a sudoeste */
-  h+=smooth(90,36,Math.sqrt((x-88)*(x-88)+(z+34)*(z+34)))*6;   /* colina a leste */
+  if(Math.abs(x+52)<88&&Math.abs(z+38)<88)h+=smooth(88,34,Math.sqrt((x+52)*(x+52)+(z+38)*(z+38)))*6;
+  if(Math.abs(x-74)<92&&Math.abs(z-58)<92)h+=smooth(92,36,Math.sqrt((x-74)*(x-74)+(z-58)*(z-58)))*7;
+  if(Math.abs(x+70)<88&&Math.abs(z-74)<88)h+=smooth(88,34,Math.sqrt((x+70)*(x+70)+(z-74)*(z-74)))*5.5;
+  if(Math.abs(x-88)<90&&Math.abs(z+34)<90)h+=smooth(90,36,Math.sqrt((x-88)*(x-88)+(z+34)*(z+34)))*6;
   /* colinas do anel novo do mapa, para explorar bem longe */
-  h+=smooth(96,38,Math.sqrt((x+124)*(x+124)+(z+58)*(z+58)))*6.5;  /* morro a noroeste distante */
-  h+=smooth(98,40,Math.sqrt((x-126)*(x-126)+(z-52)*(z-52)))*7;    /* colina a leste distante */
-  h+=smooth(96,38,Math.sqrt((x+56)*(x+56)+(z-140)*(z-140)))*6;    /* colina ao sul distante */
-  h+=smooth(98,40,Math.sqrt((x-62)*(x-62)+(z+144)*(z+144)))*6.5;  /* morro ao norte distante */
+  if(Math.abs(x+124)<96&&Math.abs(z+58)<96)h+=smooth(96,38,Math.sqrt((x+124)*(x+124)+(z+58)*(z+58)))*6.5;
+  if(Math.abs(x-126)<98&&Math.abs(z-52)<98)h+=smooth(98,40,Math.sqrt((x-126)*(x-126)+(z-52)*(z-52)))*7;
+  if(Math.abs(x+56)<96&&Math.abs(z-140)<96)h+=smooth(96,38,Math.sqrt((x+56)*(x+56)+(z-140)*(z-140)))*6;
+  if(Math.abs(x-62)<98&&Math.abs(z+144)<98)h+=smooth(98,40,Math.sqrt((x-62)*(x-62)+(z+144)*(z+144)))*6.5;
   /* chão da caverna aplainado, com a subida suave ao redor da boca */
   h=lerp(h,CAVE.y,smooth(32,13,Math.sqrt((x-CAVE.x)*(x-CAVE.x)+(z-CAVE.z)*(z-CAVE.z))));
   /* pracinha da vila dos aldeoes cogumelo aplainada, para as
@@ -2875,6 +2880,24 @@ var heroTrees=[];
    copa) fica registrada para balancar, tombar e sumir, deixando o toco
    para replantar com muda */
 var harvestTrees=[];
+/* grade das arvores: desvio de aldeao/carroca e rajada na copa
+   consultam so a vizinhanca, sem varrer a floresta inteira */
+var treeGrid=null;
+function buildTreeGrid(){
+  treeGrid={};
+  harvestTrees.forEach(function(t){
+    var k=Math.floor(t.x/12)+':'+Math.floor(t.z/12);
+    (treeGrid[k]||(treeGrid[k]=[])).push(t);
+  });
+}
+function treesNear(x,z,fn){
+  if(!treeGrid)buildTreeGrid();
+  var gx=Math.floor(x/12),gz=Math.floor(z/12);
+  for(var ax=-1;ax<=1;ax++)for(var az=-1;az<=1;az++){
+    var bucket=treeGrid[(gx+ax)+':'+(gz+az)];
+    if(bucket)for(var i=0;i<bucket.length;i++)if(fn(bucket[i])===false)return;
+  }
+}
 function recInst(mesh,idx){
   return {m:mesh,i:idx,p:dummy.position.clone(),e:dummy.rotation.clone(),s:dummy.scale.clone()};
 }
@@ -2974,7 +2997,7 @@ function recInst(mesh,idx){
     dummy.position.set(p.x,p.y-0.15,p.z); dummy.rotation.set(lean,yaw,lean);
     dummy.scale.set(s,s*rand(0.95,1.32),s); dummy.updateMatrix();
     trunks.setMatrixAt(i,dummy.matrix);ht.parts.push(recInst(trunks,i));
-    colliders.push({x:p.x,z:p.z,r:0.46*s});
+    ht.collider={x:p.x,z:p.z,r:0.46*s};colliders.push(ht.collider);
     for(var r=0;r<3;r++){
       dummy.position.set(p.x,p.y-0.05,p.z);
       dummy.rotation.set(0,yaw+r*2.1+rand(-0.4,0.4),0);
@@ -3050,7 +3073,7 @@ function recInst(mesh,idx){
     dummy.position.set(p.x,p.y-0.15,p.z);dummy.rotation.set(rand(-0.03,0.03),yaw,rand(-0.03,0.03));
     dummy.scale.set(s*0.72,s*0.62,s*0.72);dummy.updateMatrix();
     pineTrunks.setMatrixAt(i,dummy.matrix);ht.parts.push(recInst(pineTrunks,i));
-    colliders.push({x:p.x,z:p.z,r:0.5*s});
+    ht.collider={x:p.x,z:p.z,r:0.5*s};colliders.push(ht.collider);
     for(var t2=0;t2<3;t2++){
       var lay=tierLayout[t2];
       dummy.position.set(p.x,p.y+lay[2]*s,p.z);
@@ -3148,9 +3171,9 @@ function recInst(mesh,idx){
     lampHalo.position.y=-1.0;lampHalo.scale.set(1.5,1.5,1);lantern.add(lampHalo);
     g.add(lantern);
     g.add(crown);g.position.set(x,y-0.15,z);scene.add(g);
-    colliders.push({x:x,z:z,r:0.75*(sp[2]||1)});
+    var heroCol={x:x,z:z,r:0.75*(sp[2]||1)};colliders.push(heroCol);
     harvestTrees.push({x:x,z:z,y:y,r:0.75*(sp[2]||1),parts:null,group:g,cd:0,hits:0,
-      felled:false,scale:sp[2]||1,baseY:y-0.15});
+      felled:false,scale:sp[2]||1,baseY:y-0.15,collider:heroCol});
     heroTrees.push({crown:crown,phase:rand(0,6.28),x:x,z:z,yaw:g.rotation.y,
       alt:1+altitudeWindK(y)*0.95}); /* copa no alto balanca mais */
   });
@@ -6279,6 +6302,23 @@ function updateProjectiles(dt){
       if(!sp.got&&pr.m.position.distanceTo(sp.group.position)<2.4)collectSpore(sp);
     }
     scareAnimalsNear(pr.m.position,pr.vx,pr.vz);
+    if(!pr.shaken){ /* a rajada bate na copa e a arvore reage */
+      var pvx=pr.vx,pvz=pr.vz,pp=pr.m.position;
+      treesNear(pp.x,pp.z,function(t){
+        if(t.felled||(t.shakeCd&&t.shakeCd>elapsed))return;
+        var dx=t.x-pp.x,dz=t.z-pp.z;
+        if(dx*dx+dz*dz<2.6&&Math.abs(pp.y-(t.y+2.4*t.scale))<3.4){
+          t.shakeCd=elapsed+0.9;pr.shaken=true;
+          var vl=Math.hypot(pvx,pvz)||1;
+          treeAnims.push({tree:t,t:0,dirX:pvx/vl,dirZ:pvz/vl,
+            phase:'shake',power:0.8});
+          _c.set(t.x,t.y+3.4*t.scale,t.z);
+          spawnBurst(_c,22,2.0,1.4,1.0);
+          rustle(0.1,0.6,1300);
+          return false;
+        }
+      });
+    }
     if(pr.life<=0||pr.m.position.y<groundAt(pr.m.position.x,pr.m.position.z)+0.05){
       spawnBurst(pr.m.position,3,0.7,0.8,0.15);
       scene.remove(pr.m);projectiles.splice(i,1);
@@ -6326,6 +6366,7 @@ function scareAnimalsNear(pos,vx,vz){
   if(scarePredatorsNear(pos,dxn,dzn,3.4))
     hit='O susto da rajada espantou o bicho bravo!';
   damageAnimalsNear(pos,dxn,dzn,5,2.6,false); /* folha cortante: dano leve em todo bicho */
+  damageVillagersNear(pos,dxn,dzn,4,2.5); /* e nos aldeoes, que fogem ou revidam */
   if(hit){
     rustle(0.1,0.5,1500);
     if(elapsed>scareToastT){scareToastT=elapsed+6;toast(hit,2800);}
@@ -6464,6 +6505,7 @@ function doSword(){
   scareAnimalsNear(_c,fx*10,fz*10);
   scarePredatorsNear(_c,fx,fz,3.9);
   damageAnimalsNear(_c,fx,fz,34,3.3,true); /* corte de verdade: machuca e pode matar */
+  damageVillagersNear(_c,fx,fz,24,3.2); /* aldeao no arco do corte reage tambem */
   chopWithSword(fx,fz); /* madeira, fruta e arvore caindo */
   energia=Math.max(0,energia-0.45);
   for(var j=0;j<spores.length;j++){
@@ -7056,10 +7098,15 @@ function housePreviewSVG(id){
    mesmas pecas e materiais do jogo, fotografa uma vez e guarda a
    imagem para o painel. Se algo falhar, volta para o desenho. */
 var housePreviewCache={};
+var housePreviewQueue=[],housePreviewWanted=false;
 function housePreviewHTML(def){
+  /* a previa 3D de cada casa cria um renderizador proprio: fazer
+     as tres no boot travava a primeira abertura. Agora elas nascem
+     uma por vez, so depois que o painel de construcao abre */
   if(!(def.id in housePreviewCache)){
-    try{housePreviewCache[def.id]=renderHousePreview(def);}
-    catch(err){housePreviewCache[def.id]='';}
+    if(housePreviewWanted&&
+       housePreviewQueue.indexOf(def)<0)housePreviewQueue.push(def);
+    return housePreviewSVG(def.id);
   }
   var url=housePreviewCache[def.id];
   if(url)return '<img src="'+url+'" alt="'+def.name+' pronta, como fica no jogo">';
@@ -7197,7 +7244,7 @@ function validateSite(cx,cz,yaw,halfW,halfD){
     return 'O chão aqui é inclinado demais. Procura um lugar mais plano.';
   for(i=0;i<colliders.length;i++){
     var col=colliders[i];
-    if(col.r<0.5)continue;
+    if(col.off||col.r<0.5)continue;
     var dx=col.x-cx,dz=col.z-cz;
     var lx=dx*cos-dz*sin,lz=dx*sin+dz*cos;
     if(Math.abs(lx)<halfW+0.3&&Math.abs(lz)<halfD+0.3)
@@ -7696,7 +7743,8 @@ btnUnmarkEl.addEventListener('click',function(){
   showBuildMsg('Lugar desmarcado. Anda até onde quer construir e marca de novo.',3600);
 });
 function openBuildPanel(){
-  initAudio();begin();if(typeof closeZoo==='function'&&zooOpen)closeZoo();renderBuildPanel();
+  initAudio();begin();if(typeof closeZoo==='function'&&zooOpen)closeZoo();
+  housePreviewWanted=true;renderBuildPanel();
   buildPanelEl.classList.add('open');
   btnBuildEl.classList.add('on');btnBuildEl.setAttribute('aria-expanded','true');
 }
@@ -7965,13 +8013,18 @@ var flyMats={
    o item pula para fora com velocidade, cai com gravidade, quica
    no chao perdendo forca, boia e e carregado pela correnteza se
    cair na agua, descansa um instante e so entao voa para a bolsa */
+var flyGeos=null;
 function flyItem(kind,from,amount,delay){
-  var geo=kind==='wood'?new THREE.CylinderGeometry(0.11,0.13,0.85,7)
-    :(kind==='stone'?new THREE.DodecahedronGeometry(0.2,0)
-    :(kind==='food'?new THREE.SphereGeometry(0.17,10,8)
-    :(kind==='fish'?new THREE.SphereGeometry(0.2,10,7)
-    :new THREE.ConeGeometry(0.16,0.5,7))));
-  if(kind==='fish')geo.scale(0.55,0.75,1.7); /* peixinho comprido voando para a bolsa */
+  if(!flyGeos){ /* geometrias prontas, reaproveitadas em todo item */
+    flyGeos={
+      wood:new THREE.CylinderGeometry(0.11,0.13,0.85,7),
+      stone:new THREE.DodecahedronGeometry(0.2,0),
+      food:new THREE.SphereGeometry(0.17,10,8),
+      fish:new THREE.SphereGeometry(0.2,10,7),
+      sapling:new THREE.ConeGeometry(0.16,0.5,7)};
+    flyGeos.fish.scale(0.55,0.75,1.7); /* peixinho comprido */
+  }
+  var geo=flyGeos[kind]||flyGeos.sapling;
   var m=new THREE.Mesh(geo,flyMats[kind]);
   m.position.copy(from);m.castShadow=true;m.visible=false;scene.add(m);
   var a=rand(0,6.28),sp=rand(0.7,1.7);
@@ -8076,8 +8129,11 @@ var fruitTrees=[];
   var y=terrainH(sp[0],sp[1]),g=makeTreeGroup(true);
   g.position.set(sp[0],y-0.1,sp[1]);g.rotation.y=rand(0,6.28);
   var sc=rand(1.35,1.7);g.scale.setScalar(sc);scene.add(g); /* macieiras grandes tambem */
-  colliders.push({x:sp[0],z:sp[1],r:0.62*sc});
-  fruitTrees.push({x:sp[0],z:sp[1],y:y,g:g,cd:0,regrow:0,scale:sc});
+  var ftCol={x:sp[0],z:sp[1],r:0.62*sc};colliders.push(ftCol);
+  var ft={x:sp[0],z:sp[1],y:y,r:0.62*sc,g:g,group:g,parts:null,cd:0,regrow:0,scale:sc,
+    baseY:y-0.1,collider:ftCol,hits:0,felled:false,fruit:true};
+  fruitTrees.push(ft);
+  harvestTrees.push(ft); /* toda arvore cai: macieira incluida */
 });
 /* coletaveis brilhando: tronco caido, pedra, arbusto de fruta */
 var pickups=[],pickupSeen={};
@@ -8137,6 +8193,25 @@ function addPickup(kind,x,z,amount){
   scatter(18,9,165,avoid).forEach(function(p){addPickup('stone',p.x,p.z,2);});
   [[4.5,21],[-9,9],[11,12]].forEach(function(p){addPickup('food',p[0],p[1],1);});
   scatter(21,8,150,avoid).forEach(function(p){addPickup('food',p.x,p.z,1);});
+  /* arbustos de frutinha na floresta em volta da Vila dos Cogumelos:
+     e neles que a expedicao dos aldeoes colhe de verdade */
+  var bushGuard=0,bushMade=0;
+  while(bushMade<34&&bushGuard++<900){
+    var ba=rand(0,Math.PI*2),bd=rand(34,108);
+    var bx=VILLAGE.x+Math.cos(ba)*bd,bz=VILLAGE.z+Math.sin(ba)*bd;
+    if(Math.abs(bx)>215||Math.abs(bz)>215)continue;
+    if(lakeDist(bx,bz)<1.25)continue;
+    if(Math.hypot(bx-CAVE.x,bz-CAVE.z)<18)continue;
+    if(Math.abs(terrainH(bx+1.4,bz)-terrainH(bx-1.4,bz))
+      +Math.abs(terrainH(bx,bz+1.4)-terrainH(bx,bz-1.4))>2.6)continue;
+    var clash=false;
+    for(var bi2=0;bi2<pickups.length;bi2++){
+      var pk0=pickups[bi2];
+      if(pk0.kind==='food'&&Math.hypot(pk0.x-bx,pk0.z-bz)<9){clash=true;break;}
+    }
+    if(clash)continue;
+    addPickup('food',bx,bz,1);bushMade++;
+  }
 })();
 
 /* derrubar arvore com a espada e replantar no toco */
@@ -8163,10 +8238,28 @@ function applyTreeTransform(tree,angle,sink,shakeX,dirX,dirZ){
   });
 }
 function fellTree(tree,fx,fz){
-  tree.felled=true;tree.hits=0;
+  tree.felled=true;tree.hits=0;tree.lean=0;
   var dl=Math.hypot(fx,fz)||1,dirX=fx/dl,dirZ=fz/dl;
+  /* cai para onde o golpe empurrou, com um desviozinho e uma
+     ajudinha da ladeira: morro abaixo puxa a queda */
+  var slopeX=terrainH(tree.x-3,tree.z)-terrainH(tree.x+3,tree.z);
+  var slopeZ=terrainH(tree.x,tree.z-3)-terrainH(tree.x,tree.z+3);
+  dirX+=slopeX*0.05+rand(-0.07,0.07);dirZ+=slopeZ*0.05+rand(-0.07,0.07);
+  dl=Math.hypot(dirX,dirZ)||1;dirX/=dl;dirZ/=dl;
+  tree.fallDirX=dirX;tree.fallDirZ=dirZ;
   tree.baseQuat=tree.group?tree.group.quaternion.clone():null;
-  treeAnims.push({tree:tree,t:0,dirX:dirX,dirZ:dirZ,phase:'fall',landed:false});
+  if(tree.collider)tree.collider.off=true; /* tronco em pe nao bloqueia mais */
+  /* angulo de repouso conforme o terreno onde a copa vai pousar:
+     ladeira acima a arvore deita inclinada, ladeira abaixo ela
+     passa um pouquinho da horizontal -- nunca atravessa o chao */
+  var len=5.6*(tree.scale||1.6);
+  var tipD=len*0.92;
+  var groundTip=terrainH(tree.x+dirX*tipD,tree.z+dirZ*tipD);
+  var cosRest=clamp((groundTip+0.8-(tree.y-0.1))/len,-0.3,0.52);
+  var restAng=Math.acos(cosRest);
+  treeAnims.push({tree:tree,t:0,dirX:dirX,dirZ:dirZ,phase:'fall',landed:false,
+    ang:tree.lean||0.02,vel:0.22,len:len,restAng:restAng,bounces:0});
+  rustle(0.2,1.1,420); /* estalo da madeira cedendo */
   _vTmp.set(tree.x,tree.y+3.2*tree.scale,tree.z);
   spawnBurst(_vTmp,70,2.8,2.6,1.4);
   for(var i=0;i<5;i++){
@@ -8175,6 +8268,13 @@ function fellTree(tree,fx,fz){
   }
   _vTmp2.set(tree.x,tree.y+1.2,tree.z);
   flyItem('sapling',_vTmp2,1,1.25);
+  if(tree.fruit&&tree.regrow<=0){ /* macas que ainda estavam na copa */
+    _vTmp2.set(tree.x,tree.y+3.2*tree.scale,tree.z);
+    flyItem('food',_vTmp2,1,0.7);flyItem('food',_vTmp2,1,0.95);
+    tree.regrow=45;
+    if(tree.g&&tree.g.userData.apples)
+      tree.g.userData.apples.forEach(function(a){a.scale.setScalar(0.01);});
+  }
   /* toco esperando a muda */
   var stump=new THREE.Group();
   var sy=terrainH(tree.x,tree.z);
@@ -8201,12 +8301,21 @@ function replantTree(tree){
   }
   inv.sapling--;updateSurvivalHUD();
   if(tree.stump){scene.remove(tree.stump);tree.stump=null;}
-  var g=makeTreeGroup(false);
+  /* o tronco caido some em folhas e libera o caminho */
+  if(tree.trunkColliders)tree.trunkColliders.forEach(function(c){c.off=true;});
+  tree.trunkColliders=null;tree.lying=false;
+  if(tree.group){scene.remove(tree.group);tree.group=null;}
+  else if(tree.parts)applyTreeTransform(tree,1.48,3.4,0,
+    tree.fallDirX||1,tree.fallDirZ||0); /* instancias encolhem e somem */
+  var g=makeTreeGroup(!!tree.fruit);
   var sy=terrainH(tree.x,tree.z);
   g.position.set(tree.x,sy-0.08,tree.z);g.rotation.y=rand(0,6.28);
   g.scale.setScalar(0.16);scene.add(g);
   tree.group=g;tree.parts=null;tree.baseY=sy-0.08;tree.baseQuat=g.quaternion.clone();
-  tree.felled=false;tree.hits=0;tree.cd=0;tree.y=sy;
+  tree.felled=false;tree.hits=0;tree.cd=0;tree.y=sy;tree.lean=0;
+  tree.collider={x:tree.x,z:tree.z,r:0.55};colliders.push(tree.collider);
+  if(tree.fruit){tree.g=g;tree.regrow=60;
+    g.userData.apples.forEach(function(a){a.scale.setScalar(0.3);});}
   var target=Math.max(1.35,Math.min(2.3,tree.scale||1.6));
   saplings.push({tree:tree,g:g,t:0,dur:80,from:0.16,to:target,crown:g.userData.crown,phase:rand(0,6.28)});
   _vTmp.set(tree.x,sy+0.7,tree.z);spawnBurst(_vTmp,34,1.7,2.4,0.8);
@@ -8218,7 +8327,7 @@ function chopWithSword(fx,fz){
   var i,best=null,bestD=3.4;
   for(i=0;i<fruitTrees.length;i++){
     var ft=fruitTrees[i];
-    if(ft.cd>0)continue;
+    if(ft.cd>0||ft.felled||ft.regrow>0)continue; /* sem maca: o golpe vai no tronco */
     var dx=ft.x-player.pos.x,dz=ft.z-player.pos.z,d=Math.hypot(dx,dz);
     if(d<bestD&&(dx*fx+dz*fz)/(d||1)>0.25){best=ft;bestD=d;}
   }
@@ -8243,15 +8352,23 @@ function chopWithSword(fx,fz){
   }
   if(!best)return;
   best.cd=0.5;best.hits++;
-  treeAnims.push({tree:best,t:0,dirX:fx,dirZ:fz,phase:'shake'});
+  /* arvore maior aguenta mais golpe; cada golpe inclina um
+     pouquinho para o lado do corte e racha a madeira */
+  var need=best.scale>2.2?5:(best.scale>1.7?4:3);
+  best.lean=Math.min(0.09,best.hits*0.022);
+  best.leanDirX=fx;best.leanDirZ=fz;
+  treeAnims.push({tree:best,t:0,dirX:fx,dirZ:fz,phase:'shake',
+    power:0.6+best.hits*0.35});
   _vTmp.set(best.x,best.y+2.6*best.scale,best.z);
   spawnBurst(_vTmp,30,2.1,2,0.9);
   _vTmp2.set(best.x,best.y+1.5,best.z);
   flyItem('wood',_vTmp2,1,0.05);
   thud(0.1);rustle(0.14,0.55,1100);
-  if(best.hits>=4)fellTree(best,fx,fz);
+  if(best.hits>=need)fellTree(best,fx,fz);
   else if(!pickupSeen.chop){pickupSeen.chop=true;
     showBuildMsg('Madeira! Bate mais vezes para derrubar a árvore inteira.',3800);}
+  else if(best.hits===need-1)
+    showBuildMsg('Ela tá rachando e inclinando... mais um golpe e cai!',3000);
 }
 
 /* botao de contexto: colocar peca ou replantar */
@@ -8313,6 +8430,17 @@ var survivalHudT=0;
 function updateBuild(dt){
   var i;
   updateFreeGhost(dt);
+  /* previa de casa uma por vez, sem travar o quadro */
+  if(housePreviewQueue.length){
+    housePreviewQueue._t=(housePreviewQueue._t||0)-dt;
+    if(housePreviewQueue._t<=0){
+      housePreviewQueue._t=0.3;
+      var pdef=housePreviewQueue.shift();
+      try{housePreviewCache[pdef.id]=renderHousePreview(pdef);}
+      catch(err){housePreviewCache[pdef.id]='';}
+      if(buildPanelEl.classList.contains('open'))renderBuildPanel();
+    }
+  }
   /* contornos pulsando e marcador da proxima peca */
   var pulse=0.22+Math.sin(elapsed*3.2)*0.07;
   ghostMat.opacity=pulse;
@@ -8351,33 +8479,76 @@ function updateBuild(dt){
     }
   }
   updateFlyItems(dt);
-  /* arvores balancando, tombando e afundando; toco nascendo */
+  /* arvores balancando com o golpe e caindo com fisica: a queda
+     comeca devagar (a madeira estala), acelera com a gravidade,
+     a copa bate no chao, quica um pouquinho e o tronco fica
+     deitado no terreno, bloqueando o caminho, ate replantar */
   for(i=treeAnims.length-1;i>=0;i--){
     var ta=treeAnims[i];ta.t+=dt;
     if(ta.phase==='shake'){
-      var sk=1-clamp(ta.t/0.45,0,1);
-      applyTreeTransform(ta.tree,Math.sin(ta.t*42)*0.02*sk,0,Math.sin(ta.t*42)*0.045*sk,ta.dirX,ta.dirZ);
-      if(ta.t>=0.45){
-        if(!ta.tree.felled)applyTreeTransform(ta.tree,0,0,0,ta.dirX,ta.dirZ);
+      if(ta.tree.felled){treeAnims.splice(i,1);continue;}
+      var sk=1-clamp(ta.t/0.55,0,1),pw=ta.power||1;
+      var baseLean=ta.tree.felled?0:(ta.tree.lean||0);
+      applyTreeTransform(ta.tree,
+        baseLean+Math.sin(ta.t*30)*0.028*pw*sk,0,
+        Math.sin(ta.t*30)*0.05*pw*sk,ta.dirX,ta.dirZ);
+      if(ta.t>=0.55){
+        if(!ta.tree.felled)
+          applyTreeTransform(ta.tree,baseLean,0,0,ta.dirX,ta.dirZ);
         treeAnims.splice(i,1);
       }
     }else{
-      var fallK=clamp(ta.t/1.15,0,1);
-      var ang=1.48*fallK*fallK;
-      if(ta.t>1.15)ang=1.48-Math.sin(clamp((ta.t-1.15)/0.35,0,1)*Math.PI)*0.05;
-      if(!ta.landed&&ta.t>=1.15){
-        ta.landed=true;thud(0.2);rustle(0.2,1,700);
-        _vTmp.set(ta.tree.x+ta.dirX*3.4,ta.tree.y+0.5,ta.tree.z+ta.dirZ*3.4);
-        spawnBurst(_vTmp,60,2.6,2.2,1.6);
+      /* pendulo invertido: aceleracao cresce com o angulo */
+      var accel=(11.5/ta.len)*Math.sin(Math.max(ta.ang,0.03))*2.1;
+      ta.vel+=accel*dt;
+      ta.ang+=ta.vel*dt;
+      if(ta.ang>=ta.restAng){
+        ta.ang=ta.restAng;
+        if(!ta.landed){
+          ta.landed=true;
+          var tipX=ta.tree.x+ta.dirX*ta.len*0.85,
+              tipZ=ta.tree.z+ta.dirZ*ta.len*0.85;
+          var tipY=terrainH(tipX,tipZ);
+          thud(0.22);rustle(0.22,1.1,650);
+          _vTmp.set(tipX,tipY+0.6,tipZ);
+          spawnBurst(_vTmp,80,3.0,2.4,1.8);
+          _vTmp.set(ta.tree.x+ta.dirX*ta.len*0.45,
+            terrainH(ta.tree.x+ta.dirX*ta.len*0.45,ta.tree.z+ta.dirZ*ta.len*0.45)+0.5,
+            ta.tree.z+ta.dirZ*ta.len*0.45);
+          spawnBurst(_vTmp,36,2.0,1.6,1.2);
+          /* bicho perto da copa leva o susto da queda */
+          scareAnimalsNear(_vTmp.set(tipX,tipY+0.8,tipZ),ta.dirX*10,ta.dirZ*10);
+          /* tronco deitado vira obstaculo de verdade */
+          ta.tree.trunkColliders=[];
+          [0.22,0.5,0.78].forEach(function(f){
+            var cx2=ta.tree.x+ta.dirX*ta.len*f,cz2=ta.tree.z+ta.dirZ*ta.len*f;
+            var cc={x:cx2,z:cz2,r:0.62,top:terrainH(cx2,cz2)+1.05};
+            colliders.push(cc);ta.tree.trunkColliders.push(cc);
+          });
+          ta.tree.lying=true;
+          /* quem estiver embaixo do tronco leva a pancada e e empurrado */
+          var pxd=player.pos.x-ta.tree.x,pzd=player.pos.z-ta.tree.z;
+          var along=clamp(pxd*ta.dirX+pzd*ta.dirZ,0,ta.len);
+          var perp=Math.abs(pxd*ta.dirZ-pzd*ta.dirX);
+          if(state==='normal'&&along>0.8&&perp<1.15&&
+             player.pos.y<terrainH(player.pos.x,player.pos.z)+1.6){
+            damagePlayer(9,ta.tree.x,ta.tree.z);
+            showBuildMsg('A árvore caiu em cima de você! Sai de baixo da próxima!',4200);
+          }
+        }
+        if(ta.vel>1.05&&ta.bounces<2){ /* quicadinha da copa no chao */
+          ta.vel=-ta.vel*0.17;ta.bounces++;
+          rustle(0.12,0.5,800);
+        }else ta.vel=0;
       }
-      var sink=ta.t>1.9?clamp((ta.t-1.9)/1.5,0,1)*3.4:0;
-      applyTreeTransform(ta.tree,ang,sink,0,ta.dirX,ta.dirZ);
+      applyTreeTransform(ta.tree,ta.ang,0,0,ta.dirX,ta.dirZ);
       if(ta.tree.stump){
         var sg=clamp((ta.t-0.9)/0.5,0,1);
         ta.tree.stump.scale.setScalar(Math.max(0.01,sg*(1+Math.sin(sg*Math.PI)*0.18)));
       }
-      if(ta.t>=3.5){
-        if(ta.tree.group)ta.tree.group.visible=false;
+      if(ta.landed&&ta.vel===0&&ta.t>1.6)treeAnims.splice(i,1);
+      else if(ta.t>6){ /* seguranca: nunca trava a animacao */
+        applyTreeTransform(ta.tree,ta.restAng,0,0,ta.dirX,ta.dirZ);
         treeAnims.splice(i,1);
       }
     }
@@ -8385,6 +8556,7 @@ function updateBuild(dt){
   harvestTrees.forEach(function(t){if(t.cd>0)t.cd-=dt;});
   fruitTrees.forEach(function(ft){
     if(ft.cd>0)ft.cd-=dt;
+    if(ft.felled)return;
     if(ft.regrow>0){
       ft.regrow-=dt;
       var ak=ft.regrow<=0?1:0.35+0.65*(1-ft.regrow/45);
@@ -8415,6 +8587,15 @@ function updateBuild(dt){
   }
   /* coletaveis: brilho, coleta e renascimento */
   pickups.forEach(function(pk){
+    if(pk.berriesGone){ /* expedicao colheu: arbusto espera frutificar de novo */
+      pk.timer-=dt;
+      if(pk.timer<=0){
+        pk.berriesGone=false;pk.claimedBy=null;
+        if(pk.g.userData.berries)pk.g.userData.berries.visible=true;
+        pk.halo.visible=true;pk.ring.visible=true;
+      }
+      return;
+    }
     if(!pk.active){
       pk.timer-=dt;
       if(pk.timer<=0){
@@ -8424,9 +8605,12 @@ function updateBuild(dt){
       return;
     }
     if(pk.g.scale.x<1)pk.g.scale.setScalar(Math.min(1,pk.g.scale.x+dt*2.2));
-    pk.halo.material.opacity=0.34+Math.sin(elapsed*2.8+pk.phase)*0.14;
-    pk.ring.material.opacity=0.38+Math.sin(elapsed*2.8+pk.phase)*0.18;
-    var rs2=1+Math.sin(elapsed*2.8+pk.phase)*0.09;pk.ring.scale.set(rs2,rs2,1);
+    var pkDist=Math.hypot(player.pos.x-pk.x,player.pos.z-pk.z);
+    if(pkDist<70){ /* brilho pulsando so onde da para ver */
+      pk.halo.material.opacity=0.34+Math.sin(elapsed*2.8+pk.phase)*0.14;
+      pk.ring.material.opacity=0.38+Math.sin(elapsed*2.8+pk.phase)*0.18;
+      var rs2=1+Math.sin(elapsed*2.8+pk.phase)*0.09;pk.ring.scale.set(rs2,rs2,1);
+    }
     if(started&&state==='normal'&&
        Math.hypot(player.pos.x-pk.x,player.pos.z-pk.z)<1.85&&
        Math.abs(player.pos.y-pk.y)<2.6){
@@ -8652,6 +8836,7 @@ function begin(){
   if(started||!window.__hlReady)return;
   initAudio();
   started=true;
+  if(typeof applyRenderSize==='function')applyRenderSize();
   document.body.classList.add('playing');
   veilEl.classList.add('gone');
   /* tela de carregamento apagada da pagina, nao so escondida por cima */
@@ -8792,31 +8977,54 @@ function inputVector(){
   if(len>1){x/=len;y/=len;len=1;}
   return {x:x,y:y,mag:len};
 }
+/* grade espacial dos colisores: antes cada passo varria TODOS os
+   troncos e pedras do mapa (mais de mil) calculando a altura do
+   terreno de cada um -- era o maior peso por quadro no PC e no
+   celular. Agora so os colisores da vizinhanca entram na conta;
+   os grandalhos (montanha, planalto) e os que se mexem (carroca,
+   esquilo) ficam numa listinha sempre conferida. Colisor novo
+   (casa construida, tronco caido) entra na grade sozinho; quem
+   some e marcado com off=true em vez de sair do array. */
+var _colGrid={},_colBig=[],_colSeen=0;
+function _colIndex(){
+  while(_colSeen<colliders.length){
+    var c=colliders[_colSeen++];
+    if(c.top===undefined)c.top=groundAt(c.x,c.z)+3.2;
+    if(c.r>9||c.dyn)_colBig.push(c);
+    else{
+      var k=Math.floor(c.x/14)+':'+Math.floor(c.z/14);
+      (_colGrid[k]||(_colGrid[k]=[])).push(c);
+    }
+  }
+}
+function _colPush(c){
+  if(!c||c.off||player.pos.y>=c.top)return;
+  var ddx=player.pos.x-c.x,ddz=player.pos.z-c.z;
+  var cr=c.r;
+  if(c.rTop!==undefined){
+    var ct=clamp((player.pos.y-(c.baseY||0))/(c.top-(c.baseY||0)),0,1);
+    cr=lerp(c.r,c.rTop,ct);
+  }
+  var d2=ddx*ddx+ddz*ddz,rr=cr+0.42;
+  if(d2<rr*rr&&d2>0.0001){
+    var d=Math.sqrt(d2);
+    player.pos.x=c.x+ddx/d*rr;player.pos.z=c.z+ddz/d*rr;
+  }
+}
 function tryMove(dx,dz){
   /* eixo X */
   var nx=player.pos.x+dx;
   if(!(player.grounded&&groundAt(nx,player.pos.z)-player.pos.y>0.95))player.pos.x=nx;
   var nz=player.pos.z+dz;
   if(!(player.grounded&&groundAt(player.pos.x,nz)-player.pos.y>0.95))player.pos.z=nz;
-  /* troncos e pedras empurram de volta, andando, nadando ou voando:
-     cada colisor tem sua altura (top) e pode afinar para o topo
-     (rTop), como a montanha da cachoeira; sem top, vale a altura
-     de um tronco sobre o chao daquele ponto */
-  for(var i=0;i<colliders.length;i++){
-    var c=colliders[i],ddx=player.pos.x-c.x,ddz=player.pos.z-c.z;
-    var cTop=(c.top!==undefined)?c.top:groundAt(c.x,c.z)+3.2;
-    if(player.pos.y>=cTop)continue;
-    var cr=c.r;
-    if(c.rTop!==undefined){
-      var ct=clamp((player.pos.y-(c.baseY||0))/(cTop-(c.baseY||0)),0,1);
-      cr=lerp(c.r,c.rTop,ct);
-    }
-    var d2=ddx*ddx+ddz*ddz,rr=cr+0.42;
-    if(d2<rr*rr&&d2>0.0001){
-      var d=Math.sqrt(d2);
-      player.pos.x=c.x+ddx/d*rr;player.pos.z=c.z+ddz/d*rr;
-    }
+  /* troncos e pedras empurram de volta, andando, nadando ou voando */
+  _colIndex();
+  var gx=Math.floor(player.pos.x/14),gz=Math.floor(player.pos.z/14);
+  for(var ax=-1;ax<=1;ax++)for(var az=-1;az<=1;az++){
+    var bucket=_colGrid[(gx+ax)+':'+(gz+az)];
+    if(bucket)for(var i=0;i<bucket.length;i++)_colPush(bucket[i]);
   }
+  for(var j=0;j<_colBig.length;j++)_colPush(_colBig[j]);
   var r=Math.hypot(player.pos.x,player.pos.z);
   if(r>262){player.pos.x*=262/r;player.pos.z*=262/r;} /* borda do mapa maior, cabendo tudo */
 }
@@ -9942,6 +10150,16 @@ function updateDayCycle(dt){
     fireflyLight.intensity=nightW*(0.5+0.18*Math.sin(elapsed*1.3));
     fireflyLight.position.set(player.pos.x-2,player.pos.y+1.3,player.pos.z-3);
   }else fireflyLight.intensity=0;
+  /* a caixa de sombra anda com o jogador, grudada numa grade de
+     meio metro para a sombra nao tremer: vila, lago distante e
+     expedição ganham sombra de verdade, e o passe so desenha
+     quem esta perto */
+  if(typeof player!=='undefined'){
+    var snapX=Math.round(player.pos.x*2)/2,snapZ=Math.round(player.pos.z*2)/2;
+    sun.target.position.set(snapX,player.pos.y,snapZ);
+    sun.position.set(snapX+sunDir.x*90,player.pos.y+Math.max(sunDir.y,0.12)*90,
+      snapZ+sunDir.z*90);
+  }
   var nm=k<0.5?A.name:B.name;
   if(nm!==phaseName){
     phaseName=nm;
@@ -13446,6 +13664,12 @@ function A_updateLife(dt){
     var e=A_life[i],p=e.p,a=e.a;
     if(a&&a.dead)continue;
     var g=p.group;
+    /* LOD de animacao: longe da camera, pelo/pena/piscada rodam
+       em rodizio (1 em 4 quadros); de perto, todo quadro */
+    if(typeof camera!=='undefined'&&typeof frameCount!=='undefined'){
+      var ldx=g.position.x-camera.position.x,ldz=g.position.z-camera.position.z;
+      if(ldx*ldx+ldz*ldz>4900&&(frameCount+i)%4!==0)continue;
+    }
     if(e.lastX!==null&&dt>0){
       var sp=Math.hypot(g.position.x-e.lastX,g.position.z-e.lastZ)/dt;
       var target=a&&a.flying?1:Math.max(0,Math.min(1,sp/2.6));
@@ -13516,7 +13740,7 @@ function makeDeer(x,z,scale,tint,antlers){
   var a={g:g,neck:A_wrap(p.neck),legs:A_legs(p),tail:A_wrap(p.tail),
     ears:A_ears(p),head:A_wrap(p.head),homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'graze',t:rand(1,5),phase:rand(0,6.28),scale:scale};
-  animals.deer.push(a);registerAnimal(a,'cervo','cervo',Math.round(62*scale),{barY:2.35*scale,drop:scale>0.8?2:1});
+  animals.deer.push(a);registerAnimal(a,'cervo','cervo',Math.round(54*scale),{barY:2.35*scale,drop:scale>0.8?2:1});
   A_register(p,a,{});
 }
 makeDeer(-6.5,-4,1.05,0xa8763e,true);
@@ -13534,7 +13758,7 @@ function makeRabbit(x,z,tint){
   var a={g:g,head:A_wrap(p.head),ears:A_ears(p),muzzle:A_wrap(p.muzzle),
     homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(0.5,3),hop:0,phase:rand(0,6.28)};
-  animals.rabbits.push(a);registerAnimal(a,'coelho','coelhinho',20,{barY:1.05});
+  animals.rabbits.push(a);registerAnimal(a,'coelho','coelhinho',16,{barY:1.05});
   A_register(p,a,{wag:true});
 }
 [[6,18,0xb8a898],[-3.6,5.5,0xe8ddca],[11,-4,0x8a6f52],[-15,-14,0x9a8a7a],[-6,-13,0xc4a882],
@@ -13550,7 +13774,7 @@ function makeBird(radius,height,speed,tint){
   g.scale.setScalar(0.5); scene.add(g);
   var a={g:g,wings:A_wings(p),tail:A_wrap(p.tail),radius:radius,height:height,speed:speed,
     angle:rand(0,6.28),phase:rand(0,6.28),cx:rand(-8,8),cz:rand(-14,4)};
-  animals.birds.push(a);registerAnimal(a,'passaro','pássaro',20,{barY:0.75,flying:true});
+  animals.birds.push(a);registerAnimal(a,'passaro','pássaro',14,{barY:0.75,flying:true});
   A_register(p,a,{});
 }
 [[18,13,0.16,0x4a7ab8],[24,15,-0.13,0xc94a3a],[30,17,0.11,0xe8b93f],
@@ -13569,7 +13793,7 @@ function makeButterfly(orbitR,height,tint){
   g.scale.setScalar(0.45); scene.add(g);
   var a={g:g,wings:A_wings(p),orbitR:orbitR,height:height,
     angle:rand(0,6.28),phase:rand(0,6.28),speed:rand(0.05,0.1)*(Math.random()<0.5?-1:1)};
-  animals.butterflies.push(a);registerAnimal(a,'borboleta','borboleta',6,{barY:0.55,flying:true,drop:0});
+  animals.butterflies.push(a);registerAnimal(a,'borboleta','borboleta',5,{barY:0.55,flying:true,drop:0});
   A_register(p,a,{earFlick:true});
 }
 [[9,1,0x2e7fe8],[13,1.3,0xff7a1a],[17,0.9,0x2e7fe8],[11,1.5,0xff9db0],
@@ -13592,10 +13816,10 @@ function makeWolf(x,z,tint,scale){
   var a={kind:'wolf',g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
     jaw:A_jaw(p.head,-0.17),
     homeX:x,homeZ:z,x:x,z:z,y:terrainH(x,z),tx:x,tz:z,heading:rand(0,6.28),state:'idle',t:rand(0.5,3),
-    phase:rand(0,6.28),scale:scale,aggroR:9,chaseSpeed:5.3,walkSpeed:1.5,dmg:9,
+    phase:rand(0,6.28),scale:scale,aggroR:9,chaseSpeed:5.3,walkSpeed:1.5,dmg:12,
     atkRange:1.75,atkCd:0,warnT:0,chaseT:0,fleeT:0,leash:26,wanderR:17,lungeT:0,
     onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:rand(35,85),howlDelay:0};
-  animals.wolves.push(a);registerAnimal(a,'lobo','lobo',78,{barY:1.75,drop:2});
+  animals.wolves.push(a);registerAnimal(a,'lobo','lobo',64,{barY:1.75,drop:2});
   A_register(p,a,{earFlick:true});
 }
 makeWolf(-30,28,0x8a8378,1.02);
@@ -13623,11 +13847,11 @@ function makeBear(x,z,tint,scale,sleeping){
     jaw:A_jaw(p.head,-0.32),body:p.body,
     homeX:x,homeZ:z,x:x,z:z,y:terrainH(x,z),tx:x,tz:z,heading:rand(0,6.28),
     state:sleeping?'sleep':'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,
-    aggroR:8.5,chaseSpeed:4.7,walkSpeed:1.05,dmg:16,atkRange:2.35,atkCd:0,
+    aggroR:8.5,chaseSpeed:4.7,walkSpeed:1.05,dmg:22,atkRange:2.35,atkCd:0,
     warnT:0,chaseT:0,fleeT:0,leash:20,wanderR:8,lungeT:0,
     onSteps:false,onTop:false,climbT:0,howlT:0,howlCd:0,howlDelay:0,
     caveBear:Math.hypot(x-CAVE.x,z-CAVE.z)<13};
-  animals.bears.push(a);registerAnimal(a,'urso','urso',155,{barY:2.7,drop:3});
+  animals.bears.push(a);registerAnimal(a,'urso','urso',Math.round(104*scale),{barY:2.7,drop:3});
   A_register(p,a,{earFlick:true});
 }
 /* ursos morando na caverna: o grandão dorme no ninho do fundo */
@@ -13973,10 +14197,19 @@ function pickTarget(a,range){
   }
   a.tx=a.homeX;a.tz=a.homeZ;
 }
+function lodDt(x,z,i,base){
+  /* longe do jogador, a IA roda 1 em 3 quadros com o tempo
+     multiplicado por 3: mesmo comportamento, um terco do custo */
+  if(typeof frameCount==='undefined')return base;
+  var dx=x-player.pos.x,dz=z-player.pos.z;
+  if(dx*dx+dz*dz<=8100)return base;
+  return (frameCount+i)%3===0?base*3:0;
+}
 function updateAnimals(dt){
-  var flapK=reduced?0.45:1;
-  animals.deer.forEach(function(d){
-    if(d.dead)return;
+  var flapK=reduced?0.45:1,baseDt=dt;
+  animals.deer.forEach(function(d,di){
+    dt=lodDt(d.x,d.z,di,baseDt);
+    if(d.dead||!dt)return;
     d.t-=dt;
     var dxP=d.x-player.pos.x,dzP=d.z-player.pos.z,distP=Math.hypot(dxP,dzP);
     if(distP<2.1&&d.state!=='flee'&&!(d.angryT>0)){ /* ele chegou bem perto: o cervo se afasta sem pressa */
@@ -14013,8 +14246,9 @@ function updateAnimals(dt){
     d.g.position.set(d.x,terrainH(d.x,d.z)+bob,d.z);
     d.g.rotation.y=d.heading;
   });
-  animals.rabbits.forEach(function(r){
-    if(r.dead)return;
+  animals.rabbits.forEach(function(r,ri){
+    dt=lodDt(r.x,r.z,ri+1,baseDt);
+    if(r.dead||!dt)return;
     r.t-=dt;
     var dxP=r.x-player.pos.x,dzP=r.z-player.pos.z,distP=Math.hypot(dxP,dzP);
     if(distP<1.7&&r.state==='idle'){
@@ -14048,8 +14282,9 @@ function updateAnimals(dt){
     r.g.position.x=r.x;r.g.position.z=r.z;
     r.g.rotation.y=r.heading;
   });
-  animals.birds.forEach(function(b){
-    if(b.dead)return;
+  animals.birds.forEach(function(b,bi){
+    dt=lodDt(b.g.position.x,b.g.position.z,bi+2,baseDt);
+    if(b.dead||!dt)return;
     if(b.scatter>0)b.scatter-=dt;
     b.angle+=b.speed*dt*flapK*(b.scatter>0?3.2:0.8);
     var x=b.cx+Math.cos(b.angle)*b.radius,z=b.cz+Math.sin(b.angle)*b.radius;
@@ -14064,8 +14299,9 @@ function updateAnimals(dt){
     b.wings[1].rotation.z=-0.12-flap-(1-glide)*0.18;
     if(b.tail)b.tail.rotation.x=0.25+Math.sin(elapsed*3.1+b.phase)*0.12;
   });
-  animals.butterflies.forEach(function(b){
-    if(b.dead)return;
+  animals.butterflies.forEach(function(b,bi2){
+    dt=lodDt(b.g.position.x,b.g.position.z,bi2,baseDt);
+    if(b.dead||!dt)return;
     b.angle+=b.speed*dt*flapK*0.75;
     var ax=Math.cos(b.angle)*b.orbitR,az=6+Math.sin(b.angle)*b.orbitR*0.8;
     if(b.scatter>0){b.scatter-=dt;b.offX=(b.offX||0)+b.scatterX*dt;b.offZ=(b.offZ||0)+b.scatterZ*dt;}
@@ -14155,7 +14391,7 @@ var expansionFoxes=[],expansionFrogs=[],expansionOwls=[],caveDrips=null,grottoLi
   var cubX=CAVE.x+5.1*cm-6.9*sm,cubZ=CAVE.z-5.1*sm-6.9*cm;
   makeBear(cubX,cubZ,0x8a6540,0.46,true);
   var cub=animals.bears[animals.bears.length-1];
-  cub.dmg=6;cub.aggroR=5;cub.chaseSpeed=3.6;
+  cub.dmg=8;cub.aggroR=5;cub.chaseSpeed=3.6;
 })();
 
 (function landmarks(){
@@ -14329,7 +14565,7 @@ function makeFox(x,z,scale){
   var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),ears:A_ears(p),
     homeX:x,homeZ:z,x:x,z:z,
     tx:x,tz:z,heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,panic:0};
-  expansionFoxes.push(a);registerAnimal(a,'raposa','raposa',46,{barY:1.35});
+  expansionFoxes.push(a);registerAnimal(a,'raposa','raposa',40,{barY:1.35});
   A_register(p,a,{});
 }
 makeFox(-16,26,1.05);makeFox(24,18,0.95);makeFox(-128,44,1.1);makeFox(138,-84,1);
@@ -14345,7 +14581,7 @@ function makeFrog(x,z,tint){
   g.position.set(x,Math.max(terrainH(x,z),WATER_Y-0.06),z);scene.add(g);
   var a={g:g,throat:throat,homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),t:rand(1,5),hop:-1,phase:rand(0,6.28)};
-  expansionFrogs.push(a);registerAnimal(a,'sapo','sapo',16,{barY:0.8,drop:0});
+  expansionFrogs.push(a);registerAnimal(a,'sapo','sapo',12,{barY:0.8,drop:0});
   A_register(p,a,{});
 }
 [[14,-30],[-12,-32],[20,-52],[-20,-54],[112,92],[-124,-76],[152,-104],[-158,120]]
@@ -14378,7 +14614,7 @@ function makeOwl(x,z,yaw){
   var a={g:owl,head:A_wrap(p.head),eyes:p.eyes,eyeMats:eyeMats,wings:owlWings,
     perchGroup:g,perchYaw:yaw,owlScale:0.62,
     phase:rand(0,6.28),x:x,z:z,homeX:x,homeZ:z};
-  expansionOwls.push(a);registerAnimal(a,'coruja','coruja',34,{barY:1.5,perch:true});
+  expansionOwls.push(a);registerAnimal(a,'coruja','coruja',26,{barY:1.5,perch:true});
   A_register(p,a,{earFlick:true});
 }
 makeOwl(-8.5,16.5,2.6);makeOwl(16,-18,-2.2);makeOwl(-88,64,1.4);
@@ -14405,7 +14641,7 @@ makeBird(22,15,-0.14,0xc94a3a);
 animals.birds[animals.birds.length-1].cx=-172;animals.birds[animals.birds.length-1].cz=132;
 
 function updateExpansion(dt){
-  var i;
+  var i,baseDt=dt;
   /* goteira da caverna e brilho dos cristais */
   if(caveDrips){
     var pos=caveDrips.points.geometry.attributes.position;
@@ -14418,8 +14654,9 @@ function updateExpansion(dt){
   }
   if(grottoLight)grottoLight.intensity=12+Math.sin(elapsed*1.9)*2.6;
   /* raposas farejando, trotando e fugindo de susto */
-  expansionFoxes.forEach(function(f){
-    if(f.dead)return;
+  expansionFoxes.forEach(function(f,fi){
+    dt=lodDt(f.x,f.z,fi,baseDt);
+    if(f.dead||!dt)return;
     f.t-=dt;
     var dxP=f.x-player.pos.x,dzP=f.z-player.pos.z,distP=Math.hypot(dxP,dzP);
     if(distP<3.6&&f.state!=='flee'&&!(f.angryT>0)){
@@ -14457,8 +14694,9 @@ function updateExpansion(dt){
     f.g.rotation.y=f.heading;
   });
   /* sapos: papo inchando e pulinho para o lado */
-  expansionFrogs.forEach(function(fr){
-    if(fr.dead)return;
+  expansionFrogs.forEach(function(fr,fri){
+    dt=lodDt(fr.x,fr.z,fri+1,baseDt);
+    if(fr.dead||!dt)return;
     fr.t-=dt;
     var puff=1+Math.max(0,Math.sin(elapsed*2.3+fr.phase))*0.55;
     fr.throat.scale.set(puff,puff,puff);
@@ -14492,7 +14730,24 @@ function updateExpansion(dt){
     if(o.dead)return;
     o.head.rotation.y=Math.sin(elapsed*0.42+o.phase)*0.85;
     o.head.rotation.z=Math.sin(elapsed*0.9+o.phase*2)*0.09;
-    if(!o.hatMode)o.g.position.y=2.66+Math.sin(elapsed*1.8+o.phase)*0.018;
+    if(o.scatterT>0){ /* voou do galho: sobe, circula e pousa de volta */
+      o.scatterT-=dt;
+      var sk2=1-clamp(o.scatterT/3.2,0,1);
+      var lift=Math.sin(sk2*Math.PI);
+      if(!o.hatMode){ /* posicao relativa ao poleiro */
+        o.g.position.y=2.66+lift*3.4;
+        o.g.position.x=Math.sin(sk2*Math.PI*2+o.phase)*2.2*lift;
+        o.g.position.z=Math.cos(sk2*Math.PI*2+o.phase)*2.2*lift;
+        o.g.rotation.y=sk2*Math.PI*2;
+      }
+      if(o.wings)o.wings.forEach(function(w){
+        w.m.rotation.z=w.sd*(0.25+Math.sin(elapsed*15)*0.65)*lift;
+      });
+      if(o.scatterT<=0&&!o.hatMode){
+        o.g.position.x=0;o.g.position.z=0;o.g.rotation.y=0;
+        if(o.wings)o.wings.forEach(function(w){w.m.rotation.z=0;});
+      }
+    }else if(!o.hatMode)o.g.position.y=2.66+Math.sin(elapsed*1.8+o.phase)*0.018;
     var blink=Math.sin(elapsed*0.7+o.phase*3)>0.985?0.12:1;
     o.eyes.forEach(function(e){e.scale.y=blink;});
     o.eyeMats.forEach(function(m){m.emissiveIntensity=0.45+nightW*1.5;});
@@ -14539,7 +14794,7 @@ function showAnimalBar(a){
 function damageAnimal(a,amt,fx,fz,aggro){
   if(!a||a.dead||a.hurtCd>0)return false;
   var rawAmt=amt;
-  if(a.species==='tatu')amt*=0.45; /* casco duro: a espada escorrega */
+  if(a.species==='tatu')amt*=0.55; /* casco duro: a espada escorrega */
   a.hp-=amt;a.hurtCd=0.55;
   animalWorldPos(a,_aPos);
   _c.copy(_aPos);_c.y+=a.barY*0.55;
@@ -14565,15 +14820,63 @@ function damageAnimal(a,amt,fx,fz,aggro){
   }
   if(a.hp<=0){killAnimal(a);return true;}
   showAnimalBar(a);
-  if(aggro){
-    if(a.species==='lobo'||a.species==='urso'){
-      a.state='chase';a.chaseT=7;a.climbT=0;
-    }else if(a.species==='javali'||a.species==='jacare'){
-      a.state='chase';a.chaseT=8;
-    }else if(a.species==='cervo'||a.species==='raposa'){
-      a.angryT=7;a.atkCdA=Math.max(a.atkCdA,0.55);
-      showBuildMsg('O '+a.animalName+' machucado revidou! Corre ou vira folhas.',3600);
+  /* ninguem fica parado apanhando: cada especie reage do seu jeito.
+     Bravo revida, manso foge, tatu se enrola, tartaruga se esconde,
+     passaro e coruja disparam, peixe e pato somem nadando. */
+  var awayX=a.x!==undefined?a.x-player.pos.x:fx,
+      awayZ=a.z!==undefined?a.z-player.pos.z:fz;
+  var awayD=Math.hypot(awayX,awayZ)||1;awayX/=awayD;awayZ/=awayD;
+  if(a.species==='lobo'||a.species==='urso'){
+    a.state='chase';a.chaseT=7;a.climbT=0;
+    if(a.species==='lobo'){ /* alcateia responde: lobo perto vem junto */
+      animals.wolves.forEach(function(w){
+        if(w!==a&&!w.dead&&Math.hypot(w.x-a.x,w.z-a.z)<24){
+          w.state='chase';w.chaseT=6;w.climbT=0;
+        }
+      });
+    }else if(a.scale<0.6){ /* filhote machucado: a mae vem defender */
+      animals.bears.forEach(function(b){
+        if(b!==a&&!b.dead&&b.scale>=0.6&&Math.hypot(b.x-a.x,b.z-a.z)<30){
+          b.state='chase';b.chaseT=8;b.climbT=0;
+          showBuildMsg('A mãe urso veio defender o filhote!',3800);
+        }
+      });
     }
+  }else if(a.species==='javali'||a.species==='jacare'){
+    a.state='chase';a.chaseT=8;
+  }else if(a.species==='cervo'||a.species==='raposa'){
+    /* primeiro golpe: foge. Encurralado ou bem machucado: revida */
+    if(aggro&&(a.hp<a.maxHp*0.55||a.hurtCount>0)){
+      a.angryT=7;a.atkCdA=Math.max(a.atkCdA,0.55);a.panic=0;
+      showBuildMsg('O '+a.animalName+' machucado revidou! Corre ou vira folhas.',3600);
+    }else{
+      a.state='flee';a.t=2.6;a.panic=2.6;
+      a.tx=a.x+awayX*13+rand(-2,2);a.tz=a.z+awayZ*13+rand(-2,2);
+    }
+    a.hurtCount=(a.hurtCount||0)+1;
+  }else if(a.species==='coelho'){
+    a.state='hop';a.panic=2.6;
+    a.tx=a.x+awayX*11+rand(-2,2);a.tz=a.z+awayZ*11+rand(-2,2);
+  }else if(a.species==='esquilo'||a.species==='tatu'){
+    a.state='flee';a.t=2.4;a.panic=2.4;
+    a.tx=a.x+awayX*10+rand(-2,2);a.tz=a.z+awayZ*10+rand(-2,2);
+  }else if(a.species==='sapo'){
+    a.hop=0;a.t=0.1;
+    a.heading=Math.atan2(awayX,awayZ);
+    a.tx=a.x+awayX*2.4;a.tz=a.z+awayZ*2.4;
+    if(lakeDist(a.tx,a.tz)<0.9){a.tx=a.homeX;a.tz=a.homeZ;}
+    a.sx=a.x;a.sz=a.z;
+  }else if(a.species==='passaro'||a.species==='morcego'){
+    a.scatter=2.6;
+  }else if(a.species==='borboleta'){
+    a.scatterX=awayX*8;a.scatterZ=awayZ*8;a.scatter=1.8;
+  }else if(a.species==='coruja'){
+    a.scatterT=3.2; /* voa do galho, da a volta e pousa de novo */
+  }else if(a.species==='pato'||a.species==='peixe'){
+    a.scatterT=2.4; /* dispara nadando para o outro lado do lago */
+    a.speed=(a.speed<0?-1:1)*Math.abs(a.speed||0.1)*3.2;
+  }else if(a.species==='tartaruga'){
+    a.hideT=3.5; /* encolhe a cabecinha no casco */
   }
   return true;
 }
@@ -14612,8 +14915,69 @@ function damageAnimalsNear(pos,fx,fz,amt,range,aggro){
   }
   return hit;
 }
+/* aldeao tambem e ser vivo: golpe de espada machuca, guerreiro
+   revida, os outros fogem para casa e a vila inteira se alarma.
+   Ninguem morre na vila: quem apanha demais desmaia deitadinho,
+   acorda depois de um tempo e fica com medo por um instante. */
+function damageVillager(v,amt,fx,fz){
+  if(!v||v.sleeping||v.inside||v.faintT>0||v.hurtCd>0)return false;
+  v.hurtCd=0.55;v.hp-=amt;v.talkT=0;
+  v.kdVx=fx*3.2;v.kdVz=fz*3.2;
+  _c.set(v.x,terrainH(v.x,v.z)+0.8,v.z);
+  spawnBurst(_c,18,1.8,2.0,0.7);
+  thud(0.08);rustle(0.12,0.45,950);villagerMurmur();
+  if(v.basket)v.basket.visible=false;
+  v.carry=0;
+  if(v.hp<=0){
+    v.faintT=14;v.fightT=0;v.fearT=0;
+    showBuildMsg(v.name+' desmaiou! Daqui a pouco acorda. A vila não gostou nada disso...',4800);
+  }else if(v.warrior||v.defender){
+    v.fightT=9;v.fearT=0;
+    showBuildMsg(v.name+' revidou! Guerreiro da vila não apanha quieto!',3800);
+  }else{
+    v.fearT=7;v.fightT=0;
+    showBuildMsg(v.name+' levou um susto e saiu correndo!',3400);
+  }
+  /* alarme: vizinho perto reage junto */
+  villagers.forEach(function(o){
+    if(o===v||o.sleeping||o.inside||o.faintT>0)return;
+    if(Math.hypot(o.x-v.x,o.z-v.z)>19)return;
+    if(o.warrior||o.defender){if(o.fightT<6)o.fightT=6;}
+    else if(o.fearT<5)o.fearT=5;
+    o.talkT=0;
+  });
+  if(villagerChat)endVillagerChat(14);
+  /* expedicao atacada: larga tudo e volta correndo para a vila */
+  if(v.patrol&&typeof H_expeditionAbort==='function')
+    H_expeditionAbort('ataque');
+  return true;
+}
+function damageVillagersNear(pos,fx,fz,amt,range){
+  var hit=false;
+  if(typeof villagers==='undefined')return false;
+  villagers.forEach(function(v){
+    if(v.sleeping||v.inside)return;
+    var d=Math.hypot(v.x-pos.x,v.z-pos.z);
+    if(d<range&&Math.abs(pos.y-terrainH(v.x,v.z))<3.2)
+      if(damageVillager(v,amt,fx,fz))hit=true;
+  });
+  /* Fagulha tambem sente o golpe: relincha de susto e dispara */
+  if(typeof cartRig!=='undefined'&&cartRig){
+    var sd=Math.hypot(cartRig.sqX-pos.x,cartRig.sqZ-pos.z);
+    if(sd<range&&cartRig.sqMode!=='stable'){
+      _c.set(cartRig.sqX,terrainH(cartRig.sqX,cartRig.sqZ)+0.9,cartRig.sqZ);
+      spawnBurst(_c,20,2.0,2.2,0.8);rustle(0.16,0.6,1500);
+      showBuildMsg('O Fagulha levou um susto e disparou com a carroça!',3800);
+      if(patrol&&typeof H_expeditionAbort==='function')
+        H_expeditionAbort('susto');
+      hit=true;
+    }
+  }
+  return hit;
+}
 function respawnAnimal(a){
   a.hp=a.maxHp;a.dead=false;a.deadT=0;a.hurtCd=0;a.angryT=0;a.panic=0;
+  a.hurtCount=0;a.scatterT=0;a.hideT=0;
   a.kdT=0;a.kdVx=0;a.kdVz=0;a.deadVx=0;a.deadVz=0;
   a.g.visible=true;
   a.g.rotation.set(a.baseRotX||0,a.heading||0,a.baseRotZ||0);
@@ -14717,7 +15081,7 @@ function updateAnimalCombat(dt){
         var reach=a.species==='cervo'?1.9:1.45;
         if(distP<reach&&Math.abs(player.pos.y-terrainH(a.x,a.z))<2&&a.atkCdA<=0){
           a.atkCdA=a.species==='cervo'?1.5:1.15;
-          damagePlayer(a.species==='cervo'?10:7,a.x,a.z);
+          damagePlayer(a.species==='cervo'?14:9,a.x,a.z);
           showBuildMsg(a.species==='cervo'?'Coice do cervo!':'Mordida da raposa!',2600);
         }
       }else a.angryT=0;
@@ -15354,10 +15718,39 @@ function H_avoidHouses(v){
 }
 function H_walkTo(v,x,z,speed,dt){
   var dx=x-v.x,dz=z-v.z,d=Math.hypot(dx,dz);
+  v.moveSpeed=d>0.35?speed:0;
   if(d>0.02){
-    v.heading=angleLerp(v.heading,Math.atan2(dx,dz),1-Math.exp(-6*dt));
+    /* desvia de tronco e parede em vez de atravessar */
+    var mx=dx/d,mz=dz/d,steerX=0,steerZ=0;
+    treesNear(v.x+mx*1.2,v.z+mz*1.2,function(t){
+      if(t.felled&&!t.lying)return;
+      var tx=t.x-v.x,tz=t.z-v.z,td=Math.hypot(tx,tz);
+      var rr=(t.r||0.6)+0.75;
+      if(td<rr+0.9&&td>0.01){
+        var ahead=(tx*mx+tz*mz)/td;
+        if(ahead>0.35){
+          var side=(tx*mz-tz*mx)>0?-1:1;
+          var push=(rr+0.9-td)*0.9*ahead;
+          steerX+=mz*side*push;steerZ+=-mx*side*push;
+        }
+      }
+    });
+    H_avoidCircles.forEach(function(c){
+      if(c.dyn&&v.patrol)return;
+      var tx=c.x-v.x,tz=c.z-v.z,td=Math.hypot(tx,tz);
+      if(td<c.r+0.8&&td>0.01){
+        var ahead=(tx*mx+tz*mz)/td;
+        if(ahead>0.3){
+          var side=(tx*mz-tz*mx)>0?-1:1;
+          var push=(c.r+0.8-td)*0.9*ahead;
+          steerX+=mz*side*push;steerZ+=-mx*side*push;
+        }
+      }
+    });
+    var gx=mx+steerX,gz=mz+steerZ,gl=Math.hypot(gx,gz)||1;
+    v.heading=angleLerp(v.heading,Math.atan2(gx,gz),1-Math.exp(-6*dt));
     var step=Math.min(d,speed*dt);
-    v.x+=dx/d*step; v.z+=dz/d*step;
+    v.x+=gx/gl*step; v.z+=gz/gl*step;
   }
   return d;
 }
@@ -16324,8 +16717,8 @@ function H_buildCart(){
     x:px,z:pz,heading:CART_PARK.yaw,phase:0,speedK:0,
     sqMode:'stable',sqX:bed.x,sqZ:bed.z,sqHeading:STABLE.yaw,
     sqPhase:0,sqSpeedK:0,sqSleepK:1,hitchK:0,sqBob:0,sqPath:null,sqWp:0,
-    collider:{x:px,z:pz,r:1.35,top:terrainH(px,pz)+1.9},
-    sqCollider:{x:bed.x,z:bed.z,r:0.75,top:terrainH(bed.x,bed.z)+1.6},
+    collider:{x:px,z:pz,r:1.35,dyn:true,top:terrainH(px,pz)+1.9},
+    sqCollider:{x:bed.x,z:bed.z,r:0.75,dyn:true,top:terrainH(bed.x,bed.z)+1.6},
     avoid:{x:px,z:pz,r:1.3,dyn:true}};
   colliders.push(rig.collider);
   colliders.push(rig.sqCollider);
@@ -16365,20 +16758,93 @@ function H_cartAlign(dt){
   rig.sqCollider.x=rig.sqX; rig.sqCollider.z=rig.sqZ;
   rig.sqCollider.top=sqY+1.6;
 }
+/* ---------- expedicao de coleta de verdade ----------
+   Tres aldeoes saem com a carroca vazia: o condutor montado no
+   Fagulha e dois a pe. A rota e escolhida onde tem arbusto de
+   frutinha e macieira de verdade; em cada parada eles descem,
+   procuram os arbustos, colhem com os bracinhos, enchem a
+   cestinha, levam ate a carroca e despejam dentro dela, fruta
+   por fruta, ate encher ou acabarem os arbustos da parada.
+   Perigo, noite ou ataque fazem a equipe largar tudo e voltar
+   correndo. A carga que volta e exatamente a que foi colhida. */
+var villageFood=0;
+var _depFx=[];
+function H_depositFx(fromX,fromY,fromZ){
+  var rig=cartRig;
+  var fx=Math.sin(rig.heading),fz=Math.cos(rig.heading);
+  var m=null;
+  for(var i=0;i<_depFx.length;i++)if(!_depFx[i].on){m=_depFx[i];break;}
+  if(!m){
+    if(_depFx.length>=10)return;
+    var cols=[0xd84a30,0xf28c3e,0x8a5a9e,0xf7d774];
+    var mesh=new THREE.Mesh(new THREE.SphereGeometry(0.11,9,7),
+      new THREE.MeshStandardMaterial({color:cols[_depFx.length%4],
+        roughness:0.5,flatShading:true}));
+    mesh.castShadow=false;scene.add(mesh);
+    m={mesh:mesh,on:false,t:0,from:new THREE.Vector3(),to:new THREE.Vector3()};
+    _depFx.push(m);
+  }
+  m.on=true;m.t=0;
+  m.from.set(fromX,fromY,fromZ);
+  m.to.set(rig.x+fx*0.1+rand(-0.25,0.25),
+    terrainH(rig.x,rig.z)+1.12,rig.z+fz*0.1+rand(-0.25,0.25));
+  m.mesh.visible=true;
+}
+function H_updateDepositFx(dt){
+  for(var i=0;i<_depFx.length;i++){
+    var m=_depFx[i];
+    if(!m.on)continue;
+    m.t+=dt/0.55;
+    var k=clamp(m.t,0,1);
+    m.mesh.position.lerpVectors(m.from,m.to,k);
+    m.mesh.position.y+=Math.sin(k*Math.PI)*0.55;
+    if(m.t>=1){
+      m.on=false;m.mesh.visible=false;
+      if(patrol&&patrol.cargo<patrol.capacity){
+        patrol.cargo++;
+        H_cartCargo(cartRig,patrol.cargo/patrol.capacity);
+        cartRig.ct.pile.position.y=0.05+0.05; /* pulinho da pilha */
+      }
+      rustle(0.05,0.3,1700);
+    }
+  }
+}
+function H_patrolLeg(fromX,fromZ,toX,toZ){
+  /* caminho em trechos com desviozinho natural, fugindo de lago */
+  var pts=[],dx=toX-fromX,dz=toZ-fromZ,dist=Math.hypot(dx,dz);
+  var n=Math.max(1,Math.round(dist/17));
+  var px=-dz/(dist||1),pz=dx/(dist||1);
+  for(var i=1;i<=n;i++){
+    var t=i/n;
+    var wob=(i<n)?Math.sin(t*5.1+fromX*0.01)*2.6:0;
+    var x=fromX+dx*t+px*wob,z=fromZ+dz*t+pz*wob;
+    if(lakeDist(x,z)<1.16){x+=px*7;z+=pz*7;}
+    if(lakeDist(x,z)<1.1){x-=px*14;z-=pz*14;}
+    pts.push({x:x,z:z});
+  }
+  return pts;
+}
+function H_bushesNear(x,z,r){
+  var out=[];
+  pickups.forEach(function(pk){
+    if(pk.kind==='food'&&pk.active&&!pk.berriesGone&&
+       Math.hypot(pk.x-x,pk.z-z)<r)out.push(pk);
+  });
+  return out;
+}
 function H_startPatrol(){
-  if(cartRig.sqMode!=='stable')return false; /* Fagulha ainda nao voltou pra caminha */
+  if(cartRig.sqMode!=='stable')return false;
   var free=villagers.filter(function(v){
     return !v.sleeping&&!v.inside&&!v.homeState&&!v.patrol&&
-      v.talkT<=0&&!v.chatPartner&&!v.elder&&
+      v.talkT<=0&&!v.chatPartner&&!v.elder&&v.faintT<=0&&
+      v.fearT<=0&&v.fightT<=0&&
       !(v.name==='Lili'&&life.musicSession);
   });
   if(free.length<3)return false;
-  /* embaralha e pega um grupinho de 3 */
   for(var i=free.length-1;i>0;i--){
     var j=Math.floor(Math.random()*(i+1)),tmp=free[i];free[i]=free[j];free[j]=tmp;
   }
   var members=free.slice(0,3);
-  /* o Tico e o condutor: vai montado no Fagulha segurando as redeas */
   var tico=null;
   free.forEach(function(v){ if(v.name==='Tico')tico=v; });
   if(tico){
@@ -16386,81 +16852,130 @@ function H_startPatrol(){
     members.unshift(tico);
     members=members.slice(0,3);
   }
-  /* rumo pra floresta, longe de lago e da caverna, saindo pelos
-     vaos entre as casinhas e o estabulo, sem atravessar parede */
-  var route=null,gather=null;
-  var houseAng=[-2.52,-0.745,2.63,0.588,-1.52,1.89,-0.157,-3.04,1.22,0.92];
-  for(var tries=0;tries<48&&!route;tries++){
-    var a=rand(0,Math.PI*2),dist=rand(40,49);
-    var blocked=false;
-    for(var hai=0;hai<houseAng.length;hai++){
-      var da=Math.atan2(Math.sin(a-houseAng[hai]),Math.cos(a-houseAng[hai]));
-      if(Math.abs(da)<0.36){blocked=true;break;}
-    }
-    if(blocked)continue;
-    var gx=VILLAGE.x+Math.cos(a)*dist,gz=VILLAGE.z+Math.sin(a)*dist;
-    var mx=VILLAGE.x+Math.cos(a)*dist*0.62,mz=VILLAGE.z+Math.sin(a)*dist*0.62;
-    if(Math.abs(gx)>205||Math.abs(gz)>205)continue;
-    if(lakeDist(gx,gz)<1.2||lakeDist(mx,mz)<1.14)continue;
-    if(Math.hypot(gx-CAVE.x,gz-CAVE.z)<20)continue;
-    var px2=-Math.sin(a),pz2=Math.cos(a),off=rand(-3,3);
-    route=[
-      {x:VILLAGE.x+Math.cos(a)*23.5,z:VILLAGE.z+Math.sin(a)*23.5},
-      {x:mx+px2*off,z:mz+pz2*off},
-      {x:gx,z:gz}
-    ];
-    gather={x:gx,z:gz};
+  /* um guerreiro a pe para proteger a coleta, se der */
+  if(!members[1].warrior&&!members[2].warrior){
+    var guard=null;
+    free.forEach(function(v){
+      if(!guard&&v.warrior&&members.indexOf(v)<0)guard=v;
+    });
+    if(guard)members[2]=guard;
   }
-  if(!route)return false;
-  /* a equipe busca o Fagulha no estabulo, coloca o arreio e os
-     varais, esvazia a carroca da colheita anterior e so entao sai */
+  /* escolhe o rumo com mais arbustos de verdade na floresta */
+  var bestDir=null,bestScore=-1,bestStops=null;
+  for(var tries=0;tries<26;tries++){
+    var a=rand(0,Math.PI*2);
+    var score=0,stops=[];
+    [40,64,88].forEach(function(dist){
+      var sx=VILLAGE.x+Math.cos(a)*dist+rand(-5,5);
+      var sz=VILLAGE.z+Math.sin(a)*dist+rand(-5,5);
+      if(Math.abs(sx)>202||Math.abs(sz)>202)return;
+      if(lakeDist(sx,sz)<1.2)return;
+      if(Math.hypot(sx-CAVE.x,sz-CAVE.z)<22)return;
+      var bushes=H_bushesNear(sx,sz,27);
+      var apples=0;
+      fruitTrees.forEach(function(ft){
+        if(!ft.felled&&ft.regrow<=0&&Math.hypot(ft.x-sx,ft.z-sz)<27)apples++;
+      });
+      if(bushes.length+apples>0){
+        /* parada no meio dos arbustos, nao no ponto sorteado */
+        var cx=sx,cz=sz;
+        if(bushes.length){
+          cx=0;cz=0;
+          bushes.forEach(function(b){cx+=b.x;cz+=b.z;});
+          cx/=bushes.length;cz/=bushes.length;
+          /* puxa um pouco para fora do meio do mato */
+          cx=lerp(cx,sx,0.35);cz=lerp(cz,sz,0.35);
+        }
+        if(lakeDist(cx,cz)>1.14){
+          stops.push({x:cx,z:cz});
+          score+=bushes.length+apples*1.6;
+        }
+      }
+    });
+    var exitX=VILLAGE.x+Math.cos(a)*23.5,exitZ=VILLAGE.z+Math.sin(a)*23.5;
+    if(lakeDist(exitX,exitZ)<1.12)continue;
+    if(stops.length&&score>bestScore){
+      bestScore=score;bestDir=a;bestStops=stops;
+    }
+  }
+  if(!bestStops)return false;
   var rig=cartRig;
   var hitched={x:rig.x+Math.sin(rig.heading)*2.17,
                z:rig.z+Math.cos(rig.heading)*2.17};
   rig.sqMode='fetch';
   rig.sqPath=[stableWorld(0.2,0.7),stableWorld(0.2,2.2),hitched];
   rig.sqWp=0;
-  patrol={members:members,phase:'fetch',wp:0,route:route,gather:gather,
-    gatherT:0,hurry:false,gathered:false,fetchT:30,hitchT:0,unhitchT:0,
-    returnRoute:[route[1],route[0],
-      {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}]};
+  patrol={members:members,phase:'fetch',wp:0,
+    dir:bestDir,stops:bestStops,stopIdx:0,
+    route:[],returnRoute:[],cargo:0,capacity:12,
+    forageT:0,leaving:false,leaveT:0,hurry:false,
+    fetchT:30,hitchT:0,unhitchT:0,alarmCd:0};
   members.forEach(function(v,idx){
     v.patrol=patrol; v.patrolSlot=idx; v.picking=false;
+    v.job=null;v.carry=0;v.rideState='ground';v.mountK=0;
+    v.patrolSpeedK=rand(0.92,1.1);v.pauseT=0;
     if(v.basket)v.basket.visible=false;
   });
   if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42)
-    showBuildMsg('A equipe da vila foi buscar o Fagulha no estábulo pra patrulha!',5200);
+    showBuildMsg('A equipe da vila foi buscar o Fagulha no estábulo para a expedição de coleta!',5200);
   return true;
 }
 function H_endPatrolMembers(){
   if(!patrol)return;
   patrol.members.forEach(function(v){
     v.patrol=null; v.picking=false; v.riding=false; v.rideY=0;
+    v.job=null;v.carry=0;v.depositing=false;v.rideState='ground';
     v.g.rotation.x=0; v.g.rotation.z=0;
     if(v.basket)v.basket.visible=false;
     v.state='idle'; v.t=rand(1,3.5);
   });
   patrol.members=[];
 }
-function H_cancelPatrol(){
-  /* perigo: aldeoes correm pra defender e o esquilo volta sozinho
-     com a carroca pra pracinha */
+function H_expeditionAbort(reason){
+  /* perigo, noite, ataque ou susto: larga a coleta e volta
+     correndo com o que ja esta na carroca */
   if(!patrol)return;
-  if(patrol.phase==='fetch'||patrol.phase==='hitch'||patrol.phase==='unhitch'){
-    /* ainda nao saiu (ou ja voltou): tira o arreio e o Fagulha
-       volta sozinho pra caminha do estabulo */
+  var P=patrol;
+  if(P.phase==='fetch'||P.phase==='hitch'){
     H_endPatrolMembers();
     patrol=null; patrolTimer=rand(60,110);
     H_sqGoHome(cartRig);
     return;
   }
-  H_endPatrolMembers();
-  var a=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
-  patrol.phase='return'; patrol.hurry=true; patrol.wp=0;
-  patrol.returnRoute=[
-    {x:VILLAGE.x+Math.sin(a)*23.5,z:VILLAGE.z+Math.cos(a)*23.5},
-    {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
+  if(P.phase==='unhitch'||P.phase==='return'&&P.hurry)return;
+  P.hurry=true;P.leaving=false;
+  P.members.forEach(function(v){
+    if(v.job&&v.job.ref&&v.job.ref.claimedBy===v)v.job.ref.claimedBy=null;
+    v.job=null;v.picking=false;v.depositing=false;
+    if(v.carry>0){v.carry=0;if(v.basket)v.basket.visible=false;}
+  });
+  var rig=cartRig;
+  var exitA=Math.atan2(rig.x-VILLAGE.x,rig.z-VILLAGE.z);
+  var exX=VILLAGE.x+Math.sin(exitA)*23.5,exZ=VILLAGE.z+Math.cos(exitA)*23.5;
+  P.returnRoute=H_patrolLeg(rig.x,rig.z,exX,exZ)
+    .concat(H_patrolLeg(exX,exZ,
+      VILLAGE.x+CART_PARK.dx,VILLAGE.z+CART_PARK.dz));
+  P.phase='return';P.wp=0;
+  if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<46){
+    var msg=reason==='noite'
+      ?'Escureceu! A expedição tá voltando correndo com a carroça.'
+      :(reason==='perigo'
+        ?'Perigo na floresta! A expedição largou a coleta e tá voltando correndo!'
+        :'A expedição se assustou e tá voltando correndo para a vila!');
+    showBuildMsg(msg,5200);
+  }
 }
+function H_cancelPatrol(){
+  if(!patrol)return;
+  if(patrol.phase==='fetch'||patrol.phase==='hitch'||patrol.phase==='unhitch'){
+    H_endPatrolMembers();
+    patrol=null; patrolTimer=rand(60,110);
+    H_sqGoHome(cartRig);
+    return;
+  }
+  H_expeditionAbort('vila');
+}
+
 function H_animateCartRig(dt){
   /* Fagulha trotando, arreio e cabresto acompanhando o corpinho,
      lanterninhas e bandeirinha balancando, pezinho sobe andando */
@@ -16486,7 +17001,8 @@ function H_animateCartRig(dt){
     -0.20*sl+Math.sin(t*1.6)*0.012*sl;
   rig.sqBob=Math.abs(Math.sin(trot))*0.03*sk;
   sq.bodyG.rotation.x=Math.sin(trot*2)*0.02*sk;
-  sq.head.rotation.x=Math.sin(trot+0.6)*0.07*sk+Math.sin(t*1.4)*0.03*(1-sl)+0.38*sl;
+  sq.head.rotation.x=Math.sin(trot+0.6)*0.07*sk+Math.sin(t*1.4)*0.03*(1-sl)+0.38*sl
+    +(rig.sqSniff?0.34+Math.sin(t*7)*0.05:0); /* farejando na parada */
   sq.head.rotation.y=(Math.sin(t*0.7)*0.14*(1-sk)+Math.sin(t*1.1)*0.05*sk)*(1-sl);
   sq.tail.rotation.x=Math.sin(t*2.2)*0.06+Math.sin(trot)*0.09*sk-0.3*sl;
   sq.tail.rotation.z=Math.sin(t*1.7)*0.07;
@@ -16510,10 +17026,85 @@ function H_animateCartRig(dt){
   ct.shafts.rotation.x=lerp(0.38,-0.02,rig.hitchK)-Math.abs(Math.sin(trot))*0.032*k;
   ct.stand.rotation.x+=((-1.25*rig.hitchK)-ct.stand.rotation.x)*(1-Math.exp(-dt*4));
 }
+function H_cartDrive(dt,route,P){
+  /* carroca andando: acelera e freia suave, vira com limite,
+     desvia de tronco e casinha, rodas e trote acompanham */
+  var rig=cartRig;
+  var target=route[Math.min(P.wp,route.length-1)];
+  var dx=target.x-rig.x,dz=target.z-rig.z,d=Math.hypot(dx,dz);
+  P.wpT=(P.wpT||0)+dt;
+  if(d<1.25||P.wpT>30){
+    P.wp++;P.wpT=0;
+    if(P.wp>=route.length)return true;
+    target=route[P.wp];dx=target.x-rig.x;dz=target.z-rig.z;
+    d=Math.hypot(dx,dz);
+  }
+  var want=Math.atan2(dx,dz);
+  /* desvio: tronco ou parede bem na frente empurra o rumo para o lado */
+  var fx=Math.sin(rig.heading),fz=Math.cos(rig.heading);
+  var steer=0;
+  treesNear(rig.x+fx*2.4,rig.z+fz*2.4,function(t){
+    if(t.felled&&!t.lying)return;
+    var tx=t.x-rig.x,tz=t.z-rig.z,td=Math.hypot(tx,tz);
+    if(td<4.4&&td>0.01){
+      var ahead=(tx*fx+tz*fz)/td;
+      if(ahead>0.45){
+        var side=(tx*fz-tz*fx)>0?-1:1;
+        steer+=side*(4.4-td)*0.34*ahead;
+      }
+    }
+  });
+  H_avoidCircles.forEach(function(c){
+    if(c.dyn)return;
+    var tx=c.x-rig.x,tz=c.z-rig.z,td=Math.hypot(tx,tz);
+    if(td<c.r+2.6&&td>0.01){
+      var ahead=(tx*fx+tz*fz)/td;
+      if(ahead>0.3)steer+=((tx*fz-tz*fx)>0?-1:1)*(c.r+2.6-td)*0.4*ahead;
+    }
+  });
+  want+=clamp(steer,-0.85,0.85);
+  var turn=H_angDiff(want,rig.heading);
+  var turnRate=1.55;
+  rig.heading+=clamp(turn,-turnRate*dt,turnRate*dt);
+  var topSpeed=P.hurry?3.15:2.05;
+  if(d<5)topSpeed*=0.62;
+  if(Math.abs(turn)>0.7)topSpeed*=0.55;
+  rig.speedCur=lerp(rig.speedCur||0,topSpeed,1-Math.exp(-1.7*dt));
+  var step=rig.speedCur*dt;
+  rig.x+=Math.sin(rig.heading)*step;
+  rig.z+=Math.cos(rig.heading)*step;
+  rig.speedK+=(clamp(rig.speedCur/2.05,0,1.5)-rig.speedK)*(1-Math.exp(-dt*3));
+  rig.sqSpeedK+=(clamp(rig.speedCur/2.05,0,1.5)-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+  rig.phase+=step*3.4;
+  rig.sqPhase=rig.phase;
+  rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
+  rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
+  rig.sqHeading=rig.heading;
+  rig.wheels.forEach(function(w){ w.rotation.x+=step/0.46; });
+  return false;
+}
+function H_patrolDanger(P){
+  /* lobo, urso ou javali bravo perto da equipe */
+  var rig=cartRig,found=null;
+  predatorList().forEach(function(pr){
+    if(pr.dead||found)return;
+    if(Math.hypot(pr.x-rig.x,pr.z-rig.z)<14)found=pr;
+    else P.members.forEach(function(v){
+      if(!found&&Math.hypot(pr.x-v.x,pr.z-v.z)<11)found=pr;
+    });
+  });
+  if(!found&&typeof newGround!=='undefined')newGround.forEach(function(a){
+    if(!found&&a.species==='javali'&&a.state==='chase'&&
+       Math.hypot(a.x-rig.x,a.z-rig.z)<12)found=a;
+  });
+  return found;
+}
 function H_updatePatrol(dt){
   var rig=cartRig;
+  H_updateDepositFx(dt);
   if(!patrol){
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    rig.speedCur=0;
     if(rig.sqMode==='home'){
       if(H_sqWalk(rig,dt,1.7))rig.sqMode='stable';
     }else{
@@ -16525,7 +17116,6 @@ function H_updatePatrol(dt){
   }
   var P=patrol;
   if(P.phase==='fetch'){
-    /* Fagulha vindo do estabulo ate a frente da carroca */
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
     P.fetchT-=dt;
     if(H_sqWalk(rig,dt,1.7)||P.fetchT<=0){
@@ -16542,178 +17132,476 @@ function H_updatePatrol(dt){
     return;
   }
   if(P.phase==='hitch'){
-    /* atrelando e esvaziando a carroca da colheita anterior */
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
     rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    /* esvazia a colheita anterior na pracinha: sai vazia */
     H_cartCargo(rig,Math.max(0,rig.loadP-dt*0.45));
     P.hitchT-=dt;
     if(P.hitchT<=0){
-      H_cartCargo(rig,0); /* sai vazia, volta cheia */
-      P.phase='out'; P.wp=0;
+      H_cartCargo(rig,0);P.cargo=0;
+      P.phase='out';P.stopIdx=0;P.wp=0;
+      var exitX=VILLAGE.x+Math.cos(P.dir)*23.5;
+      var exitZ=VILLAGE.z+Math.sin(P.dir)*23.5;
+      P.route=H_patrolLeg(rig.x,rig.z,exitX,exitZ)
+        .concat(H_patrolLeg(exitX,exitZ,P.stops[0].x,P.stops[0].z));
       if(started&&Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42)
-        showBuildMsg('Lá vai a patrulha da vila com a carroça do esquilo buscar frutas na floresta!',5200);
+        showBuildMsg('Lá vai a expedição com a carroça vazia buscar frutas na floresta!',5200);
     }
     H_animateCartRig(dt);
     H_cartAlign(dt);
     return;
   }
   if(P.phase==='unhitch'){
-    /* de volta: tira o arreio e o Fagulha volta pra caminha */
     rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
     rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
     P.unhitchT-=dt*(P.hurry?1.8:1);
     if(P.unhitchT<=0){
       H_endPatrolMembers();
-      patrol=null; patrolTimer=rand(110,180);
+      patrol=null; patrolTimer=rand(100,170);
       H_sqGoHome(rig);
     }
     H_animateCartRig(dt);
     H_cartAlign(dt);
     return;
   }
-  if(P.phase==='gather'){
-    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
-    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
-    P.gatherT-=dt;
-    /* a carga vai enchendo enquanto eles colhem e carregam */
-    if(P.gatherT<6.5)H_cartCargo(rig,Math.min(1,rig.loadP+dt*0.22));
-    if(P.gatherT<4.5&&!P.gathered){
-      P.gathered=true;
-      P.members.forEach(function(v){ if(v.basket)v.basket.visible=true; });
+  /* perigo durante a expedicao: guerreiro encara, equipe foge */
+  if(P.alarmCd>0)P.alarmCd-=dt;
+  if(!P.hurry&&P.alarmCd<=0){
+    var danger=H_patrolDanger(P);
+    if(danger){
+      P.alarmCd=6;
+      var guard=null;
+      P.members.forEach(function(v){if(v.warrior&&v.faintT<=0)guard=v;});
+      if(guard&&Math.hypot(danger.x-guard.x,danger.z-guard.z)<3.2){
+        guard.swingT=0.38;guard.atkCd=1;
+        var gx=danger.x-guard.x,gz=danger.z-guard.z,gd=Math.hypot(gx,gz)||1;
+        damageAnimal(danger,8,gx/gd,gz/gd,false);
+        if(!danger.dead){
+          danger.state='flee';danger.fleeT=3.4;danger.chaseT=0;
+          danger.tx=danger.x+gx/gd*16;danger.tz=danger.z+gz/gd*16;
+        }
+        showBuildMsg(guard.name+' espantou o bicho bravo da expedição!',4200);
+      }else{
+        H_expeditionAbort('perigo');
+        H_animateCartRig(dt);H_cartAlign(dt);
+        return;
+      }
     }
-    if(P.gatherT<=0){ P.phase='return'; P.wp=0; H_cartCargo(rig,1); }
+  }
+  if(P.phase==='forage'){
+    rig.speedK+=(0-rig.speedK)*(1-Math.exp(-dt*3));
+    rig.speedCur=lerp(rig.speedCur||0,0,1-Math.exp(-dt*3));
+    rig.sqSpeedK+=(0-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    P.forageT+=dt;
+    /* Fagulha esperando: fareja o chao, da passinhos, olha a equipe */
+    rig.sqSniff=1;
+    var hitchX=rig.x+Math.sin(rig.heading)*2.17;
+    var hitchZ=rig.z+Math.cos(rig.heading)*2.17;
+    if(!P.leaving){
+      rig.sqWanderT=(rig.sqWanderT||0)-dt;
+      if(rig.sqWanderT<=0){
+        rig.sqWanderT=rand(2.5,5.5);
+        var wa=rand(0,Math.PI*2),wr=rand(0.2,0.95);
+        rig.sqWanderX=hitchX+Math.cos(wa)*wr;
+        rig.sqWanderZ=hitchZ+Math.sin(wa)*wr;
+      }
+    }else{rig.sqWanderX=hitchX;rig.sqWanderZ=hitchZ;}
+    var swdx=(rig.sqWanderX||hitchX)-rig.sqX,swdz=(rig.sqWanderZ||hitchZ)-rig.sqZ;
+    var swd=Math.hypot(swdx,swdz);
+    if(swd>0.08){
+      rig.sqHeading=angleLerp(rig.sqHeading,Math.atan2(swdx,swdz),
+        1-Math.exp(-3*dt));
+      var sstep=Math.min(swd,0.55*dt);
+      rig.sqX+=swdx/swd*sstep;rig.sqZ+=swdz/swd*sstep;
+      rig.sqPhase+=sstep*3.4;rig.phase=rig.sqPhase;
+      rig.sqSpeedK+=(0.35-rig.sqSpeedK)*(1-Math.exp(-dt*3));
+    }
+    /* fim da parada: carroca cheia, arbustos acabaram ou demorou */
+    if(!P.leaving){
+      var busy=false,anyBush=false;
+      P.members.forEach(function(v){
+        if((v.faintT>0||v.fearT>0||v.fightT>0)&&v.job){
+          if(v.job.ref&&v.job.ref.claimedBy===v)v.job.ref.claimedBy=null;
+          v.job=null;v.picking=false;v.depositing=false;
+        }
+        if(v.faintT<=0&&v.job&&(v.job.state==='toBush'||v.job.state==='pick'||
+           v.job.state==='toCart'||v.job.state==='deposit'))busy=true;
+      });
+      if(H_bushesNear(rig.x,rig.z,27).length)anyBush=true;
+      fruitTrees.forEach(function(ft){
+        if(!ft.felled&&ft.regrow<=0&&
+           Math.hypot(ft.x-rig.x,ft.z-rig.z)<27)anyBush=true;
+      });
+      if(P.cargo>=P.capacity||(!busy&&!anyBush&&P.forageT>4)||P.forageT>100){
+        P.leaving=true;P.leaveT=0;
+        P.members.forEach(function(v){
+          if(v.job&&v.job.state==='toBush'){
+            if(v.job.ref&&v.job.ref.claimedBy===v)v.job.ref.claimedBy=null;
+            v.job=null;
+          }
+        });
+        if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<34)
+          showBuildMsg(P.cargo>=P.capacity
+            ?'A carroça encheu de frutas! Hora de voltar para a vila.'
+            :'Colheram o que tinha por aqui. A expedição segue caminho.',4600);
+      }
+    }else{
+      P.leaveT+=dt;
+      var driver=P.members[0];
+      var othersReady=true;
+      P.members.forEach(function(v,idx){
+        if(idx>0&&v.faintT<=0&&Math.hypot(v.x-rig.x,v.z-rig.z)>4.2)
+          othersReady=false;
+      });
+      var sqReady=Math.hypot(rig.sqX-hitchX,rig.sqZ-hitchZ)<0.35;
+      if(((driver.rideState==='riding'&&othersReady&&sqReady)||P.leaveT>14)){
+        rig.sqSniff=0;
+        P.stopIdx++;
+        if(P.cargo>=P.capacity||P.stopIdx>=P.stops.length){
+          /* volta para a vila passando perto das paradas */
+          var pts=[];
+          for(var si=P.stopIdx-1;si>=0;si--)pts.push(P.stops[si]);
+          var exitA=Math.atan2(rig.x-VILLAGE.x,rig.z-VILLAGE.z);
+          pts.push({x:VILLAGE.x+Math.sin(exitA)*23.5,
+                    z:VILLAGE.z+Math.cos(exitA)*23.5});
+          P.returnRoute=[];
+          var fromX=rig.x,fromZ=rig.z;
+          pts.forEach(function(pt){
+            P.returnRoute=P.returnRoute.concat(
+              H_patrolLeg(fromX,fromZ,pt.x,pt.z));
+            fromX=pt.x;fromZ=pt.z;
+          });
+          P.returnRoute=P.returnRoute.concat(H_patrolLeg(fromX,fromZ,
+            VILLAGE.x+CART_PARK.dx,VILLAGE.z+CART_PARK.dz));
+          P.phase='return';P.wp=0;P.leaving=false;
+        }else{
+          P.route=H_patrolLeg(rig.x,rig.z,
+            P.stops[P.stopIdx].x,P.stops[P.stopIdx].z);
+          P.phase='out';P.wp=0;P.leaving=false;
+        }
+      }
+    }
     H_animateCartRig(dt);
     H_cartAlign(dt);
     return;
   }
+  /* andando: para a proxima parada ou de volta para a pracinha */
+  rig.sqSniff=0;
   var route=P.phase==='out'?P.route:P.returnRoute;
-  var target=route[Math.min(P.wp,route.length-1)];
-  var dx=target.x-rig.x,dz=target.z-rig.z,d=Math.hypot(dx,dz);
-  var speed=P.hurry?2.75:1.9;
-  if(d<1.1){
-    P.wp++;
-    if(P.wp>=route.length){
-      if(P.phase==='out'){
-        P.phase='gather'; P.gatherT=9.5;
-        if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<30)
-          showBuildMsg('A patrulha achou um cantinho cheio de frutas. Colhendo...',4200);
-      }else{
-        /* chegou de volta na pracinha: desatrela o Fagulha, que
-           depois volta sozinho pra caminha do estabulo */
-        var hadMembers=P.members.length>0;
-        var leader=P.members[0];
-        rig.x=VILLAGE.x+CART_PARK.dx; rig.z=VILLAGE.z+CART_PARK.dz;
-        rig.heading=CART_PARK.yaw;
-        rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
-        rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
-        rig.sqHeading=rig.heading;
-        rig.sqMode='unhitching';
-        P.phase='unhitch'; P.unhitchT=2.2;
-        P.members.forEach(function(v){ v.riding=false; v.rideY=0; v.picking=false; });
-        if(hadMembers&&started&&
-           Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<42){
-          showBuildMsg('A patrulha voltou com a carroça cheia de frutas!',5200);
-          if(leader&&Math.hypot(player.pos.x-leader.x,player.pos.z-leader.z)<14){
-            _c.set(leader.x,terrainH(leader.x,leader.z)+1.0,leader.z);
-            flyItem('food',_c,2,0.4);
-          }
+  var arrived=H_cartDrive(dt,route,P);
+  if(arrived){
+    if(P.phase==='out'){
+      P.phase='forage';P.forageT=0;P.leaving=false;
+      P.members.forEach(function(v){v.job=null;});
+      if(started&&Math.hypot(player.pos.x-rig.x,player.pos.z-rig.z)<34)
+        showBuildMsg('A expedição parou num cantinho de arbustos. Colhendo frutinhas...',4600);
+    }else{
+      var hadMembers=P.members.length>0;
+      var leader=P.members[0];
+      rig.x=VILLAGE.x+CART_PARK.dx; rig.z=VILLAGE.z+CART_PARK.dz;
+      rig.heading=CART_PARK.yaw;rig.speedCur=0;
+      rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
+      rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
+      rig.sqHeading=rig.heading;
+      rig.sqMode='unhitching';
+      P.phase='unhitch'; P.unhitchT=2.2;
+      P.members.forEach(function(v){
+        v.riding=false;v.rideY=0;v.picking=false;v.rideState='ground';
+      });
+      villageFood+=P.cargo;
+      if(hadMembers&&started&&
+         Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)<46){
+        showBuildMsg(P.cargo>0
+          ?'A expedição voltou com '+P.cargo+' frutinhas na carroça! A vila agradece.'
+          :'A expedição voltou de carroça vazia dessa vez...',5600);
+        if(P.cargo>0&&leader&&
+           Math.hypot(player.pos.x-leader.x,player.pos.z-leader.z)<14){
+          _c.set(leader.x,terrainH(leader.x,leader.z)+1.0,leader.z);
+          flyItem('food',_c,2,0.4);
         }
       }
-      H_cartAlign(dt);
-      return;
     }
-    target=route[P.wp]; dx=target.x-rig.x; dz=target.z-rig.z; d=Math.hypot(dx,dz);
   }
-  rig.heading=angleLerp(rig.heading,Math.atan2(dx,dz),1-Math.exp(-2.2*dt));
-  var step=Math.min(d,speed*dt);
-  rig.x+=Math.sin(rig.heading)*step;
-  rig.z+=Math.cos(rig.heading)*step;
-  rig.speedK+=(1-rig.speedK)*(1-Math.exp(-dt*3));
-  rig.sqSpeedK+=(1-rig.sqSpeedK)*(1-Math.exp(-dt*3));
-  rig.phase+=step*3.4;
-  rig.sqPhase=rig.phase;
-  rig.sqX=rig.x+Math.sin(rig.heading)*2.17;
-  rig.sqZ=rig.z+Math.cos(rig.heading)*2.17;
-  rig.sqHeading=rig.heading;
-  rig.wheels.forEach(function(w){ w.rotation.x+=step/0.46; });
   H_animateCartRig(dt);
   H_cartAlign(dt);
 }
-/* cada aldeao da patrulha anda do ladinho da carroca; na colheita,
-   espalha em volta e colhe frutinhas com os bracinhos */
+
+function H_claimBush(v,P){
+  /* procura o arbusto (ou macieira) mais perto que ninguem pegou */
+  var rig=cartRig,best=null,bestD=27;
+  pickups.forEach(function(pk){
+    if(pk.kind!=='food'||!pk.active||pk.berriesGone)return;
+    if(pk.claimedBy&&pk.claimedBy!==v&&pk.claimedBy.patrol===P)return;
+    var d=Math.hypot(pk.x-rig.x,pk.z-rig.z);
+    if(d<bestD){bestD=d;best={kind:'bush',ref:pk,x:pk.x,z:pk.z};}
+  });
+  fruitTrees.forEach(function(ft){
+    if(ft.felled||ft.regrow>0)return;
+    if(ft.claimedBy&&ft.claimedBy!==v&&ft.claimedBy.patrol===P)return;
+    var d=Math.hypot(ft.x-rig.x,ft.z-rig.z);
+    if(d<bestD){bestD=d;best={kind:'apple',ref:ft,x:ft.x,z:ft.z};}
+  });
+  if(best)best.ref.claimedBy=v;
+  return best;
+}
 function H_patrolMove(v,dt){
   var P=v.patrol;
   if(!P)return false;
+  var rig=cartRig;
+  var walkSp=(2.35*v.scale+0.25)*(v.patrolSpeedK||1);
+  var runSp=(3.5*v.scale+0.3)*(v.patrolSpeedK||1);
   if(P.phase==='fetch'||P.phase==='hitch'||P.phase==='unhitch'){
-    /* equipe buscando o Fagulha, atrelando ou desatrelando:
-       condutor espera no portaozinho e depois fica do ladinho
-       dele; os outros dois mexem no arreio e nos varais */
-    v.riding=false; v.rideY=0;
+    v.riding=false; v.rideY=0; v.rideState='ground';
     var tx,tz;
     if(v.patrolSlot===0&&P.phase==='fetch'){
       var gp=stableWorld(0.2,2.35); tx=gp.x; tz=gp.z;
     }else if(v.patrolSlot===0){
-      tx=cartRig.sqX+Math.cos(cartRig.sqHeading)*1.0;
-      tz=cartRig.sqZ-Math.sin(cartRig.sqHeading)*1.0;
+      tx=rig.sqX+Math.cos(rig.sqHeading)*1.0;
+      tz=rig.sqZ-Math.sin(rig.sqHeading)*1.0;
     }else{
       var sd=v.patrolSlot===1?1:-1;
-      var cfx=Math.sin(cartRig.heading),cfz=Math.cos(cartRig.heading);
-      var crx=Math.cos(cartRig.heading),crz=-Math.sin(cartRig.heading);
-      tx=cartRig.x+crx*1.15*sd+cfx*1.6;
-      tz=cartRig.z+crz*1.15*sd+cfz*1.6;
+      var cfx=Math.sin(rig.heading),cfz=Math.cos(rig.heading);
+      var crx=Math.cos(rig.heading),crz=-Math.sin(rig.heading);
+      tx=rig.x+crx*1.15*sd+cfx*1.6;
+      tz=rig.z+crz*1.15*sd+cfz*1.6;
     }
-    var dd0=H_walkTo(v,tx,tz,2.6*v.scale+0.3,dt);
+    var dd0=H_walkTo(v,tx,tz,runSp,dt);
     v.picking=P.phase!=='fetch'&&v.patrolSlot>0&&dd0<0.45;
     if(dd0<0.45)
       v.heading=angleLerp(v.heading,
-        Math.atan2(cartRig.sqX-v.x,cartRig.sqZ-v.z),1-Math.exp(-5*dt));
+        Math.atan2(rig.sqX-v.x,rig.sqZ-v.z),1-Math.exp(-5*dt));
     return dd0>0.35;
   }
-  if(P.phase==='gather'){
-    v.riding=false; v.rideY=0;
-    var ga=v.patrolSlot/3*Math.PI*2+0.7;
-    var gx=P.gather.x+Math.cos(ga)*2.6,gz=P.gather.z+Math.sin(ga)*2.6;
-    var d=H_walkTo(v,gx,gz,2.0*v.scale+0.3,dt);
-    if(d<0.4){
-      v.picking=true;
-      v.heading=angleLerp(v.heading,ga+Math.PI/2,1-Math.exp(-4*dt));
-      v.g.rotation.x=0.16+Math.sin(elapsed*3.4+v.phase)*0.07;
+  if(P.phase==='forage'){
+    /* condutor desce do Fagulha com animacao e colhe junto */
+    if(v.patrolSlot===0&&v.rideState!=='ground'){
+      return H_dismountStep(v,dt);
+    }
+    v.riding=false;v.rideY=0;
+    if(P.leaving&&(!v.job||v.job.state==='wait')){
+      /* fim da parada: condutor monta, os outros esperam do lado */
+      if(v.patrolSlot===0)return H_mountStep(v,dt);
+      var wsd=v.patrolSlot===1?1:-1;
+      var wfx=Math.sin(rig.heading),wfz=Math.cos(rig.heading);
+      var wrx=Math.cos(rig.heading),wrz=-Math.sin(rig.heading);
+      var wx=rig.x+wrx*1.3*wsd+wfx*0.6,wz=rig.z+wrz*1.3*wsd+wfz*0.6;
+      var wd=H_walkTo(v,wx,wz,runSp,dt);
+      v.picking=false;
+      if(wd<0.4)v.heading=angleLerp(v.heading,
+        Math.atan2(rig.x-v.x,rig.z-v.z),1-Math.exp(-4*dt));
+      return wd>0.35;
+    }
+    if(v.pauseT>0){ /* respiro organico entre uma coleta e outra */
+      v.pauseT-=dt;v.picking=false;
+      v.heading+=Math.sin(elapsed*0.8+v.phase)*0.35*dt;
       return false;
     }
-    v.picking=false; v.g.rotation.x=0;
-    return true;
+    if(!v.job){
+      var claim=(P.leaving||P.cargo>=P.capacity-1)?null:H_claimBush(v,P);
+      if(claim)v.job={state:'toBush',kind:claim.kind,ref:claim.ref,
+        x:claim.x,z:claim.z,t:0};
+      else{v.job={state:'wait',t:rand(0.8,1.6)};return false;}
+    }
+    var job=v.job;
+    if(job.state==='wait'){
+      job.t-=dt;v.picking=false;
+      v.heading+=Math.sin(elapsed*0.7+v.phase)*0.3*dt;
+      if(job.t<=0)v.job=null;
+      return false;
+    }
+    if(job.state==='toBush'){
+      job.t+=dt;
+      if(job.t>16){ /* caminho bloqueado: solta e procura outro */
+        if(job.ref&&job.ref.claimedBy===v)job.ref.claimedBy=null;
+        v.job=null;v.pauseT=rand(0.5,1.2);return false;
+      }
+      /* para na beirinha do arbusto, do lado da carroca */
+      var bdx=rig.x-job.x,bdz=rig.z-job.z,bd=Math.hypot(bdx,bdz)||1;
+      var stand=job.kind==='apple'?1.7:1.0;
+      var sx=job.x+bdx/bd*stand,sz=job.z+bdz/bd*stand;
+      var wob=Math.sin(elapsed*0.9+v.phase)*0.3;
+      var d1=H_walkTo(v,sx-bdz/bd*wob,sz+bdx/bd*wob,walkSp,dt);
+      v.picking=false;
+      if(d1<0.38){
+        job.state='pick';job.t=rand(2.3,3.5)*(v.patrolSpeedK||1);
+        v.heading=Math.atan2(job.x-v.x,job.z-v.z);
+      }
+      return d1>0.35;
+    }
+    if(job.state==='pick'){
+      v.picking=true;
+      v.heading=angleLerp(v.heading,
+        Math.atan2(job.x-v.x,job.z-v.z),1-Math.exp(-6*dt));
+      v.g.rotation.x=0.18+Math.sin(elapsed*3.6+v.phase)*0.08;
+      /* arbusto balanca com a colheita */
+      if(job.kind==='bush'&&job.ref.g){
+        var bs=1+Math.sin(elapsed*13+v.phase)*0.045;
+        job.ref.g.scale.set(bs,2-bs>1.06?1.06:2-bs,bs);
+      }
+      if(Math.random()<dt*1.4){
+        _c.set(job.x,terrainH(job.x,job.z)+0.85,job.z);
+        spawnBurst(_c,5,0.8,1.0,0.4);
+        if(Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<20)
+          rustle(0.05,0.4,1600);
+      }
+      job.t-=dt;
+      if(job.t<=0){
+        v.picking=false;v.g.rotation.x=0;
+        if(job.kind==='bush'){
+          job.ref.berriesGone=true;job.ref.timer=rand(85,150);
+          job.ref.claimedBy=null;
+          if(job.ref.g.userData.berries)
+            job.ref.g.userData.berries.visible=false;
+          job.ref.halo.visible=false;job.ref.ring.visible=false;
+          if(job.ref.g)job.ref.g.scale.setScalar(1);
+          v.carry=2;
+        }else{
+          job.ref.regrow=70;job.ref.claimedBy=null;
+          if(job.ref.g&&job.ref.g.userData.apples)
+            job.ref.g.userData.apples.forEach(function(a){
+              a.scale.setScalar(0.3);});
+          v.carry=3;
+        }
+        if(v.basket)v.basket.visible=true;
+        job.state='toCart';job.t=0;
+        if(Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<22)
+          showBuildMsg(v.name+' encheu a cestinha e tá levando para a carroça!',3600);
+      }
+      return false;
+    }
+    if(job.state==='toCart'){
+      job.t+=dt;
+      var csd=v.patrolSlot===1?-1:1;
+      var cfx2=Math.sin(rig.heading),cfz2=Math.cos(rig.heading);
+      var crx2=Math.cos(rig.heading),crz2=-Math.sin(rig.heading);
+      var cx2=rig.x+crx2*1.3*csd-cfx2*0.15;
+      var cz2=rig.z+crz2*1.3*csd-cfz2*0.15;
+      var d2=H_walkTo(v,cx2,cz2,walkSp*1.08,dt);
+      if(d2<0.42||(job.t>16&&d2<2.4)){
+        job.state='deposit';job.t=1.15;job.launched=0;
+        v.heading=Math.atan2(rig.x-v.x,rig.z-v.z);
+      }
+      return d2>0.38;
+    }
+    if(job.state==='deposit'){
+      v.depositing=true;
+      v.heading=angleLerp(v.heading,
+        Math.atan2(rig.x-v.x,rig.z-v.z),1-Math.exp(-6*dt));
+      job.t-=dt;
+      /* frutinhas voam da cestinha para dentro da carroca */
+      var shouldLaunch=v.carry-Math.ceil(Math.max(job.t,0)/1.15*v.carry);
+      while(job.launched<shouldLaunch&&job.launched<v.carry){
+        H_depositFx(v.x+Math.sin(v.heading)*0.4,
+          terrainH(v.x,v.z)+0.95*v.scale,
+          v.z+Math.cos(v.heading)*0.4);
+        job.launched++;
+      }
+      if(job.t<=0){
+        while(job.launched<v.carry){
+          H_depositFx(v.x,terrainH(v.x,v.z)+0.95*v.scale,v.z);
+          job.launched++;
+        }
+        v.carry=0;v.depositing=false;
+        if(v.basket)v.basket.visible=false;
+        v.job=null;v.pauseT=rand(0.4,1.9);
+        if(Math.random()<0.3&&
+           Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<18)
+          villagerMurmur();
+      }
+      return false;
+    }
+    return false;
   }
+  /* viajando: condutor montado, os outros a pe do ladinho */
   v.picking=false; v.g.rotation.x=0;
   if(v.patrolSlot===0){
-    /* condutor montado no Fagulha, segurando as redeas */
-    var sfx=Math.sin(cartRig.sqHeading),sfz=Math.cos(cartRig.sqHeading);
-    var saddleX=cartRig.sqX+sfx*0.06,saddleZ=cartRig.sqZ+sfz*0.06;
-    if(cartRig.sqMode!=='hitched'){
-      v.riding=false; v.rideY=0;
-      return H_walkTo(v,saddleX,saddleZ,3.4*v.scale+0.4,dt)>0.3;
+    if(v.rideState==='riding'){
+      var sfx=Math.sin(rig.sqHeading),sfz=Math.cos(rig.sqHeading);
+      v.riding=true;
+      v.x=rig.sqX+sfx*0.06; v.z=rig.sqZ+sfz*0.06;
+      v.heading=rig.sqHeading;
+      v.rideY=0.86+rig.sq.bodyG.position.y*0.9;
+      if(v.basket)v.basket.visible=false;
+      return true;
     }
-    if(!v.riding&&Math.hypot(saddleX-v.x,saddleZ-v.z)>0.55){
-      v.rideY=0;
-      return H_walkTo(v,saddleX,saddleZ,3.4*v.scale+0.4,dt)>0.3;
-    }
-    v.riding=true;
-    v.x=saddleX; v.z=saddleZ; v.heading=cartRig.sqHeading;
-    v.rideY=0.86+cartRig.sq.bodyG.position.y*0.9;
-    if(v.basket)v.basket.visible=false;
-    return true;
+    return H_mountStep(v,dt);
   }
-  v.riding=false; v.rideY=0;
+  v.riding=false; v.rideY=0; v.rideState='ground';
   var slots=[[1.1,1.5],[-1.15,-0.15],[1.15,-1.5]];
   var slot=slots[v.patrolSlot%3];
-  var fx=Math.sin(cartRig.heading),fz=Math.cos(cartRig.heading);
-  var rx=Math.cos(cartRig.heading),rz=-Math.sin(cartRig.heading);
-  var tx=cartRig.x+rx*slot[0]+fx*slot[1];
-  var tz=cartRig.z+rz*slot[0]+fz*slot[1];
-  var dist=Math.hypot(tx-v.x,tz-v.z);
-  var speed=(dist>3.2?3.5:2.35)*v.scale+0.25;
-  if(P.hurry)speed*=1.25;
-  var dd=H_walkTo(v,tx,tz,speed,dt);
+  var fx=Math.sin(rig.heading),fz=Math.cos(rig.heading);
+  var rx=Math.cos(rig.heading),rz=-Math.sin(rig.heading);
+  var tx2=rig.x+rx*slot[0]+fx*slot[1];
+  var tz2=rig.z+rz*slot[0]+fz*slot[1];
+  var dist=Math.hypot(tx2-v.x,tz2-v.z);
+  var speed=(dist>3.4?runSp:walkSp*1.12);
+  if(P.hurry)speed*=1.3;
+  var dd=H_walkTo(v,tx2,tz2,speed,dt);
   return dd>0.3;
+}
+function H_mountStep(v,dt){
+  /* sobe no Fagulha pelo ladinho, com pulinho e maozinhas firmes */
+  var rig=cartRig;
+  var sfx=Math.sin(rig.sqHeading),sfz=Math.cos(rig.sqHeading);
+  var sideX=rig.sqX+sfz*0.95,sideZ=rig.sqZ-sfx*0.95;
+  if(v.rideState==='ground'){
+    var d=H_walkTo(v,sideX,sideZ,
+      (v.patrol&&v.patrol.hurry?4.8:3.4)*v.scale+0.4,dt);
+    v.riding=false;v.rideY=0;
+    if(d<0.42){
+      v.rideState='mounting';v.mountK=0;
+      v.mountFromX=v.x;v.mountFromZ=v.z;
+    }
+    return d>0.35;
+  }
+  if(v.rideState==='mounting'){
+    v.mountK+=dt/0.85;
+    var k=clamp(v.mountK,0,1),ease=k*k*(3-2*k);
+    var saddleX=rig.sqX+sfx*0.06,saddleZ=rig.sqZ+sfz*0.06;
+    v.x=lerp(v.mountFromX,saddleX,ease);
+    v.z=lerp(v.mountFromZ,saddleZ,ease);
+    v.heading=angleLerp(v.heading,rig.sqHeading,1-Math.exp(-7*dt));
+    v.rideY=ease*0.86+Math.sin(k*Math.PI)*0.34;
+    v.mounting=true;
+    if(k>=1){
+      v.rideState='riding';v.riding=true;v.mounting=false;
+      v.rideY=0.86;
+    }
+    return true;
+  }
+  v.riding=true;
+  v.x=rig.sqX+sfx*0.06;v.z=rig.sqZ+sfz*0.06;
+  v.heading=rig.sqHeading;
+  v.rideY=0.86+rig.sq.bodyG.position.y*0.9;
+  return true;
+}
+function H_dismountStep(v,dt){
+  /* desce escorregando pelo ladinho e pousa no chao */
+  var rig=cartRig;
+  var sfx=Math.sin(rig.sqHeading),sfz=Math.cos(rig.sqHeading);
+  if(v.rideState==='riding'){
+    v.rideState='dismounting';v.mountK=0;
+    v.mountFromX=v.x;v.mountFromZ=v.z;
+  }
+  if(v.rideState==='dismounting'){
+    v.mountK+=dt/0.8;
+    var k=clamp(v.mountK,0,1),ease=k*k*(3-2*k);
+    var landX=rig.sqX+sfz*1.05,landZ=rig.sqZ-sfx*1.05;
+    v.x=lerp(v.mountFromX,landX,ease);
+    v.z=lerp(v.mountFromZ,landZ,ease);
+    v.heading=angleLerp(v.heading,rig.sqHeading,1-Math.exp(-7*dt));
+    v.rideY=(1-ease)*0.86+Math.sin(k*Math.PI)*0.22;
+    v.mounting=true;v.riding=k<0.35;
+    if(k>=1){
+      v.rideState='ground';v.riding=false;v.mounting=false;v.rideY=0;
+      _c.set(v.x,terrainH(v.x,v.z)+0.25,v.z);
+      spawnBurst(_c,10,1.0,1.0,0.5);
+      rustle(0.06,0.4,1400);
+    }
+    return true;
+  }
+  v.rideState='ground';v.riding=false;v.rideY=0;
+  return false;
 }
 
 /* ---------- vila dos aldeoes cogumelo ----------
@@ -16757,6 +17645,7 @@ var _talkV=new THREE.Vector3();
     blob.rotation.x=-Math.PI/2;blob.renderOrder=1;scene.add(blob);
     var v={g:g,name:def.name,lines:def.lines,lineI:0,
       chatLines:def.chat||[],replyLines:def.reply||[],elder:!!def.elder,defender:!!def.defender,
+      warrior:!!def.warrior,hp:60,hurtCd:0,faintT:0,fearT:0,fightT:0,kdVx:0,kdVz:0,
       x:x,z:z,homeX:x,homeZ:z,tx:x,tz:z,heading:rand(0,6.28),
       state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:s,
       legL:p.legs[0].hip,legR:p.legs[1].hip,armL:armL,armR:armR,
@@ -17205,9 +18094,55 @@ function updateVillagers(dt){
     if(v.swingT>0)v.swingT-=dt;
     var dxP=player.pos.x-v.x,dzP=player.pos.z-v.z;
     var distP=Math.hypot(dxP,dzP);
-    if(!v.sleeping&&!v.inside&&distP<nd){nd=distP;nearest=v;}
+    if(!v.sleeping&&!v.inside&&!v.patrol&&distP<nd){nd=distP;nearest=v;}
     var moving=false,defending=false;
-    if(threat&&v.defender&&!v.sleeping&&!v.inside&&!v.homeState){
+    if(v.hurtCd>0)v.hurtCd-=dt;
+    if(v.hp<60&&v.faintT<=0)v.hp=Math.min(60,v.hp+dt*1.1);
+    /* empurrao do golpe desliza e para */
+    if(Math.abs(v.kdVx)>0.04||Math.abs(v.kdVz)>0.04){
+      v.x+=v.kdVx*dt;v.z+=v.kdVz*dt;
+      var kdDamp=Math.exp(-4.5*dt);v.kdVx*=kdDamp;v.kdVz*=kdDamp;
+    }
+    if(v.faintT>0){
+      /* desmaiado deitadinho, respirando; acorda com medo */
+      v.faintT-=dt;
+      if(v.faintT<=0){v.hp=42;v.fearT=8;v.g.rotation.x=0;
+        showBuildMsg(v.name+' acordou, meio tonto, e saiu de perto de você.',4200);}
+    }else if(v.fightT>0&&!v.sleeping&&!v.inside&&!v.homeState){
+      /* guerreiro revidando: corre atras e bate de volta */
+      v.fightT-=dt;defending=true;v.talkT=0;v.state='fight';
+      v.heading=angleLerp(v.heading,Math.atan2(dxP,dzP),1-Math.exp(-8*dt));
+      if(state!=='normal'||respawning||distP>19)v.fightT=0;
+      else if(distP>1.55){
+        var fSp=3.6*v.scale;
+        v.x+=Math.sin(v.heading)*fSp*dt;
+        v.z+=Math.cos(v.heading)*fSp*dt;
+        moving=true;
+      }else if(v.atkCd<=0){
+        v.atkCd=rand(0.8,1.1);v.swingT=0.38;
+        damagePlayer(v.staff?9:6,v.x,v.z);
+        showBuildMsg(v.staff?'Cajadada do '+v.name+'!':v.name+' te acertou de volta!',2800);
+      }
+    }else if(v.fearT>0&&!v.sleeping&&!v.inside&&!v.homeState){
+      /* com medo: corre para casa (ou para longe, se estiver na floresta) */
+      v.fearT-=dt;v.talkT=0;v.state='flee';
+      var fleeTx,fleeTz;
+      if(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z)<60){
+        fleeTx=v.home?v.home.outX:v.homeX;
+        fleeTz=v.home?v.home.outZ:v.homeZ;
+      }else{
+        fleeTx=v.x-dxP/(distP||1)*14;fleeTz=v.z-dzP/(distP||1)*14;
+      }
+      var fdx=fleeTx-v.x,fdz=fleeTz-v.z,fDist=Math.hypot(fdx,fdz);
+      if(fDist>0.7){
+        v.heading=angleLerp(v.heading,Math.atan2(fdx,fdz),1-Math.exp(-7*dt));
+        v.x+=Math.sin(v.heading)*3.1*v.scale*dt;
+        v.z+=Math.cos(v.heading)*3.1*v.scale*dt;
+        moving=true;
+      }else if(v.home&&!v.patrol&&nightW<0.55){
+        v.homeState='toDoor';v.homeSleep=false;v.fearT=0;
+      }
+    }else if(threat&&v.defender&&!v.sleeping&&!v.inside&&!v.homeState){
       /* homem adulto: corre para cima do bicho e bate (o Vo, de cajado) */
       defending=true;v.talkT=0;v.state='defend';
       var dxT=threat.x-v.x,dzT=threat.z-v.z,distT=Math.hypot(dxT,dzT);
@@ -17300,12 +18235,20 @@ function updateVillagers(dt){
       }
     }
     if(!v.homeState||v.homeState==='toDoor')H_avoidHouses(v);
-    v.phase+=dt*(moving?(defending?11.5:7.5):1.6);
+    var realSpeed=0;
+    if(v.lastX!==undefined&&dt>0)
+      realSpeed=Math.hypot(v.x-v.lastX,v.z-v.lastZ)/dt;
+    v.lastX=v.x;v.lastZ=v.z;
+    v.phase+=dt*(moving?clamp(4.5+realSpeed*2.3,5.5,13):1.6);
     var bob=moving?Math.abs(Math.sin(v.phase))*(defending?0.085:0.05)
       :Math.sin(elapsed*1.8+v.phase)*0.012;
     var hop=v.talkT>3.7?Math.sin((4.2-v.talkT)/0.5*Math.PI)*0.09:0;
     if(v.chatSpeaking)hop+=Math.abs(Math.sin(elapsed*5+v.phase))*0.03;
-    v.g.position.set(v.x,terrainH(v.x,v.z)+bob+hop+(v.rideY||0),v.z);
+    v.g.position.set(v.x,terrainH(v.x,v.z)+bob+hop+(v.rideY||0)
+      +(v.faintT>0?0.22:0),v.z);
+    if(v.faintT>0)v.g.rotation.x=lerp(v.g.rotation.x,-1.32,1-Math.exp(-6*dt));
+    else if(!v.picking)v.g.rotation.x=lerp(v.g.rotation.x,
+      moving&&defending?0.14:0,1-Math.exp(-6*dt));
     /* contrarrotacao no passinho: ombros contra as perninhas */
     v.g.rotation.y=v.heading+(moving?Math.sin(v.phase)*0.09:0);
     if(v.blob)v.blob.position.set(v.x,terrainH(v.x,v.z)+0.04,v.z);
@@ -17331,7 +18274,21 @@ function updateVillagers(dt){
       v.armR.rotation.x=lerp(-2.5+swing*0.3,-0.35,hitK);
       v.armL.rotation.x=lerp(-2.1-swing*0.3,-0.7,hitK);
       v.armL.rotation.z=-0.35;v.armR.rotation.z=0.35;
-    }else if(v.picking){ /* colhendo frutinhas na patrulha */
+    }else if(v.mounting){ /* subindo ou descendo do Fagulha */
+      v.armL.rotation.x=-1.7;v.armR.rotation.x=-1.7;
+      v.armL.rotation.z=0.25;v.armR.rotation.z=-0.25;
+      v.legL.rotation.set(-0.7,0,-0.55);
+      v.legR.rotation.set(-0.25,0,0.55);
+    }else if(v.depositing){ /* despejando a cestinha na carroca */
+      var depK=Math.sin(clamp(1-(v.job?v.job.t:0)/1.15,0,1)*Math.PI);
+      v.armL.rotation.x=-1.15-depK*0.85;
+      v.armR.rotation.x=-1.15-depK*0.85;
+      v.armL.rotation.z=0.3;v.armR.rotation.z=-0.3;
+    }else if(v.carry>0){ /* carregando a cestinha cheia com as duas maozinhas */
+      v.armL.rotation.x=-0.92+Math.sin(v.phase)*0.07;
+      v.armR.rotation.x=-0.92-Math.sin(v.phase)*0.07;
+      v.armL.rotation.z=0.42;v.armR.rotation.z=-0.42;
+    }else if(v.picking){ /* colhendo frutinhas no arbusto */
       v.armL.rotation.x=-0.95+Math.sin(elapsed*7+v.phase)*0.55;
       v.armR.rotation.x=-0.95+Math.sin(elapsed*7+v.phase+Math.PI)*0.55;
       v.armL.rotation.z=0.35;v.armR.rotation.z=-0.35;
@@ -17392,7 +18349,7 @@ function makeBoar(x,z,scale){
     homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:scale,
     chaseT:0,warnT:0,atkCd:0};
-  newGround.push(a);registerAnimal(a,'javali','javali',98,{barY:1.55,drop:2});
+  newGround.push(a);registerAnimal(a,'javali','javali',80,{barY:1.55,drop:2});
   A_register(p,a,{});
 }
 makeBoar(34,34,1.05);makeBoar(-38,-2,1.15);makeBoar(96,-40,1.0);makeBoar(-104,84,1.1);
@@ -17404,7 +18361,7 @@ function makeArmadillo(x,z){
   var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
     homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(1,4),phase:rand(0,6.28),scale:1,panic:0};
-  newGround.push(a);registerAnimal(a,'tatu','tatu',46,{barY:1.0});
+  newGround.push(a);registerAnimal(a,'tatu','tatu',40,{barY:1.0});
   A_register(p,a,{wag:true});
 }
 makeArmadillo(-20,38);makeArmadillo(44,8);makeArmadillo(-70,-60);makeArmadillo(120,60);
@@ -17417,7 +18374,7 @@ function makeSquirrel(x,z,tint){
   var a={g:g,head:A_wrap(p.head),legs:A_legs(p),tail:A_wrap(p.tail),
     homeX:x,homeZ:z,x:x,z:z,tx:x,tz:z,
     heading:rand(0,6.28),state:'idle',t:rand(0.5,3),phase:rand(0,6.28),scale:1,panic:0,hop:0};
-  newGround.push(a);registerAnimal(a,'esquilo','esquilo',18,{barY:1.0});
+  newGround.push(a);registerAnimal(a,'esquilo','esquilo',14,{barY:1.0});
   A_register(p,a,{earFlick:true});
 }
 makeSquirrel(-7,10,0xb85e28);makeSquirrel(11,2,0x9a6a3a);makeSquirrel(-14,-12,0xc47a35);
@@ -17430,7 +18387,7 @@ function makeBat(cx,cz,height){
   g.scale.setScalar(0.42); scene.add(g);
   var a={g:g,wings:A_wings(p),cx:cx,cz:cz,height:height,radius:rand(9,16),
     angle:rand(0,6.28),phase:rand(0,6.28),speed:rand(0.35,0.55)*(Math.random()<0.5?-1:1)};
-  newBats.push(a);registerAnimal(a,'morcego','morcego',14,{barY:0.7,flying:true,drop:0});
+  newBats.push(a);registerAnimal(a,'morcego','morcego',10,{barY:0.7,flying:true,drop:0});
   A_register(p,a,{earFlick:true});
 }
 makeBat(-40,-18,7);makeBat(-96,-150,8);makeBat(144,86,7);makeBat(2,-45,9);makeBat(-84,56,8);
@@ -17444,7 +18401,7 @@ function makeFish(lake,tint){
   var a={g:g,tail:A_wrap(p.tail),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.3,0.72),speed:rand(0.14,0.3)*(Math.random()<0.5?-1:1),
     jumpCd:rand(2,9),jumpT:-1,x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
-  newAquatic.push(a);registerAnimal(a,'peixe','peixe',12,{barY:0.75,aquatic:true});
+  newAquatic.push(a);registerAnimal(a,'peixe','peixe',10,{barY:0.75,aquatic:true});
   A_register(p,a,{wingIdle:true});
 }
 LAKES.forEach(function(L,li){
@@ -17464,7 +18421,7 @@ function makeDuck(lake,male){
   var a={g:g,head:A_wrap(p.head),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.35,0.68),speed:rand(0.05,0.1)*(Math.random()<0.5?-1:1),
     x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
-  newAquatic.push(a);registerAnimal(a,'pato','pato',26,{barY:1.05,aquatic:true});
+  newAquatic.push(a);registerAnimal(a,'pato','pato',22,{barY:1.05,aquatic:true});
   A_register(p,a,{wag:true,wingIdle:true});
 }
 makeDuck(LAKES[0],true);makeDuck(LAKES[0],false);
@@ -17479,7 +18436,7 @@ function makeTurtle(lake){
   var a={g:g,head:A_wrap(p.head),legs:A_legs(p),lake:lake,angle:rand(0,6.28),phase:rand(0,6.28),
     orbitK:rand(0.3,0.6),speed:rand(0.025,0.05)*(Math.random()<0.5?-1:1),
     x:lake.x,z:lake.z,homeX:lake.x,homeZ:lake.z};
-  newAquatic.push(a);registerAnimal(a,'tartaruga','tartaruga',44,{barY:1.0,aquatic:true});
+  newAquatic.push(a);registerAnimal(a,'tartaruga','tartaruga',36,{barY:1.0,aquatic:true});
   A_register(p,a,{});
 }
 makeTurtle(LAKES[0]);makeTurtle(LAKES[1]);makeTurtle(LAKES[3]);
@@ -17495,7 +18452,7 @@ function makeGator(x,z,lake){
     legs:A_legs(p),lake:lake,homeX:x,homeZ:z,
     x:x,z:z,tx:x,tz:z,heading:Math.atan2(lake.x-x,lake.z-z),state:'rest',
     t:rand(2,5),phase:rand(0,6.28),chaseT:0,atkCd:0,warned:false};
-  newAquatic.push(a);registerAnimal(a,'jacare','jacaré',112,{barY:1.15,aquatic:true,drop:3});
+  newAquatic.push(a);registerAnimal(a,'jacare','jacaré',92,{barY:1.15,aquatic:true,drop:3});
   A_register(p,a,{});
 }
 makeGator(30.8,-35.1,LAKES[0]);   /* jacare do lago principal, na margem leste */
@@ -17504,9 +18461,11 @@ makeGator(69,-61,LAKES[2]);
 makeGator(150,98,LAKES[4]);
 
 function updateNewAnimals(dt){
+  var baseDt=dt;
   /* javali, tatu e esquilo andando pela floresta */
-  newGround.forEach(function(a){
-    if(a.dead)return;
+  newGround.forEach(function(a,ai){
+    dt=lodDt(a.x,a.z,ai,baseDt);
+    if(a.dead||!dt)return;
     a.t-=dt;
     var dxP=a.x-player.pos.x,dzP=a.z-player.pos.z,distP=Math.hypot(dxP,dzP);
     var speed=0;
@@ -17532,7 +18491,7 @@ function updateNewAnimals(dt){
         a.tx=player.pos.x;a.tz=player.pos.z;
         if(distP<1.95&&Math.abs(player.pos.y-terrainH(a.x,a.z))<2&&a.atkCd<=0&&vulnerable){
           a.atkCd=1.45;
-          damagePlayer(12,a.x,a.z);
+          damagePlayer(16,a.x,a.z);
           showBuildMsg('O javali acertou a cabeçada!',2800);
         }
         if(!vulnerable||a.chaseT<=0||distP>18||
@@ -17600,8 +18559,9 @@ function updateNewAnimals(dt){
     b.wings[1].rotation.z=-0.15-flap;
   });
   /* vida nos lagos: peixe, pato, tartaruga e o jacare perigoso */
-  newAquatic.forEach(function(a){
-    if(a.dead)return;
+  newAquatic.forEach(function(a,ai2){
+    dt=lodDt(a.x,a.z,ai2+1,baseDt);
+    if(a.dead||!dt)return;
     var L=a.lake;
     if(a.species==='jacare'){
       if(a.atkCd>0)a.atkCd-=dt;
@@ -17632,7 +18592,7 @@ function updateNewAnimals(dt){
         if(distP<2.4&&Math.abs(player.pos.y-WATER_Y)<2.4&&a.atkCd<=0&&vulnerable){
           a.atkCd=1.6;
           spawnSplash(player.pos.x,player.pos.z,18,1.3);
-          damagePlayer(15,a.x,a.z);
+          damagePlayer(20,a.x,a.z);
           showBuildMsg('Mordida do jacaré! Sai da água!',3200);
         }
         if(!vulnerable||a.chaseT<=0||distP>23||
@@ -17666,6 +18626,8 @@ function updateNewAnimals(dt){
       return;
     }
     /* peixe, pato e tartaruga nadando em circulo pelo lago */
+    if(a.scatterT>0){a.scatterT-=dt;
+      if(a.scatterT<=0)a.speed=(a.speed<0?-1:1)*Math.abs(a.speed)/3.2;}
     a.angle+=a.speed*dt;
     var x=L.x+Math.cos(a.angle)*L.rx*a.orbitK;
     var z=L.z+Math.sin(a.angle)*L.rz*a.orbitK;
@@ -17697,7 +18659,13 @@ function updateNewAnimals(dt){
       if(Math.random()<dt*0.14)spawnRipple(x,z,0.55);
     }else{ /* tartaruga */
       a.g.position.set(x,WATER_Y-0.16+Math.sin(elapsed*1.5+a.phase)*0.035,z);
-      a.head.rotation.x=Math.sin(elapsed*0.8+a.phase)*0.14;
+      if(a.hideT>0){a.hideT-=dt;
+        a.head.scale.setScalar(Math.max(0.25,a.head.scale.x-dt*3));
+        a.head.rotation.x=0.5;
+      }else{
+        a.head.scale.setScalar(Math.min(1,a.head.scale.x+dt*1.5));
+        a.head.rotation.x=Math.sin(elapsed*0.8+a.phase)*0.14;
+      }
       a.legs.forEach(function(l,i){
         l.rotation.z=Math.sin(elapsed*2.4+a.phase+(i%2)*Math.PI)*0.3;
       });
@@ -19217,13 +20185,8 @@ updateVillagers=function(dt){
   H_updateHouses(dt);
   H_updatePatrol(dt);
   if(threatNear&&patrol&&patrol.members.length)H_cancelPatrol();
-  if(night&&patrol&&(patrol.phase==='out'||patrol.phase==='gather')){
-    /* escureceu no caminho: volta correndo com a carroca */
-    patrol.hurry=true; patrol.phase='return'; patrol.wp=0;
-    var pa=Math.atan2(cartRig.x-VILLAGE.x,cartRig.z-VILLAGE.z);
-    patrol.returnRoute=[
-      {x:VILLAGE.x+Math.sin(pa)*23.5,z:VILLAGE.z+Math.cos(pa)*23.5},
-      {x:VILLAGE.x+CART_PARK.dx,z:VILLAGE.z+CART_PARK.dz}];
+  if(night&&patrol&&(patrol.phase==='out'||patrol.phase==='forage')){
+    H_expeditionAbort('noite'); /* escureceu: volta correndo */
   }
   if(night&&patrol&&(patrol.phase==='fetch'||patrol.phase==='hitch'))
     H_cancelPatrol();
@@ -19637,7 +20600,10 @@ renderNotebook=function(){
     '<span class="noteCount">'+season+' · '+perf+'</span></div>'+
     '<div class="noteRow"><span class="noteIco">&#10024;</span>'+
     '<span class="noteName">Cervo albino<small>raro, de galhada bonita e brilho branco: observa de longe e some se correr até ele</small></span>'+
-    '<span class="noteCount">'+life.albinoSeen+' avistamento(s)</span></div>';
+    '<span class="noteCount">'+life.albinoSeen+' avistamento(s)</span></div>'+
+    '<div class="noteRow"><span class="noteIco">&#127826;</span>'+
+    '<span class="noteName">Expedição da vila<small>três aldeões e o Fagulha saem de carroça vazia, colhem frutinhas nos arbustos e voltam com ela cheia</small></span>'+
+    '<span class="noteCount">'+villageFood+' frutinha(s) trazida(s)</span></div>';
   noteHintEl.innerHTML+=' Perto da <b>casinha</b> ou da <b>vila</b> dá para <b>plantar</b> '+
     'frutinha e florzinha, <b>regar</b> e <b>colher</b>. Na <b>margem do lago</b>, '+
     '<b>pescar</b> com a varinha de cipó. À noite os <b>aldeões dormem</b> nas casinhas '+
@@ -19893,7 +20859,7 @@ function cullViewDist(eff){
       Math.sqrt(e[8]*e[8]+e[9]*e[9]+e[10]*e[10]),0.001);
     var view=cullViewDist(bs.radius*sc);
     if(o.castShadow&&bs.radius*sc>1.2)view=Math.max(view,185);
-    cullMeshes.push({obj:o,bs:bs,cast:o.castShadow,on:true,view:view});
+    cullMeshes.push({obj:o,bs:bs,cast:o.castShadow,on:true,view:view,sc:sc});
   });
 })();
 var _cullFrustum=new THREE.Frustum(),_cullM=new THREE.Matrix4(),
@@ -19927,11 +20893,7 @@ function updateCull(dt,force){
   }
   for(i=0;i<cullMeshes.length;i++){
     var cm=cullMeshes[i],e=cm.obj.matrixWorld.elements,bs=cm.bs;
-    var sc=Math.max(
-      Math.sqrt(e[0]*e[0]+e[1]*e[1]+e[2]*e[2]),
-      Math.sqrt(e[4]*e[4]+e[5]*e[5]+e[6]*e[6]),
-      Math.sqrt(e[8]*e[8]+e[9]*e[9]+e[10]*e[10]),0.001);
-    var r=bs.radius*sc;
+    var r=bs.radius*(cm.sc||1);
     _cullC.set(
       e[0]*bs.center.x+e[4]*bs.center.y+e[8]*bs.center.z+e[12],
       e[1]*bs.center.x+e[5]*bs.center.y+e[9]*bs.center.z+e[13],
@@ -19961,6 +20923,12 @@ updateUI();
 if(window.__hlMark)window.__hlMark('scene'); /* cena inteira montada */
 
 var last=performance.now(),warmFrames=0,frameCount=0;
+/* compila os shaders em segundo plano quando o navegador deixa,
+   para o primeiro quadro nao travar compilando tudo de uma vez */
+try{
+  if(renderer.compileAsync)renderer.compileAsync(scene,camera);
+  else renderer.compile(scene,camera);
+}catch(e){}
 function frame(now){
   if(bootId!==window.__homemFolhaBoot){
     if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);
@@ -19992,7 +20960,8 @@ function frame(now){
     updateSwarm(dt);
     updateSpores(dt);
     updateDayCycle(started?dt:0);
-    updateAmbient(dt);
+    if(life.perfLevel<2||frameCount%2===0)
+      updateAmbient(life.perfLevel<2?dt:dt*2);
     updateWaterFx(dt);
     updateAnimals(dt);
     A_updateLife(dt); /* pelo/pena, piscada e joelho dos modelos novos */
@@ -20007,7 +20976,11 @@ function frame(now){
       updateNewAnimals(fdt);  /* javali, tatu, esquilo, morcego, peixe, pato, tartaruga, jacare */
       updateAnimalCombat(fdt);/* vida, morte e volta de todos os bichos */
     }
-    if(life.perfLevel<2||frameCount%2===0)
+    var villageFar=Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z)>78
+      &&!patrol;
+    if(villageFar){
+      if(frameCount%3===0)updateVillagers(dt*3);
+    }else if(life.perfLevel<2||frameCount%2===0)
       updateVillagers(life.perfLevel<2?dt:dt*2); /* aldeoes cogumelo da vilazinha */
     updateCozy(dt);        /* chuva, colecao, amizade, coruja, musica */
     updateCamera(dt);
