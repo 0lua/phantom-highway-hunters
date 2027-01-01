@@ -30,10 +30,14 @@
   #fpHandL{left:-6vw;bottom:-3.5vh;height:min(36vh,56vw);transform-origin:18% 100%}
   #fpHandR{right:-6vw;bottom:-3.5vh;height:min(32vh,52vw);transform-origin:82% 100%}
   #fpHandSword{right:-6vw;bottom:-6vh;height:min(62vh,108vw);transform-origin:74% 82%}
+  /* deitado/PC: as maos moram perto do centro, nao nos cantos da
+     tela larga. A distancia e medida em vh a partir do meio, entao
+     quanto mais larga a tela, mais elas se juntam em vez de fugir
+     uma da outra (antes ficavam coladas nas bordas, bem afastadas) */
   @media (min-aspect-ratio:1/1){
-    #fpHandL{left:-4vw;height:40vh}
-    #fpHandR{right:-4vw;height:35vh}
-    #fpHandSword{right:-3vw;height:76vh}
+    #fpHandL{left:calc(50% - 52vh);height:40vh}
+    #fpHandR{right:calc(50% - 52vh);height:35vh}
+    #fpHandSword{right:calc(50% - 62vh);height:76vh}
   }
   /* Pixel art em tudo: jogo, carregamento, galeria, prévias, HUD,
      botões, painéis e avisos. Raster amplia sem suavizar; a interface
@@ -994,9 +998,12 @@
   @property --energy-angle{syntax:'<angle>';inherits:false;initial-value:360deg}
   :root{--hud-ring:122px;--hud-hotbar:366px;--hotbar-space:132px;--stack-base:348px}
   #miniMapWrap{top:calc(env(safe-area-inset-top,0px) + 104px)}
-  #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 14px)}
-  #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 10px)}
-  #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 154px)}
+  /* controles pertinho da faixa de baixo, sem subir um degrau a
+     toa: a faixa (anel + hotbar) ja ocupa o rodape, entao joystick
+     e botoes encostam nela em vez de flutuar bem acima */
+  #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 4px)}
+  #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 0px)}
+  #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 144px)}
   #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 104px)}
   #buildPanel{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 8px);
     max-height:min(72dvh,calc(100dvh - var(--safe-bottom) - var(--hotbar-space) - 24px))}
@@ -1107,29 +1114,31 @@
   .hotSlot:focus-visible{outline:3px solid #ffd94d;outline-offset:-2px}
 
   @media (orientation:portrait) and (max-width:600px){
-    :root{--hud-ring:92px;--hud-hotbar:min(308px,calc(100vw - 72px));
-      --hotbar-space:108px;--stack-base:332px}
-    body:has(#hotbarLabel.show){--stack-base:368px}
+    /* faixa um tanto menor no celular: os controles descem de
+       volta pra perto do rodape, onde o polegar alcanca */
+    :root{--hud-ring:76px;--hud-hotbar:min(276px,calc(100vw - 66px));
+      --hotbar-space:86px;--stack-base:310px}
+    body:has(#hotbarLabel.show){--stack-base:346px}
     #miniMapWrap{left:10px;top:calc(env(safe-area-inset-top,0px) + 100px)}
-    #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 154px)}
-    #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 112px)}
+    #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 140px)}
+    #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 96px)}
     #energyValue{font-size:12px}
     .hotCount{font-size:12.5px}
   }
   @media (orientation:portrait) and (max-width:360px){
-    :root{--hud-ring:82px;--hud-hotbar:calc(100vw - 62px);
-      --hotbar-space:98px;--stack-base:318px}
-    body:has(#hotbarLabel.show){--stack-base:352px}
+    :root{--hud-ring:68px;--hud-hotbar:calc(100vw - 60px);
+      --hotbar-space:78px;--stack-base:300px}
+    body:has(#hotbarLabel.show){--stack-base:334px}
     #energyValue{font-size:11px}
   }
   @media (orientation:landscape) and (max-height:560px){
-    :root{--hud-ring:96px;--hud-hotbar:min(332px,52vw);
-      --hotbar-space:104px;--stack-base:122px}
-    body:has(#hotbarLabel.show){--stack-base:160px}
+    :root{--hud-ring:78px;--hud-hotbar:min(302px,50vw);
+      --hotbar-space:84px;--stack-base:104px}
+    body:has(#hotbarLabel.show){--stack-base:142px}
     #miniMapWrap{left:50%;top:calc(env(safe-area-inset-top,0px) + 6px)}
-    #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 8px)}
-    #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 4px)}
-    #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 118px)}
+    #joyBase{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 2px)}
+    #abilities{bottom:calc(var(--safe-bottom) + var(--hotbar-space) - 2px)}
+    #btnBuild{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 104px)}
     #freeBar{bottom:calc(var(--safe-bottom) + var(--hotbar-space) + 14px)}
     body:has(#freeBar.show) #btnTalk,body:has(#freeBar.show) #btnCozy,
     body:has(#freeBar.show) #buildMsg{
@@ -1826,8 +1835,11 @@ function pixelRatioCap(){
    por cima); se o aparelho nao aguentar, o alivio automatico
    desce degraus de resolucao e sombra e volta quando sobra forca. */
 function smoothBudget(){
-  if(!qualityHigh)return isLandscape()?500000:450000;
-  return isLandscape()?780000:700000;
+  /* deitado no PC a tela e larga e o campo de visao abre muito:
+     teto um pouco menor segura o FPS sem borrar (a nitidez do
+     pos-processo compensa) e o alivio automatico desce daqui */
+  if(!qualityHigh)return isLandscape()?440000:450000;
+  return isLandscape()?660000:700000;
 }
 function smoothPixelRatio(){
   var byBudget=Math.sqrt(smoothBudget()/Math.max(1,window.innerWidth*window.innerHeight));
@@ -15216,7 +15228,10 @@ function A_updateLife(dt){
     }
     e.lastX=g.position.x; e.lastZ=g.position.z;
     var move=e.move,run=Math.max(0,Math.min(1,move*1.6-0.45));
-    if(p.extra&&p.extra.sway&&camD2<1156) /* pelo/pena balancando so ate 34 m */
+    /* pelo/pena balancando so de perto: 34 m no cheio, 23 m com
+       o alivio apertado (de longe a ondulacao nem se ve) */
+    var swayD2=(typeof life!=='undefined'&&life&&life.perfLevel>=1)?529:1156;
+    if(p.extra&&p.extra.sway&&camD2<swayD2)
       A_updateSway(p,elapsed+e.phase,move,run);
     if(p.extra&&p.extra.villager)A_updateVillagerWind(p,elapsed+e.phase);
     /* articulacao dobra no balanco e estica empurrando no fim do
@@ -16790,6 +16805,7 @@ var villageHouses=[];   /* casinhas com dono: porta, dono e animacao */
 var villageBlankets=[]; /* cobertores das caminhas, cobrem quem dorme */
 var villageExtras=[];   /* moradores de fundo da vila grande */
 var villageDucks=[];    /* patinhos do laguinho da vila */
+var H_gardens=[];       /* hortinhas da vila: jardineiro cuida de cada uma */
 var H_avoidCircles=[];  /* troncos das casinhas: aldeao nao atravessa */
 function H_angDiff(a,b){ return Math.atan2(Math.sin(a-b),Math.cos(a-b)); }
 
@@ -18519,7 +18535,9 @@ function C_reins(){
   });
   return g;
 }
-var patrol=null,patrolTimer=18,cartRig=null;
+/* a primeira expedicao demora: o Fagulha fica no estabulo,
+   dormindo na caminha dele, pra quem chegar na vila ver ele la */
+var patrol=null,patrolTimer=170,cartRig=null;
 var CART_PARK={dx:5.2,dz:6.85,yaw:-0.92};
 function H_cartCargo(rig,loadP){
   /* a carga enche conforme colhe: montanha de frutas cresce e
@@ -19361,6 +19379,43 @@ function H_buildCart(){
 }
 H_buildStable();
 cartRig=H_buildCart();
+/* caminhozinho de pedrinhas da pracinha ate o portao do estabulo,
+   com duas lanterninhas na entrada: quem chega na vila acha o
+   estabulo do Fagulha seguindo o caminho, de dia e de noite */
+(function(){
+  var gate=stableWorld(0,4.6);
+  var stoneMat=H_cachedFur('#b8ac96',631);
+  var stoneGeo=new THREE.SphereGeometry(1,12,8);
+  for(var pi=0;pi<11;pi++){
+    var pk=pi/10;
+    var px=lerp(VILLAGE.x+1.2,gate.x,pk)+Math.sin(pk*9)*0.35*(1-pk*0.5);
+    var pz=lerp(VILLAGE.z+1.6,gate.z,pk)+Math.cos(pk*7)*0.3*(1-pk*0.5);
+    var st=new THREE.Mesh(stoneGeo,stoneMat);
+    st.position.set(px,terrainH(px,pz)+0.03,pz);
+    st.scale.set(0.52-(pi%2)*0.08,0.07,0.4);
+    st.rotation.y=pk*2.4;
+    st.receiveShadow=true;st.castShadow=false;
+    scene.add(st);
+  }
+  [-1,1].forEach(function(sd){
+    var lp=stableWorld(1.85*sd,4.35);
+    var lg=new THREE.Group();
+    lg.position.set(lp.x,terrainH(lp.x,lp.z),lp.z);
+    scene.add(lg);
+    var post=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.07,1.5,8),
+      CMAT.woodDark);
+    post.position.y=0.75;post.castShadow=true;lg.add(post);
+    var lampMat=A_mat(0xffd98a,{rough:0.4,emissive:0xffb84e,ei:0.7});
+    H_winGlowMats.push(lampMat);
+    var bulb=new THREE.Mesh(new THREE.SphereGeometry(0.17,12,10),lampMat);
+    bulb.position.y=1.62;bulb.scale.y=1.12;lg.add(bulb);
+    var cap=new THREE.Mesh(new THREE.ConeGeometry(0.34,0.26,10),
+      H_capMat('#b84a34',829));
+    cap.position.y=1.9;cap.castShadow=true;lg.add(cap);
+    var halo=A_glowSprite(0xffc46b,1.6,0);
+    halo.position.y=1.62;lg.add(halo);H_lanternGlows.push(halo);
+  });
+})();
 function H_cartAlign(dt){
   var rig=cartRig;
   var fx=Math.sin(rig.heading),fz=Math.cos(rig.heading);
@@ -19577,7 +19632,7 @@ function H_expeditionAbort(reason){
   var P=patrol;
   if(P.phase==='fetch'||P.phase==='hitch'){
     H_endPatrolMembers();
-    patrol=null; patrolTimer=rand(60,110);
+    patrol=null; patrolTimer=rand(150,230); /* descanso longo em casa */
     H_sqGoHome(cartRig);
     return;
   }
@@ -19608,7 +19663,7 @@ function H_cancelPatrol(){
   if(!patrol)return;
   if(patrol.phase==='fetch'||patrol.phase==='hitch'||patrol.phase==='unhitch'){
     H_endPatrolMembers();
-    patrol=null; patrolTimer=rand(60,110);
+    patrol=null; patrolTimer=rand(150,230); /* descanso longo em casa */
     H_sqGoHome(cartRig);
     return;
   }
@@ -19806,7 +19861,7 @@ function H_updatePatrol(dt){
     P.unhitchT-=dt*(P.hurry?1.8:1);
     if(P.unhitchT<=0){
       H_endPatrolMembers();
-      patrol=null; patrolTimer=rand(100,170);
+      patrol=null; patrolTimer=rand(190,280); /* voltou: dorme bastante no estabulo */
       H_sqGoHome(rig);
     }
     H_animateCartRig(dt);
@@ -20865,6 +20920,7 @@ var _talkV=new THREE.Vector3();
       });
       H_mergeStatic(g,[]);
       H_avoidCircles.push({x:x,z:z,r:2.15});
+      H_gardens.push({x:x,z:z,yaw:hp[2]});
     });
   })();
 
@@ -21174,6 +21230,270 @@ function H_buildExtraVillager(cfg){
   H_mergeStatic(inner,[arms[0],arms[1],legs[0],legs[1],head,caneObj]);
   return {g:g,armL:arms[0],armR:arms[1],legL:legs[0],legR:legs[1],head:head};
 }
+/* cada morador da vila grande tem nome, jeito e falas proprias:
+   os 6 primeiros cuidam das hortinhas, depois vem quem passeia
+   pelas ruas, quem anda pelas radiais, as duplas que conversam,
+   as criancas que correm na pracinha e quem fica na feirinha e
+   no laguinho. c = bordao, l = conversa com o jogador,
+   ch = assunto que puxa com vizinho, rp = resposta */
+var H_extraPeople=[
+ {n:'Dona Hortênsia',c:'Planta regada cantando cresce sorrindo.',l:[
+   'Oi, guardião! Eu sou a Dona Hortênsia, cuido desta hortinha regando e cantando baixinho pras plantinhas.',
+   'Shh, escuta: a cenourinha tá crescendo. Planta que ouve música cresce mais feliz, eu juro.',
+   'Se a terra estiver sequinha, eu rego. Se estiver molhadinha, eu só converso com elas.'],
+  ch:['{nome}, já regou suas plantinhas hoje? Elas sentem sede igual a gente.',
+   'Cantei pra hortinha inteira hoje, {nome}. Até o matinho dançou.'],
+  rp:['Isso mesmo, {nome}. Quem cuida da terra, a terra cuida de volta.',
+   'Hmm, hmm... quer dizer, pois é! Costume antigo escapa, {nome}.']},
+ {n:'Tomé',c:'Tomate bom é tomate conversado.',l:[
+   'E aí, guardião! Sou o Tomé. Meu negócio é tomate: planto, rego, colho e ainda converso com eles.',
+   'Esse aqui vai ficar vermelhinho que nem meu chapéu. Aposta comigo?',
+   'A Dona Hortênsia canta pras plantas dela. Eu conto piada pros meus tomates.'],
+  ch:['{nome}, meu tomate novo tá maior que o de ontem. Eu medi com o dedinho!',
+   'Se chover hoje, {nome}, eu nem preciso regar. Folga pro Tomé!'],
+  rp:['Falou tudo, {nome}. Isso aí é verdade que nem tomate maduro.',
+   'Hehe, boa, {nome}! Vou contar essa pros tomates.']},
+ {n:'Margarida',c:'Florzinha bem cuidada enfeita a vila inteira.',l:[
+   'Oi! Eu sou a Margarida, cuido das florzinhas desta hortinha com todo o carinho.',
+   'Cada florzinha tem nome, sabia? Essa é a Bela, aquela é a Soninha...',
+   'Não pisa na beirinha do canteiro, tá? As florzinhas são delicadas que nem a gente.'],
+  ch:['{nome}, a Bela abriu hoje! Minha florzinha mais bonita.',
+   'Plantei florzinha nova na hortinha, {nome}. Vem ver quando der.'],
+  rp:['Que lindo, {nome}! As florzinhas iam adorar ouvir isso.',
+   'Conta mais, {nome}. Eu rego ouvindo você.']},
+ {n:'Chico Enxada',c:'Trabalho feito é trabalho bem feito.',l:[
+   'Chico Enxada, ao seu dispor, guardião. Eu afofo a terra, tiro o matinho e deixo a hortinha nos trinques.',
+   'Terra dura não cria planta boa. Tem que afofar com calma, ó, assim.',
+   'O Beto conserta as coisas da vila e eu conserto a terra. Cada um no seu ofício.'],
+  ch:['{nome}, a terra da hortinha tá macia que é uma beleza hoje.',
+   'Tirei um matinho danado do canteiro, {nome}. Agora a planta respira.'],
+  rp:['Pois é, {nome}. Falou pouco e falou certo.',
+   'Anotado, {nome}. Amanhã eu afofo essa ideia também.']},
+ {n:'Violeta',c:'Mudinha pequena vira planta grande.',l:[
+   'O-oi, guardião... eu sou a Violeta. Cuido das mudinhas novinhas desta hortinha.',
+   'Elas são tão pequenininhas... eu rego com gotinha, pra não machucar.',
+   'Um dia essas mudinhas vão ser as plantas mais altas da vila. Eu acredito nelas.'],
+  ch:['{nome}... minha mudinha cresceu um dedinho essa semana. Um dedinho inteiro!',
+   'Você acha que a mudinha gosta de mim, {nome}? Eu acho que gosta.'],
+  rp:['O-obrigada, {nome}. Você fala tão bonitinho...',
+   'Hmm, hmm... quer dizer, que bom, {nome}, que bom.']},
+ {n:'Seu Salvador',c:'Chá de erva boa cura até tristeza.',l:[
+   'Bom dia, guardião! Seu Salvador, o das ervinhas. Hortelã, sálvia e capim cheiroso é comigo mesmo.',
+   'Tá com a barriga ruim? Chá de hortelã. Tá triste? Chá de capim cheiroso. Tá só de visita? Chá também!',
+   'Minha hortinha é a farmacinha da vila. O Vô Micélio aprova, viu?'],
+  ch:['{nome}, colhi hortelã fresquinha hoje. Passa lá em casa que sai um chazinho.',
+   'A sálvia tá cheirosa que só, {nome}. Cheira daqui da rua!'],
+  rp:['Isso aí pede um chazinho pra comemorar, {nome}.',
+   'Palavra boa, {nome}. Igual erva boa: simples e resolve.']},
+ {n:'Dona Pimenta',c:'Novidade boa a gente espalha com carinho.',l:[
+   'Oi, oi, guardião! Dona Pimenta, a que sabe de tudo na vila. E só conto o que é verdade, viu?',
+   'Você soube? A Lili tocou flautinha na pracinha e até os patinhos pararam pra ouvir!',
+   'Passeio pela vila todo dia pra não perder nenhuma novidade. É meu trabalho, ué.'],
+  ch:['{nome}, você soube da novidade? Conta, conta, que eu espalho!',
+   'Passei na feirinha hoje, {nome}. A Melina tá com geleia nova, viu?'],
+  rp:['Não me diga, {nome}! Isso é novidade da boa!',
+   'Hmm, hmm... quer dizer, me conta tudinho, {nome}!']},
+ {n:'Onofre',c:'Passo contado é caminho conhecido.',l:[
+   'Onofre, guardião. Eu conto os passos da vila: da pracinha até a feirinha são duzentos e doze.',
+   'Hoje já dei mil e trezentos passos. Meu recorde é dois mil, num dia de festa.',
+   'Andar faz bem pro chapéu, pra barriguinha e pra cabeça. Conta comigo: um, dois, três...'],
+  ch:['{nome}, hoje já dei mil passos! E você, contou os seus?',
+   'Daqui até o laguinho são trezentos passos, {nome}. Eu conferi duas vezes.'],
+  rp:['Isso aí, {nome}. Um passo de cada vez e a gente chega.',
+   'Anotei no meu caderninho de passos, {nome}.']},
+ {n:'Lurdes',c:'Folha bem costurada dura o inverno inteiro.',l:[
+   'Oi, guardião! Eu sou a Lurdes, costuro as roupinhas de folhas de todo mundo aqui na vila.',
+   'Sua manta de folhas tá bonita, viu? Se rasgar, traz pra mim que eu remendo com cipó fininho.',
+   'A roupinha da Nina fui eu que fiz. Balança no vento que é uma beleza!'],
+  ch:['{nome}, sua roupinha tá pedindo um remendinho? Eu faço rapidinho.',
+   'Costurei uma saia nova pra Bia, {nome}. Ficou rodadinha, linda.'],
+  rp:['Que bom, {nome}! Isso merece uma folhinha nova na roupa.',
+   'Pois é, {nome}. Costura boa é igual conversa boa: sem nó.']},
+ {n:'Fubá',c:'Barriguinha cheia, coração contente.',l:[
+   'E aí, guardião! Sou o Fubá. Se tiver frutinha sobrando, eu aceito. Sempre aceito.',
+   'A Melina esconde a geleia de mim na feirinha. Diz que eu provo demais. Provando é que se sabe, ué!',
+   'Passeio pela vila procurando lanchinho. É meu esporte favorito.'],
+  ch:['{nome}, você tem uma frutinha aí? Só uma. Ou duas, vai.',
+   'O cheirinho da feirinha hoje tá demais, {nome}. Demais!'],
+  rp:['Isso me deu uma fominha, {nome}...',
+   'Hehe, boa! Isso merece um lanchinho de comemoração.']},
+ {n:'Dona Amora',c:'Geleia boa se faz sem pressa.',l:[
+   'Oi, guardião! Dona Amora, a geleieira mais antiga da vila. A Melina aprendeu comigo, viu?',
+   'Minha geleia de amora demora três dias. Pressa estraga o doce e a conversa.',
+   'Passa na minha casinha um dia que eu te sirvo geleia no pãozinho de folha.'],
+  ch:['{nome}, provei a geleia da Melina hoje. A menina aprendeu direitinho!',
+   'Colhi amora madurinha no mato, {nome}. Vai sair geleia boa.'],
+  rp:['Isso é doce de ouvir, {nome}. Igual geleia no ponto.',
+   'Hmm, hmm... quer dizer, pois é, meu bem, pois é.']},
+ {n:'Zeca Cipó',c:'Cipó bem amarrado segura até tempestade.',l:[
+   'Zeca Cipó, guardião! Eu faço cesta, cerquinha e rede de cipó pra vila inteira.',
+   'A cerquinha do estábulo do Fagulha tem cipó meu. Amarrado com nó duplo, viu?',
+   'Se precisar de uma cestinha pra colher frutinha, é só pedir. Faço na hora.'],
+  ch:['{nome}, fiz uma cestinha nova hoje. Quer uma pra colheita?',
+   'O cipó da beira do lago tá verdinho e forte, {nome}. Material de primeira.'],
+  rp:['Amarrado e confirmado, {nome}. Pode confiar.',
+   'Isso aí segura firme igual nó de cipó, {nome}.']},
+ {n:'Rosa',c:'A vila é tão romântica no fim da tarde...',l:[
+   'Oi, guardião... eu sou a Rosa. Adoro passear pela vila no fim da tarde, com o céu rosado.',
+   'Você já viu o sol se pôr atrás das casinhas? É de suspirar, ai, ai...',
+   'Um dia eu caso com um aldeão de chapéu bem bonito. Enquanto isso, passeio e sonho.'],
+  ch:['{nome}, o céu tá rosado hoje... não tá lindo de suspirar?',
+   'Sonhei que eu dançava na pracinha, {nome}. A Lili tocava flautinha.'],
+  rp:['Ai, {nome}... isso foi tão bonito de ouvir.',
+   'Conta mais, {nome}. Adoro uma história bonita.']},
+ {n:'Seu Brisa',c:'Vento de cá, chuva de lá. Eu aviso.',l:[
+   'Seu Brisa, guardião, o olheiro do tempo da vila. Meu chapéu sente o vento antes de todo mundo.',
+   'Hoje o vento tá de cá: tempo bom. Se virar de lá, corre que vem chuva.',
+   'O Tio Teo se orienta pelo vento na floresta. Eu me oriento por ele na vila.'],
+  ch:['{nome}, o vento virou um pouquinho. Chuva amanhã, anota aí.',
+   'Meu chapéu não balançou hoje, {nome}. Tempo firme, pode passear.'],
+  rp:['O vento concorda com você, {nome}. E ele raramente concorda.',
+   'Hmm, hmm. Tempo bom pra essa conversa, {nome}.']},
+ {n:'Tiana',c:'Recado dado é recado entregue.',l:[
+   'Oi, guardião! Sou a Tiana, levo recado de casinha em casinha aqui na vila.',
+   'Ando por essas ruas o dia todo. Se alguém procura alguém, eu acho rapidinho.',
+   'O Vô Micélio manda recado por mim quando a voz dele tá cansada. É uma honra, viu?'],
+  ch:['{nome}, tem recado pra alguém? Eu entrego no caminho!',
+   'Entreguei três recados hoje, {nome}. A vila tá toda avisada.'],
+  rp:['Recado recebido, {nome}! Já vou espalhar a notícia boa.',
+   'Isso aí eu conto na próxima casinha, {nome}.']},
+ {n:'Rodolfo',c:'Galho caído vira lenha, cerca e brinquedo.',l:[
+   'Rodolfo, guardião. Recolho galho caído pelas ruas e deixo a vila arrumadinha.',
+   'Galho bom vira cerquinha. Galho torto vira brinquedo pras crianças. Nada se perde!',
+   'Depois da tempestade eu trabalho dobrado. Mas a vila fica limpinha, ó.'],
+  ch:['{nome}, recolhi uma braçada de galhos hoje. A rua tá um brinco!',
+   'Achei um galho em forma de cajado, {nome}. Vou dar pro Vô Micélio.'],
+  rp:['Isso aí, {nome}. Arrumado e confirmado.',
+   'Pois é, {nome}. Quem limpa o caminho, anda melhor.']},
+ {n:'Celina',c:'Esporinho que aprende vira cogumelo sábio.',l:[
+   'Oi, guardião! Eu sou a Celina, ensino as criançinhas da vila a ler as folhas e contar vagalumes.',
+   'A Lili já conta até quarenta. A turma tá aprendendo rapidinho!',
+   'Aula é na pracinha, debaixo do cogumelo grande. Quem quiser pode assistir.'],
+  ch:['{nome}, a turma aprendeu a contar até cinquenta hoje! Que orgulho.',
+   'Ensinei as crianças a reconhecer folha boa de folha ruim, {nome}.'],
+  rp:['Muito bem, {nome}! Nota dez pra você.',
+   'Isso é lição boa, {nome}. Vou ensinar pra turma.']},
+ {n:'Mundico',c:'Peixe grande é o que escapou. Sempre.',l:[
+   'Mundico, guardião, pescador aposentado. Já pesquei no lago grande, viu? Peixe do tamanho de um chapéu!',
+   'O maior peixe que eu vi escapou. Eles sempre escapam, os danados.',
+   'Hoje eu só passeio e conto história. A vara de pescar descansa, igual eu.'],
+  ch:['{nome}, já te contei do peixe do lago grande? Do tamanho de um chapéu!',
+   'O laguinho da vila tem patinho, {nome}, mas peixe que é bom, nada.'],
+  rp:['Isso é história de pescador das boas, {nome}!',
+   'Hmm, hmm... quer dizer, verdade verdadeira, {nome}.']},
+ {n:'Dona Névoa',c:'Devagar... a floresta fala baixinho.',l:[
+   'Boa tarde, guardião... eu sou a Dona Névoa. Ando devagar, escutando a floresta.',
+   'A névoa da manhã guarda segredos. Eu guardo junto, sem pressa de contar.',
+   'Quando eu era novinha, a vila era só a pracinha. Vi tudo crescer, casinha por casinha.'],
+  ch:['{nome}... você escutou a floresta hoje? Ela falou baixinho.',
+   'A névoa veio cedinho hoje, {nome}. Dia de andar devagar.'],
+  rp:['Hmm, hmm... palavra calma, {nome}. Palavra calma.',
+   'Isso a névoa já me contou, {nome}. Mas gosto de ouvir de você.']},
+ {n:'Pingo',c:'Chuva boa é chuva que molha a gente rindo.',l:[
+   'Oi, guardião! Sou o Pingo, o aldeão que mais ama chuva nessa vila!',
+   'Quando chove, todo mundo corre pra casinha e eu corro pra pracinha. Meu chapéu vira guarda-chuva!',
+   'Pulo nas pocinhas da rua até a Dona Pimenta reclamar. Ela reclama rindo, viu?'],
+  ch:['{nome}, tomara que chova hoje! Já separei minha roupinha de folha.',
+   'A pocinha da pracinha tá perfeita pra pular, {nome}. Perfeita!'],
+  rp:['Isso merece um pulinho na pocinha, {nome}!',
+   'Hehe! Você é dos meus, {nome}.']},
+ {n:'Comadre Luzia',c:'Comadre que é comadre conta tudo.',l:[
+   'Oi, guardião! Comadre Luzia. Eu e a Comadre Zilda sabemos de tudo que acontece na vila.',
+   'A gente conversa aqui todo dia. É nosso cantinho de fofoca boa, só notícia bonita.',
+   'Você soube que a Bia plantou cogumelinho novo? Pois é, a gente soube primeiro!'],
+  ch:['Zilda, você soube? Conta pra ela, {nome}, conta!',
+   '{nome}, senta aqui com a gente. Tem novidade fresquinha!'],
+  rp:['Não é, {nome}? Eu falei pra Zilda a mesma coisa!',
+   'Hmm, hmm... quer dizer, pois é, comadre, pois é!']},
+ {n:'Comadre Zilda',c:'Eu confirmo tudo que a Luzia conta.',l:[
+   'Oi, guardião! Comadre Zilda, a outra metade da dupla. A Luzia conta e eu confirmo.',
+   'Se a Luzia falou, é verdade. Se eu confirmei, virou lei da vila.',
+   'Nosso cantinho aqui é o melhor lugar pra saber das coisas. Chega mais!'],
+  ch:['Luzia, escuta essa do {nome}! Escuta que é boa!',
+   '{nome}, a Luzia me contou uma coisa... mas você já deve saber.'],
+  rp:['Confirmado, {nome}! Eu assino embaixo.',
+   'É isso mesmo, {nome}. A Luzia falou igualzinho ontem.']},
+ {n:'Nestor',c:'Comida boa é comida dividida. Comigo, dividida por igual.',l:[
+   'Nestor, guardião. Eu e a Nena conversamos aqui todo dia sobre o almoço. É assunto sério!',
+   'Hoje tem frutinha com geleia. Eu queria só frutinha, mas a Nena venceu. Ela sempre vence.',
+   'Casal que conversa todo dia não briga. A gente só discorda do cardápio, hehe.'],
+  ch:['Nena, hoje eu escolho o almoço, hein? Fala pra ela, {nome}!',
+   '{nome}, frutinha pura ou com geleia? Desempata pra gente!'],
+  rp:['Viu, Nena? O {nome} concorda comigo!',
+   'Pois é, {nome}. Cardápio é coisa séria.']},
+ {n:'Nena',c:'Geleia em tudo, que a vida é curta.',l:[
+   'Oi, guardião! Sou a Nena. O Nestor finge que manda no almoço, mas quem decide sou eu.',
+   'Frutinha sem geleia é só frutinha. Com geleia, vira festa!',
+   'A gente conversa aqui há anos. Ele reclama, eu rio, e no fim sai geleia.'],
+  ch:['Nestor, já decidi: hoje tem geleia. Conta pra ele, {nome}!',
+   '{nome}, você é do time da geleia, né? Eu sei que é.'],
+  rp:['Isso, {nome}! Fala mais alto pro Nestor ouvir!',
+   'Hehe, boa, {nome}. Isso merece geleia extra.']},
+ {n:'Joca',c:'Invenção boa nasce de ideia maluca.',l:[
+   'Joca, guardião, inventor da vila! Já inventei o chapéu que rega planta sozinho. Quase funcionou.',
+   'Minha última invenção: cestinha que avisa quando tá cheia. Ela avisa caindo. Tô melhorando.',
+   'A Fifi diz que minhas invenções são maluquice. Maluquice que um dia funciona, viu?'],
+  ch:['Fifi, tive outra ideia! Conta pra ela que é boa, {nome}!',
+   '{nome}, imagina uma carroça que anda sozinha... imagina!'],
+  rp:['Isso me deu uma ideia, {nome}! Uma ideia maluca e boa!',
+   'Anotado no meu caderno de invenções, {nome}.']},
+ {n:'Fifi',c:'Ideia maluca eu testo antes de acreditar.',l:[
+   'Oi, guardião! Sou a Fifi. Eu testo as invenções do Joca pra ele não se machucar.',
+   'O chapéu que rega planta molhou o Joca todinho. Eu avisei, mas ele não escuta.',
+   'Alguém nessa vila tem que ter juízo. Sobrou pra mim, fazer o quê.'],
+  ch:['Joca, essa ideia nova tem parafuso solto. Fala pra ele, {nome}!',
+   '{nome}, se o Joca inventar algo hoje, fica longe. Confia.'],
+  rp:['Isso sim é ideia com juízo, {nome}.',
+   'Hmm, hmm... quer dizer, finalmente alguém sensato!']},
+ {n:'Tuca',c:'Pedrinha bonita é tesouro!',l:[
+   'Oi, oi! Sou o Tuca! Eu coleciono pedrinhas bonitas. Já tenho um montão!',
+   'Corre comigo em volta do cogumelo grande? Eu sou rapidinho!',
+   'Achei uma pedrinha brilhante ontem. Não é esporo dourado, mas brilha igualzinho!'],
+  ch:['{nome}! {nome}! Achei outra pedrinha! Quer ver? Quer ver?',
+   'Corre comigo, {nome}? Valendo uma pedrinha bonita!'],
+  rp:['Sério, {nome}?! Me conta de novo, me conta de novo!',
+   'Isso merece uma corridinha, {nome}!']},
+ {n:'Mimi',c:'Eu sei imitar todos os bichinhos!',l:[
+   'Oi! Eu sou a Mimi! Quer ouvir eu imitar o patinho? Quá, quá!',
+   'Eu imito o esquilo, o coelhinho e até o lobo. O lobo eu imito baixinho, pra não assustar.',
+   'A Lili conta vagalumes e eu conto os sons da floresta. A gente é uma dupla!'],
+  ch:['{nome}, escuta: quá, quá! Igualzinho ao patinho do lago, né?',
+   'Me ensina um som novo, {nome}? Eu aprendo rapidinho!'],
+  rp:['Hehe! Você é engraçado, {nome}!',
+   'Hmm, hmm! Quer dizer... que legal, {nome}!']},
+ {n:'Dudu',c:'Eu sou corajoso... de dia.',l:[
+   'O-oi, guardião... sou o Dudu. Eu corro na pracinha porque aqui é seguro, viu?',
+   'De noite eu fico na casinha. O escuro é grande demais pra mim.',
+   'Um dia eu vou ser guerreiro igual ao Zé Esporo. Um dia... quando eu crescer um pouquinho.'],
+  ch:['{nome}, você corre comigo? Juntos a gente é mais corajoso!',
+   'Ouvi um barulho no mato, {nome}... era só o vento, né? Era, né?'],
+  rp:['Uau, {nome}! Você é muito corajoso!',
+   'Quando eu crescer, vou ser igualzinho a você, {nome}.']},
+ {n:'Lalá',c:'Tudo vira musiquinha!',l:[
+   'Oi, guardião! Sou a Lalá! Eu canto tudo: o almoço, a corrida e até o boa noite!',
+   'A Lili toca flautinha e eu canto junto. A pracinha vira show!',
+   'Quer ouvir minha musiquinha do Fagulha? Ele dorme no estábulo, dorme sem fazer barulho...'],
+  ch:['{nome}, canta comigo? Lá, lá, lá, a vila é tão bonita!',
+   'Inventei uma musiquinha nova hoje, {nome}! Quer ouvir?'],
+  rp:['Isso vira musiquinha, {nome}! Lá, lá, lá!',
+   'Hehe! Canta de novo, {nome}, canta de novo!']},
+ {n:'Seu Troco',c:'Conta certa, amizade longa.',l:[
+   'Seu Troco, guardião, o contador da feirinha. Eu conto frutinha, geleia e até vagalume.',
+   'A Melina vende e eu conto. Ninguém sai da feirinha sem o troco certinho.',
+   'Fico aqui no meu cantinho contando. Hoje já contei trezentas frutinhas!'],
+  ch:['{nome}, hoje a feirinha vendeu quarenta geleias. Eu contei!',
+   'Um, dois, três... desculpa, {nome}, eu conto sem perceber.'],
+  rp:['Conta fechada, {nome}. Isso aí tá certinho.',
+   'Anotei no caderninho, {nome}. Número bom esse.']},
+ {n:'Dona Ondina',c:'Patinho bem cuidado nada feliz.',l:[
+   'Oi, guardião! Dona Ondina, a guardiã do laguinho. Os patinhos me conhecem pelo nome.',
+   'Eu conto os patinhos todo dia: um, dois, três, quatro. Se faltar um, eu procuro.',
+   'A Flor adora passear aqui comigo. A gente conversa com os patos e eles respondem, quá!'],
+  ch:['{nome}, os patinhos nadaram em fila hoje. Que bonitinhos!',
+   'O laguinho tá calminho hoje, {nome}. Dia bom pra passear.'],
+  rp:['Que bom ouvir isso, {nome}. Os patinhos concordam, quá!',
+   'Passa aqui no fim da tarde, {nome}. O lago fica douradinho.']}
+];
 (function buildVillageExtras(){
   var seedN=2027;
   function rnd(){ seedN=(seedN*16807)%2147483647; return (seedN-1)/2147483646; }
@@ -21189,9 +21509,15 @@ function H_buildExtraVillager(cfg){
     {outfit:'topSkirt',s:0.96,flor:true},{outfit:'tunic',s:0.82}
   ];
   var roles=[];
-  for(var i=0;i<14;i++)
-    roles.push({mode:'ring',radius:[13.5,21,29][i%3],
-      angle:rnd()*Math.PI*2,dir:i%2?1:-1,speed:0.75+rnd()*0.5});
+  /* os 6 primeiros cuidam das plantacoes: um jardineiro em cada
+     hortinha, regando, afofando e colhendo o dia todo */
+  for(var i=0;i<14;i++){
+    if(i<6&&H_gardens[i])
+      roles.push({mode:'garden',garden:H_gardens[i],speed:0.85+rnd()*0.3});
+    else
+      roles.push({mode:'ring',radius:[13.5,21,29][i%3],
+        angle:rnd()*Math.PI*2,dir:i%2?1:-1,speed:0.75+rnd()*0.5});
+  }
   [-150,-90,-30,20,88,140].forEach(function(deg,i){
     /* a radial de 140 graus aponta pra montanha: para antes da encosta */
     roles.push({mode:'radial',angle:deg*Math.PI/180,
@@ -21211,6 +21537,9 @@ function H_buildExtraVillager(cfg){
     var kind=kinds[i%kinds.length];
     if(role.kid)kind=i%2?{outfit:'tunic',s:0.72}
       :{outfit:'topSkirt',s:0.74,flor:true};
+    if(role.mode==='garden') /* jardineiro adulto, sem bengala */
+      kind=i%2?{outfit:'vest',s:0.98}
+        :{outfit:'topSkirt',s:0.92,flor:i%4===0};
     var cfg={outfit:kind.outfit,cane:!!kind.cane,beard:!!kind.beard,
       flor:!!kind.flor,body:kind.body,
       cap:capCols[Math.floor(rnd()*capCols.length)],
@@ -21219,8 +21548,24 @@ function H_buildExtraVillager(cfg){
     var s=kind.s*(0.94+rnd()*0.12);
     built.g.scale.setScalar(0.78*s);
     scene.add(built.g);
+    /* regadorzinho na maozinha do jardineiro */
+    if(role.mode==='garden'){
+      var can=new THREE.Group();
+      can.position.set(0,-0.52,0.06);can.rotation.x=0.25;
+      built.armR.add(can);
+      var canMat=H_extraMat(0x7ac4c9,0.55);
+      var canBody=new THREE.Mesh(A_VILLAGER_ELL_GEO,canMat);
+      canBody.scale.set(0.11,0.1,0.11);canBody.castShadow=true;can.add(canBody);
+      var spout=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.03,0.24,7),canMat);
+      spout.position.set(0,0.03,0.16);spout.rotation.x=1.05;can.add(spout);
+      var canTop=new THREE.Mesh(A_VILLAGER_ELL_GEO,H_extraMat(0x4a7d8c,0.6));
+      canTop.scale.set(0.05,0.035,0.05);canTop.position.y=0.1;can.add(canTop);
+    }
     var x,z;
-    if(role.mode==='ring'){
+    if(role.mode==='garden'){
+      var gd=role.garden;
+      x=gd.x+Math.sin(gd.yaw)*2.0; z=gd.z+Math.cos(gd.yaw)*2.0;
+    }else if(role.mode==='ring'){
       x=VILLAGE.x+Math.cos(role.angle)*role.radius;
       z=VILLAGE.z+Math.sin(role.angle)*role.radius;
     }else if(role.mode==='radial'){
@@ -21231,13 +21576,22 @@ function H_buildExtraVillager(cfg){
     }
     var home=villageHouses.length?
       villageHouses[(i*3+1)%villageHouses.length]:null;
+    var person=H_extraPeople[i%H_extraPeople.length];
     villageExtras.push({g:built.g,armL:built.armL,armR:built.armR,
       legL:built.legL,legR:built.legR,head:built.head,
       role:role,x:x,z:z,heading:rnd()*6.28,phase:rnd()*6.28,
       scale:s,cane:!!kind.cane,home:home,atHome:false,
-      spread:0.54});
+      spread:0.54,
+      /* personalidade propria, igual aos 16 cidadaos com nome */
+      name:person.n,lines:person.l,chatLines:person.ch,
+      replyLines:person.rp,catchLine:person.c,lineI:0,
+      talkT:0,giftCd:20+rnd()*60,chatPartner:null,chatSpeaking:false,
+      state:'idle',gardenT:rnd()*3,gardenSpot:0,gardening:false});
   });
 })();
+var H_gardenSpots=[[-1.5,1.95],[-0.5,2.0],[0.5,2.0],[1.5,1.95],
+  [2.35,0.6],[2.35,-0.7],[1.2,-1.95],[-0.2,-2.0],
+  [-1.4,-1.95],[-2.35,-0.6],[-2.35,0.7]];
 function H_updateVillageExtras(dt){
   var distVillage=Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z);
   var far=distVillage>98&&!patrol;
@@ -21256,6 +21610,9 @@ function H_updateVillageExtras(dt){
   villageExtras.forEach(function(v){
     if(far){ v.g.visible=false; return; }
     var moving=false,speed=0;
+    v.gardening=false;
+    if(v.giftCd>0)v.giftCd-=dt;
+    if(night&&v.talkT>0)v.talkT=0;
     if(night&&v.home){
       /* noite: volta pra casinha e some la dentro */
       if(v.atHome){ v.g.visible=false; return; }
@@ -21275,7 +21632,48 @@ function H_updateVillageExtras(dt){
       }
       v.g.visible=true;
       var role=v.role;
-      if(role.mode==='ring'){
+      if(v.talkT>0){
+        /* conversando com o jogador: para, vira pra ele e acena */
+        v.talkT-=dt;
+        v.heading=angleLerp(v.heading,
+          Math.atan2(player.pos.x-v.x,player.pos.z-v.z),
+          1-Math.exp(-6*dt));
+      }else if(v.chatPartner){
+        /* batendo papo com o vizinho: chega pertinho e fica de frente */
+        var dxC=v.chatPartner.x-v.x,dzC=v.chatPartner.z-v.z;
+        var distC=Math.hypot(dxC,dzC);
+        v.heading=angleLerp(v.heading,Math.atan2(dxC,dzC),
+          1-Math.exp(-6*dt));
+        if(distC>1.2){
+          speed=1.35*v.scale; moving=true;
+          v.x+=Math.sin(v.heading)*speed*dt;
+          v.z+=Math.cos(v.heading)*speed*dt;
+        }
+      }else if(role.mode==='garden'){
+        /* cuidando da plantacao: anda pela beirinha do canteiro,
+           para num cantinho, rega/afofa/colhe um pouquinho e
+           segue pro proximo cantinho, o dia todo */
+        var gd=role.garden;
+        var sp=H_gardenSpots[v.gardenSpot%H_gardenSpots.length];
+        var txg=gd.x+(Math.cos(gd.yaw)*sp[0]+Math.sin(gd.yaw)*sp[1]);
+        var tzg=gd.z+(-Math.sin(gd.yaw)*sp[0]+Math.cos(gd.yaw)*sp[1]);
+        var dxg=txg-v.x,dzg=tzg-v.z,dg=Math.hypot(dxg,dzg);
+        if(dg>0.22){
+          v.heading=angleLerp(v.heading,Math.atan2(dxg,dzg),
+            1-Math.exp(-5*dt));
+          speed=role.speed*v.scale; moving=true;
+          v.x+=Math.sin(v.heading)*speed*dt;
+          v.z+=Math.cos(v.heading)*speed*dt;
+          v.gardenT=2.6+((v.gardenSpot*37)%10)*0.35;
+        }else{
+          v.gardening=true;
+          /* de frente pras plantinhas, cuidando delas */
+          v.heading=angleLerp(v.heading,
+            Math.atan2(gd.x-v.x,gd.z-v.z),1-Math.exp(-5*dt));
+          v.gardenT-=dt;
+          if(v.gardenT<=0)v.gardenSpot++;
+        }
+      }else if(role.mode==='ring'){
         role.angle+=dt*role.dir*role.speed/Math.max(role.radius,1);
         /* no setor da montanha o anel encolhe pra nao entrar na encosta */
         var rEff=role.radius;
@@ -21296,11 +21694,24 @@ function H_updateVillageExtras(dt){
         v.heading=Math.atan2(rx-v.x,rz-v.z);
         v.x=rx; v.z=rz; moving=true; speed=role.speed;
       }else{
-        v.heading=angleLerp(v.heading,role.face||0,1-Math.exp(-3*dt));
+        /* dupla de conversa e quem fica num cantinho volta pra
+           ele depois de bater papo com um vizinho */
+        var hx=VILLAGE.x+role.x,hz=VILLAGE.z+role.z;
+        var dhx=hx-v.x,dhz=hz-v.z,dhh=Math.hypot(dhx,dhz);
+        if(dhh>0.3){
+          v.heading=angleLerp(v.heading,Math.atan2(dhx,dhz),
+            1-Math.exp(-5*dt));
+          speed=1.2*v.scale; moving=true;
+          v.x+=Math.sin(v.heading)*speed*dt;
+          v.z+=Math.cos(v.heading)*speed*dt;
+        }else
+          v.heading=angleLerp(v.heading,role.face||0,1-Math.exp(-3*dt));
       }
       pushOutOfMountain(v,1.2);
-      /* nao atravessa casinha nem barraquinha */
-      if(role.mode!=='talk'&&role.mode!=='stand'){
+      /* nao atravessa casinha nem barraquinha (jardineiro anda
+         coladinho no proprio canteiro, entao fica de fora) */
+      if(role.mode!=='talk'&&role.mode!=='stand'&&role.mode!=='garden'
+          &&!v.chatPartner){
         for(var ci=0;ci<H_avoidCircles.length;ci++){
           var c=H_avoidCircles[ci];
           var dxc=v.x-c.x,dzc=v.z-c.z,dc=Math.hypot(dxc,dzc);
@@ -21321,7 +21732,17 @@ function H_updateVillageExtras(dt){
     v.armL.rotation.x=-swing*0.85; v.armL.rotation.z=-v.spread;
     if(v.cane){ v.armR.rotation.x=-0.35; v.armR.rotation.z=v.spread; }
     else{ v.armR.rotation.x=swing*0.85; v.armR.rotation.z=v.spread; }
-    if(v.role.mode==='talk'&&!night){
+    /* inclinadinho cuidando da plantacao, regador balancando */
+    var leanT=v.gardening?0.34+Math.sin(elapsed*2.2+v.phase)*0.07:0;
+    v.g.rotation.x=lerp(v.g.rotation.x||0,leanT,1-Math.exp(-6*dt));
+    if(v.gardening){
+      v.armR.rotation.x=-0.95+Math.sin(elapsed*3.4+v.phase)*0.3;
+      v.armR.rotation.z=0.3;
+      v.armL.rotation.x=-0.8+Math.sin(elapsed*3.4+v.phase+Math.PI)*0.3;
+      v.armL.rotation.z=-0.3;
+      v.head.rotation.x=0.32;
+    }else v.head.rotation.x=0;
+    if((v.role.mode==='talk'&&!night)||v.talkT>0||v.chatSpeaking){
       v.armL.rotation.z=-v.spread-Math.max(0,Math.sin(elapsed*5+v.phase))*0.5;
       v.head.rotation.y=Math.sin(elapsed*1.3+v.phase)*0.14;
     }else v.head.rotation.y=Math.sin(elapsed*0.8+v.phase)*0.08;
@@ -21356,6 +21777,12 @@ function endVillagerChat(cd){
     [villagerChat.a,villagerChat.b].forEach(function(v){
       v.chatPartner=null;v.chatSpeaking=false;
       if(v.state==='chat'){v.state='idle';v.t=rand(1.5,4);}
+      /* morador de rua em anel/radial retoma o passeio de onde
+         parou pra conversar, sem pular de volta pro caminho */
+      if(v.role&&v.role.mode==='ring')
+        v.role.angle=Math.atan2(v.z-VILLAGE.z,v.x-VILLAGE.x);
+      if(v.role&&v.role.mode==='radial')
+        v.role.r=clamp(Math.hypot(v.x-VILLAGE.x,v.z-VILLAGE.z),8,31);
     });
     villagerChat=null;
   }
@@ -21376,6 +21803,13 @@ function setChatTurn(){
 }
 function startVillagerChat(){
   var free=villagers.filter(function(v){return v.talkT<=0&&!v.sleeping&&!v.inside&&!v.homeState&&!v.patrol;});
+  /* os moradores de fundo tambem batem papo, cada um do seu jeito
+     (jardineiro e crianca correndo ficam no servico/brincadeira) */
+  if(typeof villageExtras!=='undefined')
+    villageExtras.forEach(function(v){
+      if(v.talkT<=0&&!v.atHome&&v.g.visible&&!v.chatPartner
+          &&v.role.mode!=='garden'&&!v.role.kid)free.push(v);
+    });
   if(free.length<2)return false;
   var a=free[Math.floor(Math.random()*free.length)],b=null,bd=1e9;
   free.forEach(function(v){
@@ -21426,9 +21860,10 @@ function talkToVillager(v){
   v.talkT=4.2;v.state='talk';
   v.heading=Math.atan2(player.pos.x-v.x,player.pos.z-v.z);
   var line;
-  if(weather.stormK>0.4)line='Que tempestade, hein! Fica aqui na vila até passar, é mais seguro.';
-  else if(weather.rainK>0.4)line='Chuvinha boa pra horta! Meu chapéu vira guarda-chuva, olha só.';
-  else if(nightW>0.55)line='Boa noite, guardião. As lanterninhas da vila já acenderam.';
+  var catchK=v.catchLine?' '+v.catchLine:'';
+  if(weather.stormK>0.4)line='Que tempestade, hein! Fica aqui na vila até passar, é mais seguro.'+catchK;
+  else if(weather.rainK>0.4)line='Chuvinha boa pra horta! Meu chapéu vira guarda-chuva, olha só.'+catchK;
+  else if(nightW>0.55)line='Boa noite, guardião. As lanterninhas da vila já acenderam.'+catchK;
   else{line=v.lines[v.lineI%v.lines.length];v.lineI++;}
   if(talkBubbleEl)talkBubbleEl.innerHTML='<b>'+v.name+':</b> '+line;
   villagerMurmur();
@@ -21594,8 +22029,18 @@ function updateVillagers(dt){
       if(v.t<=0){
         v.t=rand(2.5,6);
         if(Math.random()<0.62){
-          var a=rand(0,6.28),r=rand(2,25);
-          v.tx=VILLAGE.x+Math.cos(a)*r;v.tz=VILLAGE.z+Math.sin(a)*r;
+          /* Ze Esporo e Rufino cuidam das plantacoes: o passeio
+             deles vai parar numa hortinha metade das vezes */
+          if((v.name==='Zé Esporo'||v.name==='Rufino')
+              &&typeof H_gardens!=='undefined'&&H_gardens.length
+              &&Math.random()<0.55){
+            var gd2=H_gardens[Math.floor(Math.random()*H_gardens.length)];
+            v.tx=gd2.x+Math.sin(gd2.yaw)*2.3+rand(-0.6,0.6);
+            v.tz=gd2.z+Math.cos(gd2.yaw)*2.3+rand(-0.6,0.6);
+          }else{
+            var a=rand(0,6.28),r=rand(2,25);
+            v.tx=VILLAGE.x+Math.cos(a)*r;v.tz=VILLAGE.z+Math.sin(a)*r;
+          }
           v.state='walk';
         }else v.state='idle';
       }
@@ -21698,6 +22143,14 @@ function updateVillagers(dt){
     v.cap.rotation.z=Math.sin(v.phase*0.5)*0.045+(moving?Math.sin(v.phase)*0.03:0);
     v.cap.rotation.x=moving?0.07:Math.sin(elapsed*1.3+v.phase)*0.02;
   }
+  /* todo morador conversa: os de fundo tambem tem nome e falas */
+  if(typeof villageExtras!=='undefined')
+    for(var ei=0;ei<villageExtras.length;ei++){
+      var ev=villageExtras[ei];
+      if(ev.atHome||!ev.g.visible)continue;
+      var ed=Math.hypot(player.pos.x-ev.x,player.pos.z-ev.z);
+      if(ed<nd){nd=ed;nearest=ev;}
+    }
   /* botaozinho Conversar e balaozinho de fala */
   var showBtn=started&&state==='normal'&&nearest&&nd<3.4;
   talkTarget=showBtn?nearest:null;
@@ -21711,6 +22164,9 @@ function updateVillagers(dt){
   var speaking=null;
   for(var j=0;j<villagers.length;j++)
     if(villagers[j].talkT>0){speaking=villagers[j];break;}
+  if(!speaking&&typeof villageExtras!=='undefined')
+    for(var ej=0;ej<villageExtras.length;ej++)
+      if(villageExtras[ej].talkT>0){speaking=villageExtras[ej];break;}
   if(!speaking&&villagerChat&&villagerChat.phase==='talk')
     speaking=villagerChat.lines[villagerChat.turn].v;
   if(talkBubbleEl){
@@ -23995,15 +24451,15 @@ function updatePerf(dt){
   /* os primeiros segundos tem compilacao de shader e subida de
      textura: nao julga o aparelho por esse tranco */
   life.perfWarm=(life.perfWarm||0)+dt;
-  if(life.perfWarm<2.5)return;
-  life.perfEma=lerp(life.perfEma,dt*1000,0.06);
+  if(life.perfWarm<2.0)return;
+  life.perfEma=lerp(life.perfEma,dt*1000,0.09);
   life.perfTimer+=dt;
   /* tela de 60 Hz marca ~16,7 ms por quadro: o limiar de
      "sobrando forca" precisa ficar acima disso, senao a
      qualidade que desceu nunca mais volta */
   if(life.perfEma<17.4)life.perfGoodT+=dt;else life.perfGoodT=0;
   if(life.perfCool>0)life.perfCool-=dt;
-  if(life.perfTimer<0.45)return;
+  if(life.perfTimer<0.3)return;
   life.perfTimer=0;
   if(window.__littleBushPerf){
     window.__littleBushPerf.fps=Math.round(1000/Math.max(life.perfEma,1));
@@ -24021,13 +24477,20 @@ function updatePerf(dt){
     window.__littleBushPerf.calls=renderer.info.render.calls;
     window.__littleBushPerf.triangles=renderer.info.render.triangles;
   }
-  if(life.perfEma>30&&life.perfLevel<4){
+  if(life.perfEma>29&&life.perfLevel<4){
     applyPerfLevel(life.perfLevel+2,true); /* travando feio: dois degraus */
-    life.perfGoodT=0;life.perfCool=8;
-  }else if(life.perfEma>21&&life.perfLevel<4){
+    /* o degrau que travou fica marcado: a qualidade nao volta
+       pra ele sozinha, senao o jogo fica em ciclo de lagar,
+       aliviar, voltar e lagar de novo (com tranco a cada troca
+       de sombra/resolucao) */
+    life.perfFloor=Math.max(life.perfFloor||0,life.perfLevel);
+    life.perfGoodT=0;life.perfCool=10;
+  }else if(life.perfEma>20&&life.perfLevel<4){
     applyPerfLevel(life.perfLevel+1,true);
-    life.perfGoodT=0;life.perfCool=8;
-  }else if(life.perfGoodT>22&&life.perfLevel>0&&!(life.perfCool>0)){
+    life.perfFloor=Math.max(life.perfFloor||0,life.perfLevel);
+    life.perfGoodT=0;life.perfCool=10;
+  }else if(life.perfGoodT>40&&life.perfLevel>(life.perfFloor||0)
+      &&!(life.perfCool>0)){
     life.perfGoodT=0;
     applyPerfLevel(life.perfLevel-1,false);
   }
@@ -24758,9 +25221,9 @@ scanLightSources();
 function updateLightPool(dt){
   _lightScanT-=dt;
   /* varrer a cena inteira atras de luz nova e caro (milhares de
-     nos): fonte nova so aparece construindo, entao 3,5 s de
+     nos): fonte nova so aparece construindo, entao 8 s de
      espera nao se percebe e o tranco da varredura some */
-  if(_lightScanT<=0){_lightScanT=3.5;scanLightSources();}
+  if(_lightScanT<=0){_lightScanT=8;scanLightSources();}
   _lightPickT-=dt;
   if(_lightPickT<=0){
     _lightPickT=0.25;
@@ -24920,16 +25383,26 @@ function cullViewDist(eff){
   });
 })();
 var _cullFrustum=new THREE.Frustum(),_cullM=new THREE.Matrix4(),
-    _cullS=new THREE.Sphere(),_cullC=new THREE.Vector3(),_cullHalf=0;
+    _cullS=new THREE.Sphere(),_cullC=new THREE.Vector3(),_cullHalf=0,
+    _cullLastX=1e9,_cullLastZ=1e9;
 function updateCull(dt,force){
   cullTimer-=dt;
+  var movedC=Math.hypot(player.pos.x-_cullLastX,player.pos.z-_cullLastZ);
   if(!force&&cullTimer>0&&Math.abs(camYaw-lastCullYaw)<=0.14)return;
+  /* parado e sem girar a camera, o que esta ligado continua certo:
+     nem testa (a vila cheia era o pior caso desse teste no PC) */
+  if(!force&&movedC<1.2&&Math.abs(camYaw-lastCullYaw)<=0.05){
+    cullTimer=0.18;return;
+  }
   cullTimer=0.18;lastCullYaw=camYaw;
-  /* as pecinhas sao milhares: metade por vez, alternando, para o
-     teste nao virar um tranco a cada 0,18 s. Os pedacos grandes
-     do mapa testam sempre (sao poucos e mandam no desenho) e a
-     primeira passada (force) cobre tudo de uma vez */
-  _cullHalf=force?2:1-_cullHalf;
+  _cullLastX=player.pos.x;_cullLastZ=player.pos.z;
+  /* as pecinhas sao milhares: metade por vez (um terco quando o
+     alivio apertou), alternando, para o teste nao virar um tranco
+     a cada 0,18 s. Os pedacos grandes do mapa testam sempre (sao
+     poucos e mandam no desenho) e a primeira passada (force)
+     cobre tudo de uma vez */
+  var _cullParts=(typeof life!=='undefined'&&life&&life.perfLevel>=1)?3:2;
+  _cullHalf=force?_cullParts:(_cullHalf+1)%_cullParts;
   camera.updateMatrixWorld();
   _cullM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
   _cullFrustum.setFromProjectionMatrix(_cullM);
@@ -24965,7 +25438,7 @@ function updateCull(dt,force){
     if(vis)onC++;
   }
   for(i=0;i<cullMeshes.length;i++){
-    if(_cullHalf<2&&(i&1)!==_cullHalf)continue;
+    if(_cullHalf<_cullParts&&(i%_cullParts)!==_cullHalf)continue;
     var cm=cullMeshes[i],e=cm.obj.matrixWorld.elements,bs=cm.bs;
     var r=bs.radius*(cm.sc||1);
     _cullC.set(
