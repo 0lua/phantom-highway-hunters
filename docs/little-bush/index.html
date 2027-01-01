@@ -1388,17 +1388,23 @@ function pixelRatioCap(){
    fisica do celular. Antes o teto era tao baixo (520 mil pixels
    deitado, 350 mil em pe) que o jogo renderizava bem abaixo da
    tela e ampliava borrado, mesmo com pixel art e contorno
-   desligados. Agora a qualidade alta renderiza ~1,35 milhao de
-   pixels deitado e ~1,15 milhao em pe; se o celular nao aguentar,
-   o alivio automatico desce degraus e volta quando sobra forca. */
+   desligados. A qualidade alta renderiza ~980 mil pixels deitado
+   e ~850 mil em pe (perto de 720p, com a nitidez do pos-processo
+   por cima); se o aparelho nao aguentar, o alivio automatico
+   desce degraus de resolucao e sombra e volta quando sobra forca. */
 function smoothBudget(){
-  if(!qualityHigh)return isLandscape()?780000:650000;
-  return isLandscape()?1350000:1150000;
+  if(!qualityHigh)return isLandscape()?700000:580000;
+  return isLandscape()?980000:850000;
 }
 function smoothPixelRatio(){
   var byBudget=Math.sqrt(smoothBudget()/Math.max(1,window.innerWidth*window.innerHeight));
-  return Math.max(0.85,Math.min(window.devicePixelRatio||1,pixelRatioCap(),byBudget));
+  /* piso baixo de proposito: o alivio automatico precisa conseguir
+     descer de verdade no PC (tela grande, DPR 1) e no celular */
+  return Math.max(0.5,Math.min(window.devicePixelRatio||1,pixelRatioCap(),byBudget));
 }
+/* MSAA dentro do pos-processo: no toque (celular/tablet) ele custa
+   banda demais junto do alvo HalfFloat; no PC com mouse fica */
+var postSamplesBase=(window.matchMedia&&window.matchMedia('(pointer:coarse)').matches)?0:2;
 function applyPixelRatio(){renderer.setPixelRatio(smoothPixelRatio());}
 function applyRenderSize(){
   var w=window.innerWidth,h=window.innerHeight,land=isLandscape();
@@ -1455,6 +1461,11 @@ function applyPixelTextures(){
 }
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+/* sombra redesenhada sob comando (renderFrame): quando o alivio
+   automatico aperta, ela atualiza em quadros alternados em vez de
+   redesenhar todos os lancadores a cada quadro */
+renderer.shadowMap.autoUpdate=false;
+renderer.shadowMap.needsUpdate=true;
 renderer.toneMapping=THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure=1.36;
 if('outputColorSpace' in renderer&&THREE.SRGBColorSpace)renderer.outputColorSpace=THREE.SRGBColorSpace;
@@ -1481,7 +1492,7 @@ var postOn=true,postRT=null,postScene=null,postCam=null,postMat=null;
 try{
   postRT=new THREE.WebGLRenderTarget(320,240,{
     type:THREE.HalfFloatType,
-    samples:2,
+    samples:postSamplesBase,
     depthTexture:new THREE.DepthTexture(320,240)
   });
   postRT.texture.minFilter=THREE.LinearFilter;
@@ -1517,13 +1528,18 @@ try{
       ' vec2 fromC=uv-vec2(0.5);',
       ' float radial=smoothstep(mix(0.42,0.62,uDetail),mix(0.8,1.05,uDetail),length(fromC))*mix(0.22,0.05,uDetail);',
       ' float blurAmt=clamp(coc+radial,0.0,mix(0.28,0.1,uDetail));',
-      ' vec2 br=texel*(1.0+blurAmt*2.0);',
-      ' vec3 blurred=(texture2D(tColor,uv+vec2(br.x,0.0)).rgb',
-      '  +texture2D(tColor,uv-vec2(br.x,0.0)).rgb',
-      '  +texture2D(tColor,uv+vec2(0.0,br.y)).rgb',
-      '  +texture2D(tColor,uv-vec2(0.0,br.y)).rgb)*0.25;',
-      ' vec3 col=mix(center,blurred,blurAmt);',
-      ' col+=(center-blurred)*uSharp*(1.0-blurAmt);',
+      ' vec3 col=center;',
+      /* desfoque e nitidez so amostram os vizinhos onde aparecem:
+         no centro do quadro (a maior parte da tela) nao custa nada */
+      ' if(blurAmt>0.004||uSharp>0.004){',
+      '  vec2 br=texel*(1.0+blurAmt*2.0);',
+      '  vec3 blurred=(texture2D(tColor,uv+vec2(br.x,0.0)).rgb',
+      '   +texture2D(tColor,uv-vec2(br.x,0.0)).rgb',
+      '   +texture2D(tColor,uv+vec2(0.0,br.y)).rgb',
+      '   +texture2D(tColor,uv-vec2(0.0,br.y)).rgb)*0.25;',
+      '  col=mix(center,blurred,blurAmt);',
+      '  col+=(center-blurred)*uSharp*(1.0-blurAmt);',
+      ' }',
       /* borrao de movimento radial: so as bordas esticam ao correr ou
          girar a camera, o centro (personagem) fica nitido */
       ' if(uMotion>0.003){',
@@ -1551,6 +1567,8 @@ try{
          o canto onde as superficies se encontram */
       ' float rel=0.0; float crease=0.0; float occ=0.0;',
       ' float lumC=dot(center,vec3(0.299,0.587,0.114));',
+      /* longe (e no ceu) o contorno ja sumiu pelo fade: nem amostra */
+      ' if(inkAmt>0.004&&dist<mix(130.0,240.0,uDetail))',
       ' for(int i=0;i<4;i++){',
       '  vec2 off=(i==0)?vec2(texel.x,0.0):(i==1)?vec2(-texel.x,0.0):(i==2)?vec2(0.0,texel.y):vec2(0.0,-texel.y);',
       '  float dn=viewDist(uv+off);',
@@ -1585,8 +1603,15 @@ try{
   postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2,2),postMat));
 }catch(e){ postOn=false; }
 var _drawSize=new THREE.Vector2();
-var _prevCamYaw=null,_motionK=0;
+var _prevCamYaw=null,_motionK=0,_shadowFrame=0;
 function renderFrame(){
+  /* cadencia da sombra: todo quadro no nivel cheio; apertando o
+     alivio, quadro sim quadro nao (depois 1 em 3), cortando o
+     passe de sombra sem apagar a sombra da cena */
+  var perfL=(typeof life!=='undefined'&&life)?life.perfLevel:0;
+  _shadowFrame++;
+  if(perfL<1||_shadowFrame%(perfL>=2?3:2)===0)
+    renderer.shadowMap.needsUpdate=true;
   /* borrao de movimento: sobe correndo (acima do andar) ou girando a
      camera rapido, e some suave; qualidade leve corta ele primeiro,
      como manda o orcamento do prompt */
@@ -1595,6 +1620,7 @@ function renderFrame(){
     _prevCamYaw=camYaw;
     var target=clamp((player.speed-5.8)/3.0,0,1)*0.75+clamp(yawVel*2.4,0,0.65);
     if(typeof qualityHigh!=='undefined'&&!qualityHigh)target*=0.4;
+    if(perfL>=2)target=0; /* borrao de movimento sai antes do resto */
     if(reduced)target*=0.3;
     _motionK=lerp(_motionK,clamp(target,0,1),0.16);
     postMat.uniforms.uMotion.value=_motionK;
@@ -1627,9 +1653,11 @@ var sunDir=new THREE.Vector3(0.26,0.2,-0.95).normalize();
 var sun=new THREE.DirectionalLight(0xffd2a0,3.1);
 sun.position.copy(sunDir).multiplyScalar(90);
 sun.castShadow=true;
-sun.shadow.mapSize.set(isLandscape()?2048:1536,isLandscape()?2048:1536);
-sun.shadow.camera.left=-46;sun.shadow.camera.right=46;sun.shadow.camera.top=46;sun.shadow.camera.bottom=-46;
-sun.shadow.camera.near=20;sun.shadow.camera.far=190;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.03;
+/* mapa menor com caixa mais justa: texel quase do mesmo tamanho,
+   metade da memoria e do custo de filtrar a sombra */
+sun.shadow.mapSize.set(isLandscape()?1536:1024,isLandscape()?1536:1024);
+sun.shadow.camera.left=-40;sun.shadow.camera.right=40;sun.shadow.camera.top=40;sun.shadow.camera.bottom=-40;
+sun.shadow.camera.near=20;sun.shadow.camera.far=175;sun.shadow.bias=-0.0006;sun.shadow.normalBias=0.03;
 scene.add(sun); scene.add(sun.target);
 var hemi=new THREE.HemisphereLight(0xffe9d2,0x55804a,1.5); scene.add(hemi);
 var fill=new THREE.DirectionalLight(0x9aa8e8,0.7); fill.position.set(18,30,60); scene.add(fill);
@@ -1679,8 +1707,8 @@ var sky=new THREE.Mesh(new THREE.SphereGeometry(580,48,24),new THREE.ShaderMater
     'float vnoise(vec2 p){ vec2 i=floor(p); vec2 f=fract(p); f=f*f*(3.0-2.0*f);',
     ' return mix(mix(hash2(i),hash2(i+vec2(1.0,0.0)),f.x),',
     '            mix(hash2(i+vec2(0.0,1.0)),hash2(i+vec2(1.0,1.0)),f.x),f.y); }',
-    'float fbm(vec2 p){ float v=0.0; float a=0.55;',
-    ' for(int i=0;i<4;i++){ v+=a*vnoise(p); p=p*2.13+vec2(17.3,9.1); a*=0.5; } return v; }',
+    'float fbm(vec2 p){ float v=0.0; float a=0.58;',
+    ' for(int i=0;i<3;i++){ v+=a*vnoise(p); p=p*2.13+vec2(17.3,9.1); a*=0.5; } return v; }',
     'void main(){',
     ' vec3 d=normalize(vDir); vec3 sd=normalize(sunDir);',
     ' float h=clamp(d.y,-0.12,1.0);',
@@ -1724,14 +1752,17 @@ var sky=new THREE.Mesh(new THREE.SphereGeometry(580,48,24),new THREE.ShaderMater
     ' col+=mix(cGlow,vec3(1.0,0.9,0.75),0.4)*rays*0.55*(1.0-uNight);',
     ' col+=mix(cGlow,vec3(1.0),0.5)*pow(s,90.0)*1.05;',
     ' col+=vec3(1.0,0.93,0.8)*smoothstep(0.99955,0.99985,s)*1.9*(1.0-uNight);',
-    /* estrelas em duas camadas, piscando cada uma no seu ritmo */
-    ' vec3 cell=floor(d*190.0); float hcell=hash(cell);',
-    ' float tw=0.65+0.35*sin(uTime*(1.4+hcell*3.2)+hcell*43.0);',
-    ' float star=step(0.9982,hcell)*smoothstep(0.04,0.3,d.y);',
-    ' col+=vec3(0.9,0.95,1.0)*star*uNight*tw*(0.4+0.6*hash(cell+7.0));',
-    ' vec3 cell2=floor(d*340.0); float hcell2=hash(cell2+3.0);',
-    ' float star2=step(0.9988,hcell2)*smoothstep(0.06,0.34,d.y);',
-    ' col+=vec3(0.82,0.88,1.0)*star2*uNight*(0.5+0.5*sin(uTime*2.6+hcell2*61.0))*0.55;',
+    /* estrelas em duas camadas, piscando cada uma no seu ritmo
+       (so calculam quando a noite ja caiu) */
+    ' if(uNight>0.01){',
+    '  vec3 cell=floor(d*190.0); float hcell=hash(cell);',
+    '  float tw=0.65+0.35*sin(uTime*(1.4+hcell*3.2)+hcell*43.0);',
+    '  float star=step(0.9982,hcell)*smoothstep(0.04,0.3,d.y);',
+    '  col+=vec3(0.9,0.95,1.0)*star*uNight*tw*(0.4+0.6*hash(cell+7.0));',
+    '  vec3 cell2=floor(d*340.0); float hcell2=hash(cell2+3.0);',
+    '  float star2=step(0.9988,hcell2)*smoothstep(0.06,0.34,d.y);',
+    '  col+=vec3(0.82,0.88,1.0)*star2*uNight*(0.5+0.5*sin(uTime*2.6+hcell2*61.0))*0.55;',
+    ' }',
     /* faixa suave da via lactea atravessando a noite */
     ' float bandD=dot(d,normalize(vec3(0.55,0.32,-0.77)));',
     ' float band=0.0;',
@@ -1779,7 +1810,7 @@ function canvasTexture(size,draw){
   var t=new THREE.CanvasTexture(c);
   if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
-  t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   return t;
 }
 function makeCanvasTex(w,h,draw){
@@ -2228,7 +2259,7 @@ function groundAt(x,z){
     function(){if(window.__hlMark)window.__hlMark('texture');},
     undefined,
     function(){if(window.__hlMark)window.__hlMark('texture');});
-  [diff,nor].forEach(function(t){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(108,108);t.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());});
+  [diff,nor].forEach(function(t){t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(108,108);t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());});
   var mat=new THREE.MeshStandardMaterial({map:diff,normalMap:nor,normalScale:new THREE.Vector2(0.4,0.4),color:0xfff4e0,
     vertexColors:true,roughness:0.96,metalness:0});
   var ground=new THREE.Mesh(geo,mat);
@@ -2273,7 +2304,7 @@ function groundAt(x,z){
   var dirtTex=new THREE.CanvasTexture(dc);
   if('colorSpace' in dirtTex&&THREE.SRGBColorSpace)dirtTex.colorSpace=THREE.SRGBColorSpace;
   dirtTex.wrapS=dirtTex.wrapT=THREE.RepeatWrapping;
-  dirtTex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  dirtTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   function ribbon(pts,width){
     var curve=new THREE.CatmullRomCurve3(pts.map(function(q){
       return new THREE.Vector3(q[0],0,q[1]);
@@ -2947,8 +2978,11 @@ function recInst(mesh,idx){
       blobs.setColorAt(ci,tmpColor);ht.parts.push(recInst(blobs,ci));ci++;
     }
   });
+  /* raiz e galho ficam debaixo da copa: nao lancam sombra (a copa
+     ja faz a sombra da arvore) e saem do passe de sombra */
+  [trunks,blobs].forEach(function(m){m.castShadow=true;});
   [trunks,roots,branches,blobs].forEach(function(m){
-    m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;scene.add(m);
+    m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;scene.add(m);
   });
   if(blobs.instanceColor)blobs.instanceColor.needsUpdate=true;
 
@@ -3273,7 +3307,8 @@ var TOP_LAKE={x:-148,z:148,r:11.5,top:0};
     tmpColor.setHex(capColors[Math.floor(Math.random()*capColors.length)]);
     caps.setColorAt(i,tmpColor);
   });
-  [stems,caps].forEach(function(m){m.castShadow=true;m.instanceMatrix.needsUpdate=true;scene.add(m);});
+  caps.castShadow=true; /* cabinho miudo nao precisa lancar sombra */
+  [stems,caps].forEach(function(m){m.instanceMatrix.needsUpdate=true;scene.add(m);});
   if(caps.instanceColor)caps.instanceColor.needsUpdate=true;
 
   var rocks=scatter(130,6,142).concat(scatter(62,142,186)).concat(scatter(76,186,232));
@@ -3782,7 +3817,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   }
   var waterTex=new THREE.CanvasTexture(wc);
   waterTex.wrapS=waterTex.wrapT=THREE.RepeatWrapping;waterTex.repeat.set(6,4.4);
-  waterTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  waterTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   vistaAnim.waterTex=waterTex;
   /* cor pintada da agua: teal fundo, turquesa no raso, veios de
      luz de caustica e cristas fininhas (nada de azul chapado) */
@@ -3821,7 +3856,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   }
   var lakeTex=new THREE.CanvasTexture(lc);
   lakeTex.wrapS=lakeTex.wrapT=THREE.RepeatWrapping;lakeTex.repeat.set(2.4,1.8);
-  lakeTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  lakeTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in lakeTex&&THREE.SRGBColorSpace)lakeTex.colorSpace=THREE.SRGBColorSpace;
   vistaAnim.lakeTex=lakeTex;
   var waterMat=new THREE.MeshPhongMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,emissiveIntensity:0.26,
@@ -3941,7 +3976,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   }
   var sandTex=new THREE.CanvasTexture(sandC);
   sandTex.wrapS=sandTex.wrapT=THREE.RepeatWrapping;
-  sandTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  sandTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in sandTex&&THREE.SRGBColorSpace)sandTex.colorSpace=THREE.SRGBColorSpace;
   var shoreMat=new THREE.MeshStandardMaterial({map:sandTex,vertexColors:true,roughness:1,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
@@ -4016,7 +4051,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     }
   });
   shoreRocks.count=rockI;shoreRocks.instanceMatrix.needsUpdate=true;
-  shoreRocks.castShadow=true;shoreRocks.receiveShadow=true;scene.add(shoreRocks);
+  shoreRocks.receiveShadow=true;scene.add(shoreRocks);
   shoreReeds.count=reedI;shoreReeds.instanceMatrix.needsUpdate=true;scene.add(shoreReeds);
 
   /* juncos e vitorias-regias na margem */
@@ -4084,7 +4119,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     pebbles.setMatrixAt(pi++,dummy.matrix);
   }
   pebbles.count=pi;pebbles.instanceMatrix.needsUpdate=true;
-  pebbles.castShadow=true;pebbles.receiveShadow=true;scene.add(pebbles);
+  pebbles.receiveShadow=true;scene.add(pebbles);
   var cattailStem=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.03,0.045,1.7,5),reedMat,70);
   var cattailTip=new THREE.InstancedMesh(new THREE.CylinderGeometry(0.075,0.075,0.42,6),
     new THREE.MeshStandardMaterial({color:0x6e4526,roughness:1,flatShading:true}),70);
@@ -4129,7 +4164,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   }
   var rockTex=new THREE.CanvasTexture(rc);
   rockTex.wrapS=rockTex.wrapT=THREE.RepeatWrapping;rockTex.repeat.set(2.4,2.4);
-  rockTex.anisotropy=Math.min(16,renderer.capabilities.getMaxAnisotropy());
+  rockTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in rockTex&&THREE.SRGBColorSpace)rockTex.colorSpace=THREE.SRGBColorSpace;
   var cliffRock=new THREE.MeshStandardMaterial({map:rockTex,color:0xa99ab2,roughness:0.97,flatShading:true,emissive:0x1c1428,emissiveIntensity:0.35});
   var cliffRock2=new THREE.MeshStandardMaterial({map:rockTex,color:0xbfa8b4,roughness:0.97,flatShading:true,emissive:0x201830,emissiveIntensity:0.35});
@@ -4225,7 +4260,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     g.fillStyle=fadeB;g.fillRect(0,462,256,50);
     g.globalCompositeOperation='source-over';
     var t=new THREE.CanvasTexture(c);
-    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     return t;
   }
@@ -4251,7 +4286,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     }
     var t=new THREE.CanvasTexture(c);
     t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(repX,repY);
-    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     return t;
   }
@@ -4364,7 +4399,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
     }
     var t=new THREE.CanvasTexture(c);
     t.wrapT=THREE.RepeatWrapping;t.repeat.set(1,2.6);
-    t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+    t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     if('colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
     return t;
   }
@@ -4498,7 +4533,7 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   fg2.fillStyle=foamFade;fg2.fillRect(0,0,256,256);
   fg2.globalCompositeOperation='source-over';
   var foamTex=new THREE.CanvasTexture(foamCanvas);
-  foamTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  foamTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in foamTex&&THREE.SRGBColorSpace)foamTex.colorSpace=THREE.SRGBColorSpace;
   var foam=new THREE.Mesh(new THREE.CircleGeometry(5.8,28),
     fallMat({map:foamTex,transparent:true,opacity:0.92,depthWrite:false}));
@@ -5732,7 +5767,7 @@ var windPhase=0;
    bracos de elfo com manga de folhas vindo dos cantos de baixo,
    balancando com o passo e com o olhar; a espada de folhas aparece
    na mao direita quando ela esta na mao dele, apontada para a frente */
-var fpGroup=new THREE.Group(),fpHandL=null,fpHandR=null,fpSword=null;
+var fpGroup=new THREE.Group(),fpHandL=null,fpHandR=null,fpSword=null,fpGripK=0;
 var fpScene=new THREE.Scene();
 var fpCam=new THREE.PerspectiveCamera(70,window.innerWidth/Math.max(window.innerHeight,1),0.05,6);
 (function buildViewmodel(){
@@ -5742,69 +5777,134 @@ var fpCam=new THREE.PerspectiveCamera(70,window.innerWidth/Math.max(window.inner
   fpScene.add(new THREE.HemisphereLight(0xffe9d2,0x55804a,1.7));
   var fpSun=new THREE.DirectionalLight(0xffd2a0,2.2);
   fpSun.position.set(0.6,1.2,0.8);fpScene.add(fpSun);
-  /* pele verde de elfo igual a do rosto, nao marrom */
-  var skin=new THREE.MeshStandardMaterial({color:0x79ba68,emissive:0x24451a,emissiveIntensity:0.16,roughness:0.7,depthTest:false});
-  var skinDark=new THREE.MeshStandardMaterial({color:0x5d9a52,emissive:0x1e3d16,emissiveIntensity:0.3,roughness:0.74,depthTest:false});
-  /* dedo de verdade: duas falanges grossinhas, junta e ponta
-     redonda; nasce na origem e cresce no +Y */
+  /* maos de casca de arvore, como na referencia dele: madeira
+     marrom sulcada, musgo, brotinhos e dedos longos de garra */
+  var skin=new THREE.MeshStandardMaterial({map:barkTex,color:0xb08a5e,
+    emissive:0x2a1c0e,emissiveIntensity:0.22,roughness:0.92,flatShading:true,depthTest:false});
+  var skinDark=new THREE.MeshStandardMaterial({map:barkTex,color:0x8a6844,
+    emissive:0x20140a,emissiveIntensity:0.22,roughness:0.95,flatShading:true,depthTest:false});
+  var mossMat=new THREE.MeshStandardMaterial({color:0x5d8a3a,emissive:0x1e3d12,
+    emissiveIntensity:0.35,roughness:1,flatShading:true,depthTest:false});
+  var mossMat2=new THREE.MeshStandardMaterial({color:0x7fae4a,emissive:0x2a4d16,
+    emissiveIntensity:0.35,roughness:1,flatShading:true,depthTest:false});
+  var ropeMat=new THREE.MeshStandardMaterial({color:0xa8845c,emissive:0x2a1c0e,
+    emissiveIntensity:0.2,roughness:1,flatShading:true,depthTest:false});
+  var twigMat=new THREE.MeshStandardMaterial({color:0x6b4a2e,roughness:1,
+    flatShading:true,depthTest:false});
+  /* brotinho: cabinho fino com duas folhinhas, nascendo da casca */
+  function makeSprout(s){
+    var g=new THREE.Group();
+    var stem=new THREE.Mesh(new THREE.CylinderGeometry(0.0022,0.0035,0.05,5),twigMat);
+    stem.position.y=0.025;stem.renderOrder=33;g.add(stem);
+    [-1,1].forEach(function(sd){
+      var lf=new THREE.Mesh(leafGeo,new THREE.MeshStandardMaterial({color:0x8fce5e,
+        emissive:0x2a5d16,emissiveIntensity:0.5,roughness:0.8,side:THREE.DoubleSide,
+        flatShading:true,depthTest:false}));
+      lf.position.set(sd*0.012,0.052,0);
+      lf.rotation.set(-0.5,0,sd*-0.9);
+      lf.scale.set(0.05,0.075,0.05);lf.renderOrder=33;g.add(lf);
+    });
+    g.scale.setScalar(s||1);
+    return g;
+  }
+  /* dedo de galho: duas falanges que afinam, junta nodosa e ponta
+     de garra; nasce na origem e cresce no +Y */
   function makeFpFinger(len,r){
     var g=new THREE.Group();
-    var l1=len*0.58,l2=len*0.42;
-    var seg1=new THREE.Mesh(new THREE.CylinderGeometry(r*0.88,r,l1,10),skin);
+    var l1=len*0.56,l2=len*0.44;
+    var seg1=new THREE.Mesh(new THREE.CylinderGeometry(r*0.8,r*1.05,l1,8),skin);
     seg1.position.y=l1/2;seg1.renderOrder=32;g.add(seg1);
-    var knuckle=new THREE.Mesh(new THREE.SphereGeometry(r*0.95,11,9),skin);
-    knuckle.position.y=l1;knuckle.renderOrder=32;g.add(knuckle);
-    var joint=new THREE.Group();joint.position.y=l1;joint.rotation.x=-0.5;g.add(joint);
-    var seg2=new THREE.Mesh(new THREE.CylinderGeometry(r*0.68,r*0.85,l2,10),skin);
+    var knuckle=new THREE.Mesh(new THREE.SphereGeometry(r*0.92,9,7),skinDark);
+    knuckle.position.y=l1;knuckle.scale.set(1,0.9,1);knuckle.renderOrder=32;g.add(knuckle);
+    var joint=new THREE.Group();joint.position.y=l1;joint.rotation.x=-0.42;g.add(joint);
+    g.userData.joint=joint;
+    var seg2=new THREE.Mesh(new THREE.CylinderGeometry(r*0.42,r*0.78,l2,8),skin);
     seg2.position.y=l2/2;seg2.renderOrder=32;joint.add(seg2);
-    var tip=new THREE.Mesh(new THREE.SphereGeometry(r*0.7,11,9),skin);
-    tip.position.y=l2;tip.scale.y=1.25;tip.renderOrder=32;joint.add(tip);
-    /* unhinha clara e discreta na ponta */
-    var nail=new THREE.Mesh(new THREE.SphereGeometry(r*0.52,9,7),
-      new THREE.MeshStandardMaterial({color:0xe8f3c8,roughness:0.45,depthTest:false}));
-    nail.position.set(0,l2+r*0.28,r*0.34);nail.scale.set(0.85,1.15,0.45);nail.renderOrder=32;joint.add(nail);
+    /* garra pontuda de madeira escura */
+    var claw=new THREE.Mesh(new THREE.ConeGeometry(r*0.46,l2*0.62,8),skinDark);
+    claw.position.y=l2+l2*0.24;claw.rotation.x=0.22;claw.renderOrder=32;joint.add(claw);
     return g;
   }
   function fpMat(c){return new THREE.MeshStandardMaterial({color:c,map:leafTex,side:THREE.DoubleSide,
     roughness:0.9,flatShading:true,depthTest:false});}
   function makeFpHand(side){
     var g=new THREE.Group();
-    /* antebraco vindo do canto de baixo da tela */
-    var fore=new THREE.Mesh(new THREE.CylinderGeometry(0.052,0.075,0.62,9),skin);
-    fore.position.set(side*0.1,-0.24,0.18);
+    g.userData.fingers=[];
+    /* antebraco de tronco vindo do canto de baixo da tela */
+    var fore=new THREE.Mesh(new THREE.CylinderGeometry(0.055,0.085,0.66,9),skin);
+    fore.position.set(side*0.1,-0.25,0.19);
     fore.rotation.set(1.05,0,side*0.5);
     fore.renderOrder=30;g.add(fore);
-    /* manga de folhas */
-    var sleeve=new THREE.Mesh(new THREE.ConeGeometry(0.16,0.5,11,1,true),
-      new THREE.MeshStandardMaterial({color:0x356f47,roughness:0.95,side:THREE.DoubleSide,flatShading:true,depthTest:false}));
-    sleeve.position.set(side*0.11,-0.17,0.22);
+    /* manga de folhas grandes no punho, com uma folhinha amarela */
+    var sleeve=new THREE.Mesh(new THREE.ConeGeometry(0.17,0.52,11,1,true),
+      new THREE.MeshStandardMaterial({color:0x2e5c34,roughness:0.95,side:THREE.DoubleSide,flatShading:true,depthTest:false}));
+    sleeve.position.set(side*0.11,-0.18,0.23);
     sleeve.rotation.set(2.2,0,side*0.55);
     sleeve.renderOrder=30;g.add(sleeve);
-    for(var i=0;i<14;i++){
-      var lf=new THREE.Mesh(leafGeoDown,fpMat([0x32754c,0x41854c,0x55984c,0x6fae50,0xd9a83c][i%5]));
-      var a=i/14*Math.PI*2;
-      lf.position.set(side*0.11+Math.cos(a)*0.09,-0.13+Math.sin(a)*0.05,0.18+((i%3)-1)*0.05);
+    for(var i=0;i<18;i++){
+      var lf=new THREE.Mesh(leafGeoDown,fpMat(i===5?0xd9a83c:
+        [0x2e6b3e,0x3a7d44,0x4d9448,0x63aa4e][i%4]));
+      var a=i/18*Math.PI*2;
+      lf.position.set(side*0.11+Math.cos(a)*0.1,-0.14+Math.sin(a)*0.055,0.19+((i%3)-1)*0.055);
       lf.rotation.set(2.6+Math.sin(a)*0.5,-a,side*0.4,'YXZ');
-      lf.scale.set(0.2,0.34,0.2);lf.renderOrder=31;g.add(lf);
+      lf.scale.set(0.24,0.42,0.24);lf.renderOrder=31;g.add(lf);
     }
-    /* palma de elfo com monte do polegar e dedos de verdade
-       apontando para a frente, levemente curvados para baixo */
-    var palm=new THREE.Mesh(new THREE.SphereGeometry(0.085,16,12),skin);
-    palm.scale.set(0.92,0.6,1.3);palm.renderOrder=32;g.add(palm);
-    var heel=new THREE.Mesh(new THREE.SphereGeometry(0.048,12,10),skin);
-    heel.position.set(-side*0.045,-0.02,-0.045);heel.scale.set(0.8,0.75,1.3);
+    /* pulseira de corda enrolada no punho, com raizinhas penduradas */
+    for(var rp=0;rp<3;rp++){
+      var rope=new THREE.Mesh(new THREE.TorusGeometry(0.082-rp*0.004,0.013,7,18),ropeMat);
+      rope.position.set(side*(0.055+rp*0.012),-0.115-rp*0.028,0.085+rp*0.03);
+      rope.rotation.set(1.15,0.15*side,side*0.5);
+      rope.renderOrder=32;g.add(rope);
+    }
+    for(var rt=0;rt<3;rt++){
+      var root=new THREE.Mesh(new THREE.CylinderGeometry(0.002,0.005,0.13,5),twigMat);
+      root.position.set(side*(0.1+rt*0.025),-0.24-rt*0.015,0.13+rt*0.02);
+      root.rotation.set(0.25,0,side*(0.35+rt*0.22));
+      root.renderOrder=31;g.add(root);
+    }
+    /* dorso de casca alongado, com nos, musgo e veiazinhas de cipó */
+    var palm=new THREE.Mesh(new THREE.SphereGeometry(0.088,14,11),skin);
+    palm.scale.set(0.94,0.58,1.42);palm.renderOrder=32;g.add(palm);
+    var heel=new THREE.Mesh(new THREE.SphereGeometry(0.05,11,9),skinDark);
+    heel.position.set(-side*0.045,-0.022,-0.045);heel.scale.set(0.8,0.75,1.35);
     heel.renderOrder=32;g.add(heel);
-    var fingerLens=[0.17,0.195,0.185,0.145];
+    [[0.03,0.038,-0.02,0.045],[-0.035,0.034,0.035,0.038],[side*0.055,0.02,-0.07,0.03],
+     [-side*0.02,0.042,-0.085,0.028]].forEach(function(m,mi){
+      var moss=new THREE.Mesh(new THREE.SphereGeometry(m[3],9,7),mi%2?mossMat2:mossMat);
+      moss.position.set(m[0],m[1],m[2]);moss.scale.set(1.15,0.42,1.3);
+      moss.renderOrder=33;g.add(moss);
+    });
+    [[0.015,-0.09,0.06],[-0.03,-0.07,0.075]].forEach(function(v){
+      var vein=new THREE.Mesh(new THREE.CylinderGeometry(0.0035,0.005,0.17,5),twigMat);
+      vein.position.set(v[0],0.045,v[1]+0.06);
+      vein.rotation.set(Math.PI/2-0.18,0,v[2]*side*4);
+      vein.renderOrder=33;g.add(vein);
+    });
+    var sprout1=makeSprout(1);sprout1.position.set(side*0.04,0.05,-0.03);
+    sprout1.rotation.z=side*-0.35;g.add(sprout1);
+    var sprout2=makeSprout(0.75);sprout2.position.set(-side*0.035,0.045,0.055);
+    sprout2.rotation.set(0.3,0,side*0.4);g.add(sprout2);
+    /* dedos longos de garra apontando para a frente, curvados */
+    var fingerLens=[0.2,0.23,0.215,0.17];
     for(var f=0;f<4;f++){
-      var finger=makeFpFinger(fingerLens[f],0.0205-Math.abs(f-1.5)*0.0012);
-      finger.position.set(-0.06+f*0.04,-0.012,-0.088);
-      /* +Y do dedo vira frente-e-um-pouco-pra-baixo; abertura leve */
-      finger.rotation.set(-Math.PI/2-0.22-Math.abs(f-1.5)*0.03,0,(f-1.5)*0.15);
+      var finger=makeFpFinger(fingerLens[f],0.0215-Math.abs(f-1.5)*0.0014);
+      finger.position.set(-0.062+f*0.041,-0.01,-0.1);
+      finger.rotation.set(-Math.PI/2-0.2-Math.abs(f-1.5)*0.035,0,(f-1.5)*0.16);
+      finger.userData.baseRotX=finger.rotation.x;
+      finger.userData.baseRotZ=finger.rotation.z;
+      g.userData.fingers.push(finger);
       g.add(finger);
     }
-    var thumb=makeFpFinger(0.14,0.023);
-    thumb.position.set(-side*0.062,-0.028,-0.05);
-    thumb.rotation.set(-Math.PI/2-0.15,0,side*0.62);
+    /* brotinho na ponta do dedo do meio, igual ao desenho */
+    var tipSprout=makeSprout(0.8);
+    tipSprout.position.set(0,0.21,0.012);tipSprout.rotation.x=0.7;
+    g.userData.fingers[1].userData.joint.add(tipSprout);
+    var thumb=makeFpFinger(0.165,0.024);
+    thumb.position.set(-side*0.065,-0.03,-0.055);
+    thumb.rotation.set(-Math.PI/2-0.12,0,side*0.66);
+    thumb.userData.baseRotX=thumb.rotation.x;
+    thumb.userData.baseRotZ=thumb.rotation.z;
+    g.userData.thumb=thumb;
     g.add(thumb);
     g.traverse(function(o){o.frustumCulled=false;});
     fpGroup.add(g);
@@ -5812,36 +5912,65 @@ var fpCam=new THREE.PerspectiveCamera(70,window.innerWidth/Math.max(window.inner
   }
   fpHandL=makeFpHand(-1);
   fpHandR=makeFpHand(1);
-  /* espada de folhas da primeira pessoa, na mao direita */
+  /* espada de folha da primeira pessoa, na mao direita: lamina
+     verde-viva de folha, tranca de folhas embaixo dela e cabo
+     enrolado em folha, como na referencia dele */
   fpSword=new THREE.Group();
   var bladeShape=new THREE.Shape();
   bladeShape.moveTo(0,0);
-  bladeShape.quadraticCurveTo(0.105,0.34,0.045,0.86);
-  bladeShape.quadraticCurveTo(0.02,1.08,0,1.24);
-  bladeShape.quadraticCurveTo(-0.02,1.08,-0.045,0.86);
-  bladeShape.quadraticCurveTo(-0.105,0.34,0,0);
-  var bladeGeo=new THREE.ExtrudeGeometry(bladeShape,{depth:0.028,bevelEnabled:true,
+  bladeShape.quadraticCurveTo(0.115,0.36,0.055,0.92);
+  bladeShape.quadraticCurveTo(0.03,1.16,0.012,1.34);
+  bladeShape.quadraticCurveTo(-0.015,1.16,-0.045,0.92);
+  bladeShape.quadraticCurveTo(-0.1,0.36,0,0);
+  var bladeGeo=new THREE.ExtrudeGeometry(bladeShape,{depth:0.026,bevelEnabled:true,
     bevelThickness:0.012,bevelSize:0.014,bevelSegments:1,curveSegments:10});
-  bladeGeo.translate(0,0.14,-0.014);
-  var blade=new THREE.Mesh(bladeGeo,new THREE.MeshStandardMaterial({color:0x63b84a,
-    emissive:0x2a6b22,emissiveIntensity:0.5,roughness:0.45,flatShading:true,depthTest:false}));
+  bladeGeo.translate(0,0.3,-0.013);
+  var blade=new THREE.Mesh(bladeGeo,new THREE.MeshStandardMaterial({color:0x7ed957,
+    emissive:0x3d8a22,emissiveIntensity:0.75,roughness:0.38,flatShading:true,depthTest:false}));
   blade.renderOrder=33;fpSword.add(blade);
-  var rib=new THREE.Mesh(new THREE.CylinderGeometry(0.012,0.02,1.16,6),
-    new THREE.MeshStandardMaterial({color:0xd8ff9a,emissive:0x9ac84a,emissiveIntensity:0.85,roughness:0.4,depthTest:false}));
-  rib.position.set(0,0.72,0.032);rib.renderOrder=33;fpSword.add(rib);
+  var rib=new THREE.Mesh(new THREE.CylinderGeometry(0.01,0.018,1.24,6),
+    new THREE.MeshStandardMaterial({color:0xe4ffa8,emissive:0xa8d84a,emissiveIntensity:1,roughness:0.35,depthTest:false}));
+  rib.position.set(0.004,0.9,0.03);rib.rotation.z=0.012;rib.renderOrder=33;fpSword.add(rib);
+  /* tranca de folhas: folhinhas cruzadas enrolando o comeco da lamina */
+  for(var br=0;br<9;br++){
+    var braid=new THREE.Mesh(leafGeo,fpMat(br%2?0x4d9448:0x63aa4e));
+    var by=0.02+br*0.038;
+    braid.position.set((br%2?1:-1)*0.028,by,0.012);
+    braid.rotation.set(-0.35,(br%2?1:-1)*0.5,(br%2?1:-1)*0.85);
+    braid.scale.set(0.16,0.3,0.16);braid.renderOrder=34;fpSword.add(braid);
+  }
+  var braidCore=new THREE.Mesh(new THREE.CylinderGeometry(0.045,0.055,0.36,8),
+    new THREE.MeshStandardMaterial({color:0x3a7d44,emissive:0x1e4d22,emissiveIntensity:0.4,
+      roughness:0.85,flatShading:true,depthTest:false}));
+  braidCore.position.y=0.17;braidCore.renderOrder=33;fpSword.add(braidCore);
   [-1,1].forEach(function(sd){
-    var guard=new THREE.Mesh(leafGeo,fpMat(0xd9a83c));
-    guard.position.set(sd*0.1,0.13,0);
-    guard.scale.set(0.3,0.42,0.3);
-    guard.rotation.z=sd*-1.85;guard.renderOrder=33;fpSword.add(guard);
+    var guard=new THREE.Mesh(leafGeo,fpMat(0x55984c));
+    guard.position.set(sd*0.11,0.0,0);
+    guard.scale.set(0.34,0.46,0.34);
+    guard.rotation.z=sd*-1.95;guard.renderOrder=34;fpSword.add(guard);
   });
-  var grip=new THREE.Mesh(new THREE.CylinderGeometry(0.032,0.04,0.3,8),
-    new THREE.MeshStandardMaterial({map:barkTex,color:0xcbb59a,roughness:0.95,flatShading:true,depthTest:false}));
-  grip.position.y=-0.02;grip.renderOrder=33;fpSword.add(grip);
-  var pommel=new THREE.Mesh(new THREE.SphereGeometry(0.055,10,8),
-    new THREE.MeshStandardMaterial({color:0xffe98a,emissive:0xffd94d,emissiveIntensity:0.9,roughness:0.45,depthTest:false}));
-  pommel.position.y=-0.2;pommel.scale.y=1.25;pommel.renderOrder=33;fpSword.add(pommel);
-  fpSword.position.set(0.01,-0.03,-0.1);
+  var swordSprout=makeSprout(0.9);
+  swordSprout.position.set(0.07,0.3,0.03);swordSprout.rotation.z=-0.5;
+  fpSword.add(swordSprout);
+  /* cabo enrolado em folha verde, com o pomo de folhinhas */
+  var grip=new THREE.Mesh(new THREE.CylinderGeometry(0.034,0.042,0.32,8),
+    new THREE.MeshStandardMaterial({color:0x4d9448,emissive:0x224d1a,emissiveIntensity:0.45,
+      roughness:0.85,flatShading:true,depthTest:false}));
+  grip.position.y=-0.18;grip.renderOrder=33;fpSword.add(grip);
+  for(var gw=0;gw<4;gw++){
+    var wrap=new THREE.Mesh(new THREE.TorusGeometry(0.04,0.008,6,14),
+      new THREE.MeshStandardMaterial({color:0x63aa4e,roughness:0.9,flatShading:true,depthTest:false}));
+    wrap.position.y=-0.06-gw*0.075;wrap.rotation.x=Math.PI/2+0.35;
+    wrap.renderOrder=34;fpSword.add(wrap);
+  }
+  for(var pm=0;pm<5;pm++){
+    var pomLeaf=new THREE.Mesh(leafGeoDown,fpMat(pm%2?0x4d9448:0x7fae4a));
+    var pa=pm/5*Math.PI*2;
+    pomLeaf.position.set(Math.cos(pa)*0.035,-0.36,Math.sin(pa)*0.035);
+    pomLeaf.rotation.set(Math.sin(pa)*0.7,pa,Math.cos(pa)*0.7);
+    pomLeaf.scale.set(0.14,0.24,0.14);pomLeaf.renderOrder=34;fpSword.add(pomLeaf);
+  }
+  fpSword.position.set(0.01,0.09,-0.1);
   fpSword.rotation.set(-1.18,0,-0.22); /* lamina para a frente e para cima */
   fpSword.visible=false;
   fpSword.traverse(function(o){o.frustumCulled=false;});
@@ -5876,6 +6005,22 @@ function updateViewmodel(dt,land){
     hy+Math.abs(Math.cos(wp))*0.028*speedN+breathe+fpSwayY+castK*0.3,-0.72-castK*0.12);
   fpHandR.rotation.set(-0.16-castK*0.7,-0.48,-0.18-Math.sin(wp)*0.05*speedN);
   if(fpSword)fpSword.visible=!!(swordHand&&swordHand.visible);
+  /* com a espada na mao, os dedos de garra fecham em volta do cabo
+     (e abrem de novo quando ela some), como na referencia */
+  fpGripK=lerp(fpGripK,(fpSword&&fpSword.visible)?1:0,1-Math.exp(-10*dt));
+  if(fpHandR&&fpHandR.userData.fingers){
+    fpHandR.userData.fingers.forEach(function(fg,fi){
+      fg.rotation.x=fg.userData.baseRotX+fpGripK*(0.95-fi*0.06);
+      fg.rotation.z=fg.userData.baseRotZ*(1-fpGripK*0.75);
+      fg.userData.joint.rotation.x=-0.42-fpGripK*1.55;
+    });
+    var th=fpHandR.userData.thumb;
+    if(th){
+      th.rotation.x=th.userData.baseRotX+fpGripK*0.55;
+      th.rotation.z=th.userData.baseRotZ-fpGripK*0.5;
+      th.userData.joint.rotation.x=-0.42-fpGripK*1.1;
+    }
+  }
   if(swordT>0){ /* corte varrendo a tela, alternando o lado */
     var sk=1-clamp(swordT/0.42,0,1);
     var sweep=sk<0.3?lerp(0,-1,sk/0.3):lerp(-1,1,(sk-0.3)/0.7);
@@ -7416,6 +7561,7 @@ function finishHouse(proj){
   }
   proj.smokes=smokes;proj.smokeAt=smokeAt;
   var lamp=new THREE.PointLight(0xffb84d,13,16,1.9);
+  lamp.userData.lbSource=true;lamp.visible=false; /* entra pelo pool de luzes */
   lamp.position.set(1.15*HOUSE_SCALE,2.6*HOUSE_SCALE,hd+0.7*HOUSE_SCALE);proj.group.add(lamp);
   var halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffc98a,
     transparent:true,opacity:0.55,depthWrite:false,blending:THREE.AdditiveBlending}));
@@ -7446,7 +7592,8 @@ function lightCampfire(proj){
   var halo=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffb84d,
     transparent:true,opacity:0.65,depthWrite:false,blending:THREE.AdditiveBlending}));
   halo.position.y=0.7;halo.scale.set(3.6,2.8,1);g.add(halo);
-  var light=new THREE.PointLight(0xff9a3a,15,17,1.8);light.position.y=0.9;g.add(light);
+  var light=new THREE.PointLight(0xff9a3a,15,17,1.8);light.position.y=0.9;
+  light.userData.lbSource=true;light.visible=false;g.add(light);
   var emberN=42,emberPos=new Float32Array(emberN*3),emberSeed=[];
   for(var i=0;i<emberN;i++){emberSeed.push(rand(0,1));}
   var emberGeo=new THREE.BufferGeometry();
@@ -8743,9 +8890,9 @@ fxPanel.addEventListener('click',function(e){
     qualityHigh=!qualityHigh;onResize();
     if('environmentIntensity' in scene)
       scene.environmentIntensity=qualityHigh?0.28:0.14;
-    sun.shadow.mapSize.set(qualityHigh?2048:1024,qualityHigh?2048:1024);
-    if(postRT){postRT.samples=qualityHigh?2:0;postRT.dispose();}
-    if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+    /* sombra e MSAA voltam pelo nivel de desempenho atual */
+    if(typeof applyPerfLevel==='function'&&typeof life!=='undefined')
+      applyPerfLevel(life.perfLevel,false);
     setRow('quality',qualityHigh,qualityHigh?'alta':'leve');
     toast(qualityHigh?'Qualidade alta: sombras e brilho completos.':'Qualidade leve: mais leve para o celular.');
     return;
@@ -8753,12 +8900,17 @@ fxPanel.addEventListener('click',function(e){
   fx[name]=!fx[name];
   if(name==='shadows'){
     renderer.shadowMap.enabled=fx.shadows;
+    sun.castShadow=fx.shadows&&
+      (typeof life==='undefined'||!life||life.perfLevel<3);
+    renderer.shadowMap.needsUpdate=true;
     scene.traverse(function(o){if(o.material)o.material.needsUpdate=true;});
     setRow('shadows',fx.shadows,fx.shadows?'ligado':'desligado');
   }
   if(name==='glow'){
-    glowGroup.visible=fx.glow;pollen.visible=fx.glow;
-    if(postMat)postMat.uniforms.uBloom.value=fx.glow?1:0; /* bloom junto do brilho */
+    glowGroup.visible=fx.glow;
+    pollen.visible=fx.glow&&(typeof life==='undefined'||!life||life.perfLevel<4);
+    if(postMat)postMat.uniforms.uBloom.value=
+      (fx.glow&&(typeof life==='undefined'||!life||life.perfLevel<3))?1:0;
     setRow('glow',fx.glow,fx.glow?'ligado':'desligado');
   }
   if(name==='fog'){
@@ -10352,10 +10504,13 @@ function onResize(){
   camera.aspect=window.innerWidth/Math.max(window.innerHeight,1);
   camera.updateProjectionMatrix();
   applyRenderSize();
-  /* deitou o celular: sombra mais fina para acompanhar o detalhe */
-  if(qualityHigh&&isLandscape()&&sun.shadow.mapSize.x<2048){
-    sun.shadow.mapSize.set(2048,2048);
+  /* deitou o celular: sombra mais fina para acompanhar o detalhe,
+     sem desfazer o alivio automatico se ele ja desceu degraus */
+  if(qualityHigh&&isLandscape()&&sun.shadow.mapSize.x<1536&&
+     (typeof life==='undefined'||!life||life.perfLevel===0)){
+    sun.shadow.mapSize.set(1536,1536);
     if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
+    renderer.shadowMap.needsUpdate=true;
   }
 }
 window.addEventListener('resize',onResize);
@@ -10378,7 +10533,7 @@ function animalCanvas(size,draw,srgb){
   draw(c.getContext('2d'),size);
   var t=new THREE.CanvasTexture(c);
   t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(2,2);
-  t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+  t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if(srgb&&'colorSpace' in t&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;
   return t;
 }
@@ -18143,6 +18298,7 @@ function ensureHouseCozy(proj){
     transparent:true,opacity:0.6,depthWrite:false,blending:THREE.AdditiveBlending}));
   halo.position.y=0.6;halo.scale.set(3.0,2.4,1);fireG.add(halo);
   var light=new THREE.PointLight(0xff9a3a,11,15,1.8);
+  light.userData.lbSource=true;light.visible=false;
   light.position.y=0.8;fireG.add(light);
   var wp=world(fx,fz);
   porchFires.push({cx:wp[0],cz:wp[1],flames:flames,halo:halo,light:light,
@@ -19539,26 +19695,37 @@ function updateAlbino(dt){
   }
 }
 
-/* ----- otimizacao automatica por FPS: celular fraco alivia
-   sozinho (resolucao, sombra, brilho) e volta quando sobra
-   forca. Nunca mexe no personagem nem na jogabilidade. ----- */
+/* ----- otimizacao automatica por FPS: PC ou celular fraco alivia
+   sozinho (resolucao, sombra, brilho) e volta quando sobra forca.
+   A resolucao desce em escala sobre a base (antes era um teto
+   absoluto que no PC nem encostava, porque a base ja estava no
+   piso). Nunca mexe no personagem nem na jogabilidade. ----- */
 var _origSmoothPixelRatio=smoothPixelRatio;
 smoothPixelRatio=function(){
-  return Math.min(_origSmoothPixelRatio(),life.ratioCap);
+  return Math.max(0.45,_origSmoothPixelRatio()*(life.ratioScale||1));
 };
 function applyPerfLevel(level,announce){
   life.perfLevel=clamp(level,0,4);
   var L=life.perfLevel;
-  life.ratioCap=[9,1.6,1.3,1.05,0.85][L];
-  if(!pixelMode)applyPixelRatio();
+  life.ratioScale=[1,0.85,0.72,0.6,0.5][L];
+  if(pixelMode){
+    pixelAdapt=[0,0.15,0.3,0.45,0.55][L];
+    applyRenderSize();
+  }else applyPixelRatio();
   if(L>=3){sun.castShadow=false;}
   else{
     sun.castShadow=fx.shadows;
-    var size=L===2?512:(L===1?1024:(qualityHigh?2048:1024));
+    var size=L===2?768:(L===1?1024:((qualityHigh&&isLandscape())?1536:1024));
     if(sun.shadow.mapSize.x!==size){
       sun.shadow.mapSize.set(size,size);
       if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
     }
+  }
+  renderer.shadowMap.needsUpdate=true;
+  /* MSAA do pos-processo sai ja no primeiro degrau */
+  if(postRT){
+    var samples=(L===0&&qualityHigh)?postSamplesBase:0;
+    if(postRT.samples!==samples){postRT.samples=samples;postRT.dispose();}
   }
   if(postMat&&postMat.uniforms.uBloom)
     postMat.uniforms.uBloom.value=(fx.glow&&L<3)?1:0;
@@ -19567,31 +19734,47 @@ function applyPerfLevel(level,announce){
   pollen.visible=fx.glow&&L<4;
   if(announce&&L>=2&&!life.perfMsg){
     life.perfMsg=true;
-    showBuildMsg('O jogo aliviou os gráficos sozinho para rodar lisinho no seu celular.',5200);
+    showBuildMsg('O jogo aliviou os gráficos sozinho para rodar lisinho aqui.',5200);
   }
 }
-(function weakPhoneStart(){
+(function weakStart(){
   var cores=navigator.hardwareConcurrency||8;
   var mem=navigator.deviceMemory||8;
   if(cores<=4||mem<=3)applyPerfLevel(1,false);
 })();
 function updatePerf(dt){
-  if(!started)return;
-  life.perfEma=lerp(life.perfEma,dt*1000,0.045);
+  if(!started||document.hidden)return;
+  /* os primeiros segundos tem compilacao de shader e subida de
+     textura: nao julga o aparelho por esse tranco */
+  life.perfWarm=(life.perfWarm||0)+dt;
+  if(life.perfWarm<4)return;
+  life.perfEma=lerp(life.perfEma,dt*1000,0.06);
   life.perfTimer+=dt;
   /* tela de 60 Hz marca ~16,7 ms por quadro: o limiar de
      "sobrando forca" precisa ficar acima disso, senao a
      qualidade que desceu nunca mais volta */
-  if(life.perfEma<19)life.perfGoodT+=dt;else life.perfGoodT=0;
-  if(life.perfTimer<2.6)return;
+  if(life.perfEma<18.5)life.perfGoodT+=dt;else life.perfGoodT=0;
+  if(life.perfTimer<1.4)return;
   life.perfTimer=0;
-  if(life.perfEma>34&&life.perfLevel<4)applyPerfLevel(life.perfLevel+1,true);
-  else if(life.perfEma>30&&life.perfLevel<2)applyPerfLevel(life.perfLevel+1,true);
-  else if(life.perfGoodT>10&&life.perfLevel>0){
+  if(window.__littleBushPerf){
+    window.__littleBushPerf.fps=Math.round(1000/Math.max(life.perfEma,1));
+    window.__littleBushPerf.level=life.perfLevel;
+    window.__littleBushPerf.pixelRatio=+renderer.getPixelRatio().toFixed(2);
+    window.__littleBushPerf.calls=renderer.info.render.calls;
+    window.__littleBushPerf.triangles=renderer.info.render.triangles;
+  }
+  if(life.perfEma>42&&life.perfLevel<4)
+    applyPerfLevel(life.perfLevel+2,true); /* travando feio: dois degraus */
+  else if(life.perfEma>27&&life.perfLevel<4)
+    applyPerfLevel(life.perfLevel+1,true);
+  else if(life.perfEma>23&&life.perfLevel<2)
+    applyPerfLevel(life.perfLevel+1,true);
+  else if(life.perfGoodT>9&&life.perfLevel>0){
     life.perfGoodT=0;
     applyPerfLevel(life.perfLevel-1,false);
   }
 }
+window.__littleBushPerf={fps:0,level:0,pixelRatio:1,calls:0,triangles:0};
 
 /* ----- caderninho ganha as novidades ----- */
 var _origRenderNotebook=renderNotebook;
@@ -19701,6 +19884,82 @@ resetCozy=function(){
 };
 updateSurvivalHUD();
 
+/* ----- pool de luzes pontuais: a cena tinha 10+ luzes pontuais
+   (caverna, gruta, altar, fogueiras, lamparinas, vagalumes, cervo
+   albino) e cada uma pesa em todo pixel de todo material, mesmo do
+   outro lado do mapa; casa ou fogueira nova ainda recompilava
+   todos os shaders. Agora so 4 luzes de verdade ficam na cena (mais
+   as 2 do rostinho dele) e elas servem as fontes mais perto do
+   jogador, deslizando de uma para outra sem piscar. As fontes
+   continuam existindo escondidas: quem tremula a intensidade delas
+   (fogueira, varanda, vagalume) continua mandando no brilho. ----- */
+var lightPool=[],lightSources=[],_lightScanT=0,_lightPickT=0;
+var _lpPos=new THREE.Vector3();
+for(var _lpi=0;_lpi<4;_lpi++){
+  var _pl=new THREE.PointLight(0xffffff,0,18,1.8);
+  _pl.position.set(0,-60,0);scene.add(_pl);
+  lightPool.push({light:_pl,src:null});
+}
+function scanLightSources(){
+  scene.traverse(function(o){
+    if(!o.isPointLight)return;
+    for(var i=0;i<lightPool.length;i++)if(lightPool[i].light===o)return;
+    var n=o;
+    while(n){if(n===hero)return;n=n.parent;} /* luz do rosto e da borda ficam */
+    if(o.userData.lbPooled)return;
+    o.userData.lbPooled=true;o.visible=false;
+    lightSources.push(o);
+  });
+  lightSources=lightSources.filter(function(s){
+    var n=s;
+    while(n){if(n===scene)return true;n=n.parent;}
+    return false; /* fonte removida do mundo (fogueira desfeita) */
+  });
+}
+scanLightSources();
+function updateLightPool(dt){
+  _lightScanT-=dt;
+  if(_lightScanT<=0){_lightScanT=0.6;scanLightSources();}
+  _lightPickT-=dt;
+  if(_lightPickT<=0){
+    _lightPickT=0.25;
+    var scored=[];
+    for(var i=0;i<lightSources.length;i++){
+      var s=lightSources[i];
+      if(s.intensity<=0.02)continue;
+      s.getWorldPosition(_lpPos);
+      var dx=_lpPos.x-player.pos.x,dy=_lpPos.y-player.pos.y,dz=_lpPos.z-player.pos.z;
+      var d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+      if(d<75)scored.push({src:s,score:d-Math.min(s.intensity,16)*0.45});
+    }
+    scored.sort(function(a,b){return a.score-b.score;});
+    var wanted=scored.slice(0,lightPool.length).map(function(e){return e.src;});
+    /* quem ja esta servindo uma fonte desejada continua nela */
+    lightPool.forEach(function(slot){
+      if(slot.src&&wanted.indexOf(slot.src)<0)slot.src=null;
+    });
+    wanted.forEach(function(src){
+      for(var j=0;j<lightPool.length;j++)
+        if(lightPool[j].src===src)return;
+      for(var k=0;k<lightPool.length;k++)
+        if(!lightPool[k].src){lightPool[k].src=src;return;}
+    });
+  }
+  var k=1-Math.exp(-22*dt);
+  lightPool.forEach(function(slot){
+    var L=slot.light;
+    if(slot.src){
+      slot.src.getWorldPosition(_lpPos);
+      if(L.position.distanceToSquared(_lpPos)>900)L.position.copy(_lpPos);
+      else L.position.lerp(_lpPos,k);
+      L.color.lerp(slot.src.color,k);
+      L.intensity=lerp(L.intensity,slot.src.intensity,k);
+      L.distance=slot.src.distance;L.decay=slot.src.decay;
+    }else{
+      L.intensity=lerp(L.intensity,0,k);
+    }
+  });
+}
 
 applyPixelTextures();
 hero.position.copy(player.pos);
@@ -19709,7 +19968,7 @@ camPos.set(player.pos.x-Math.sin(camYaw)*-6,player.pos.y+3.4,player.pos.z+7);
 updateUI();
 if(window.__hlMark)window.__hlMark('scene'); /* cena inteira montada */
 
-var last=performance.now(),frameEMA=16,adaptTimer=0,warmFrames=0;
+var last=performance.now(),warmFrames=0,frameCount=0;
 function frame(now){
   if(bootId!==window.__homemFolhaBoot){
     if(renderer.domElement.parentNode)renderer.domElement.parentNode.removeChild(renderer.domElement);
@@ -19719,31 +19978,19 @@ function frame(now){
   requestAnimationFrame(frame);
   var dtMs=now-last;last=now;
   var dt=clamp(dtMs/1000,0.001,0.05);
-  frameEMA=lerp(frameEMA,dtMs,0.05);
-  adaptTimer+=dt;
-  if(adaptTimer>2.6&&started){
-    adaptTimer=0;
-    if(frameEMA>30){ /* degraus do Alianca: pixel, sombra, nunca a grama.
-         O alivio e limitado: mesmo pesado, a horizontal nunca volta
-         ao pixel grosso de antes, para nao perder os detalhes */
-      if(pixelMode&&pixelAdapt<0.55){pixelAdapt=Math.min(0.55,pixelAdapt+0.18);applyRenderSize();}
-      else if(sun.shadow.mapSize.x>512){
-        sun.shadow.mapSize.set(512,512);
-        if(sun.shadow.map){sun.shadow.map.dispose();sun.shadow.map=null;}
-      }else if(sun.castShadow)sun.castShadow=false;
-    }else if(frameEMA<14&&pixelMode&&pixelAdapt>0){
-      pixelAdapt=Math.max(0,pixelAdapt-0.12);applyRenderSize();
-    }
-    if(!pixelMode){
-      var cap=smoothPixelRatio();
-      var cur=renderer.getPixelRatio();
-      if(frameEMA>30&&cur>1.0)renderer.setPixelRatio(Math.max(1.0,cur-0.15));
-      else if(frameEMA<19&&cur<cap)renderer.setPixelRatio(Math.min(cap,cur+0.15));
-    }
-  }
+  frameCount++;
+  /* quem manda no alivio e o updatePerf (degraus de resolucao,
+     sombra e brilho); aqui nao tem mais um segundo adaptador
+     brigando com ele pela resolucao */
+  /* atras da tela de carregamento, depois de aquecer os shaders,
+     o mundo espera quieto: nada de atualizar bicho e aldeao a toa
+     esquentando o celular antes do Jogar */
+  if(!started&&warmFrames>=10)return;
   try{
     elapsed+=dt;
-    var sub=2,sdt=dt/sub;
+    /* fisica em 2 subpassos so quando o quadro esta lento; a 60 fps
+       um passo so chega e sobra CPU */
+    var sub=dt>0.021?2:1,sdt=dt/sub;
     if(started)for(var i=0;i<sub;i++)updatePlayer(sdt);
     animateHero(dt);
     updateGroundLeaves(dt);
@@ -19759,12 +20006,19 @@ function frame(now){
     A_updateLife(dt); /* pelo/pena, piscada e joelho dos modelos novos */
     updatePredators(dt);
     updateBuild(dt);       /* construcao, sobrevivencia, replantio */
-    updateExpansion(dt);   /* raposas, sapos, corujas, caverna viva */
-    updateNewAnimals(dt);  /* javali, tatu, esquilo, morcego, peixe, pato, tartaruga, jacare */
-    updateAnimalCombat(dt);/* vida, morte e volta de todos os bichos */
+    /* apertando o alivio (nivel 2+), os sistemas de bichos longe
+       rodam em quadros alternados com o dobro do tempo: o mundo
+       continua andando igual, metade do custo de CPU */
+    if(life.perfLevel<2||frameCount%2===0){
+      var fdt=life.perfLevel<2?dt:dt*2;
+      updateExpansion(fdt);   /* raposas, sapos, corujas, caverna viva */
+      updateNewAnimals(fdt);  /* javali, tatu, esquilo, morcego, peixe, pato, tartaruga, jacare */
+      updateAnimalCombat(fdt);/* vida, morte e volta de todos os bichos */
+    }
     updateVillagers(dt);   /* aldeoes cogumelo da vilazinha */
     updateCozy(dt);        /* chuva, colecao, amizade, coruja, musica */
     updateCamera(dt);
+    updateLightPool(dt);   /* as 4 luzes do pool seguem as fontes perto */
     /* primeiros quadros desenhados atras da tela opaca: shaders e
        texturas sobem para a GPU antes de o Jogar aparecer. Depois de
        aquecer, para de desenhar ate clicar, sem pesar nem esquentar. */
