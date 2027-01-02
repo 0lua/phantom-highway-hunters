@@ -1,4 +1,152 @@
-g.sqHeading),sfz=Math.cos(rig.sqHeading);
+      v.heading=angleLerp(v.heading,
+        Math.atan2(rig.sqX-v.x,rig.sqZ-v.z),1-Math.exp(-5*dt));
+    return dd0>0.35;
+  }
+  if(P.phase==='forage'){
+    /* condutor desce do Fagulha com animacao e colhe junto */
+    if(v.patrolSlot===0&&v.rideState!=='ground'){
+      return H_dismountStep(v,dt);
+    }
+    v.riding=false;v.rideY=0;
+    if(P.leaving&&(!v.job||v.job.state==='wait')){
+      /* fim da parada: condutor monta, os outros esperam do lado */
+      if(v.patrolSlot===0)return H_mountStep(v,dt);
+      var wsd=v.patrolSlot===1?1:-1;
+      var wfx=Math.sin(rig.heading),wfz=Math.cos(rig.heading);
+      var wrx=Math.cos(rig.heading),wrz=-Math.sin(rig.heading);
+      var wx=rig.x+wrx*1.3*wsd+wfx*0.6,wz=rig.z+wrz*1.3*wsd+wfz*0.6;
+      var wd=H_walkTo(v,wx,wz,runSp,dt);
+      v.picking=false;
+      if(wd<0.4)v.heading=angleLerp(v.heading,
+        Math.atan2(rig.x-v.x,rig.z-v.z),1-Math.exp(-4*dt));
+      return wd>0.35;
+    }
+    if(v.pauseT>0){ /* respiro organico entre uma coleta e outra */
+      v.pauseT-=dt;v.picking=false;
+      v.heading+=Math.sin(elapsed*0.8+v.phase)*0.35*dt;
+      return false;
+    }
+    if(!v.job){
+      var claim=(P.leaving||P.cargo>=P.capacity-1)?null:H_claimBush(v,P);
+      if(claim)v.job={state:'toBush',kind:claim.kind,ref:claim.ref,
+        x:claim.x,z:claim.z,t:0};
+      else{v.job={state:'wait',t:rand(0.8,1.6)};return false;}
+    }
+    var job=v.job;
+    if(job.state==='wait'){
+      job.t-=dt;v.picking=false;
+      v.heading+=Math.sin(elapsed*0.7+v.phase)*0.3*dt;
+      if(job.t<=0)v.job=null;
+      return false;
+    }
+    if(job.state==='toBush'){
+      job.t+=dt;
+      if(job.t>16){ /* caminho bloqueado: solta e procura outro */
+        if(job.ref&&job.ref.claimedBy===v)job.ref.claimedBy=null;
+        v.job=null;v.pauseT=rand(0.5,1.2);return false;
+      }
+      /* para na beirinha do arbusto, do lado da carroca */
+      var bdx=rig.x-job.x,bdz=rig.z-job.z,bd=Math.hypot(bdx,bdz)||1;
+      var stand=job.kind==='apple'?1.7:1.0;
+      var sx=job.x+bdx/bd*stand,sz=job.z+bdz/bd*stand;
+      var wob=Math.sin(elapsed*0.9+v.phase)*0.3;
+      var d1=H_walkTo(v,sx-bdz/bd*wob,sz+bdx/bd*wob,walkSp,dt);
+      v.picking=false;
+      if(d1<0.38){
+        job.state='pick';job.t=rand(2.3,3.5)*(v.patrolSpeedK||1);
+        v.heading=Math.atan2(job.x-v.x,job.z-v.z);
+      }
+      return d1>0.35;
+    }
+    if(job.state==='pick'){
+      v.picking=true;
+      v.heading=angleLerp(v.heading,
+        Math.atan2(job.x-v.x,job.z-v.z),1-Math.exp(-6*dt));
+      v.g.rotation.x=0.18+Math.sin(elapsed*3.6+v.phase)*0.08;
+      /* arbusto balanca com a colheita */
+      if(job.kind==='bush'&&job.ref.g){
+        var bs=1+Math.sin(elapsed*13+v.phase)*0.045;
+        job.ref.g.scale.set(bs,2-bs>1.06?1.06:2-bs,bs);
+      }
+      if(Math.random()<dt*1.4){
+        _c.set(job.x,terrainH(job.x,job.z)+0.85,job.z);
+        spawnBurst(_c,5,0.8,1.0,0.4);
+        if(Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<20)
+          rustle(0.05,0.4,1600);
+      }
+      job.t-=dt;
+      if(job.t<=0){
+        v.picking=false;v.g.rotation.x=0;
+        if(job.kind==='bush'){
+          job.ref.berriesGone=true;job.ref.timer=rand(85,150);
+          job.ref.claimedBy=null;
+          if(job.ref.g.userData.berries)
+            job.ref.g.userData.berries.visible=false;
+          job.ref.halo.visible=false;job.ref.ring.visible=false;
+          if(job.ref.g)job.ref.g.scale.setScalar(1);
+          v.carry=2;
+        }else{
+          job.ref.regrow=70;job.ref.claimedBy=null;
+          if(job.ref.g&&job.ref.g.userData.apples)
+            job.ref.g.userData.apples.forEach(function(a){
+              a.scale.setScalar(0.3);});
+          v.carry=3;
+        }
+        if(v.basket)v.basket.visible=true;
+        job.state='toCart';job.t=0;
+        if(Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<22)
+          showBuildMsg(v.name+' encheu a cestinha e tá levando para a carroça!',3600);
+      }
+      return false;
+    }
+    if(job.state==='toCart'){
+      job.t+=dt;
+      var csd=v.patrolSlot===1?-1:1;
+      var cfx2=Math.sin(rig.heading),cfz2=Math.cos(rig.heading);
+      var crx2=Math.cos(rig.heading),crz2=-Math.sin(rig.heading);
+      var cx2=rig.x+crx2*1.3*csd-cfx2*0.15;
+      var cz2=rig.z+crz2*1.3*csd-cfz2*0.15;
+      var d2=H_walkTo(v,cx2,cz2,walkSp*1.08,dt);
+      if(d2<0.42||(job.t>16&&d2<2.4)){
+        job.state='deposit';job.t=1.15;job.launched=0;
+        v.heading=Math.atan2(rig.x-v.x,rig.z-v.z);
+      }
+      return d2>0.38;
+    }
+    if(job.state==='deposit'){
+      v.depositing=true;
+      v.heading=angleLerp(v.heading,
+        Math.atan2(rig.x-v.x,rig.z-v.z),1-Math.exp(-6*dt));
+      job.t-=dt;
+      /* frutinhas voam da cestinha para dentro da carroca */
+      var shouldLaunch=v.carry-Math.ceil(Math.max(job.t,0)/1.15*v.carry);
+      while(job.launched<shouldLaunch&&job.launched<v.carry){
+        H_depositFx(v.x+Math.sin(v.heading)*0.4,
+          terrainH(v.x,v.z)+0.95*v.scale,
+          v.z+Math.cos(v.heading)*0.4);
+        job.launched++;
+      }
+      if(job.t<=0){
+        while(job.launched<v.carry){
+          H_depositFx(v.x,terrainH(v.x,v.z)+0.95*v.scale,v.z);
+          job.launched++;
+        }
+        v.carry=0;v.depositing=false;
+        if(v.basket)v.basket.visible=false;
+        v.job=null;v.pauseT=rand(0.4,1.9);
+        if(Math.random()<0.3&&
+           Math.hypot(player.pos.x-v.x,player.pos.z-v.z)<18)
+          villagerMurmur();
+      }
+      return false;
+    }
+    return false;
+  }
+  /* viajando: condutor montado, os outros a pe do ladinho */
+  v.picking=false; v.g.rotation.x=0;
+  if(v.patrolSlot===0){
+    if(v.rideState==='riding'){
+      var sfx=Math.sin(rig.sqHeading),sfz=Math.cos(rig.sqHeading);
       v.riding=true;
       v.x=rig.sqX+sfx*0.06; v.z=rig.sqZ+sfz*0.06;
       v.heading=rig.sqHeading;
@@ -2770,47 +2918,7 @@ function inkPlayerArrow(g,x,y,s,facing,label){
     g.fillText(label,x,y+s+13);g.shadowBlur=0;
   }
 }
-/* mapa da floresta inteira no caderninho: cabe tudo, do lago do
-   topo a vila dos cogumelos, com o jogador marcado */
-function drawWorldMap(){
-  var cv=document.getElementById('worldMap');
-  if(!cv)return;
-  var g=cv.getContext('2d'),S=cv.width,R=278;
-  function mx(x){return (x/R*0.5+0.5)*S;}
-  function mz(z){return (z/R*0.5+0.5)*S;}
-  function ms(v){return v/R*0.5*S;}
-  parchmentBase(g,S);
-  inkPlateau(g,mx,mz,ms);
-  inkForest(g,mx,mz,ms,420,11);
-  inkVillageClearing(g,mx,mz,ms);
-  inkLakes(g,mx,mz,ms);
-  inkTrail(g,mx,mz,ms);
-  inkMountainsRing(g,mx,mz,ms);
-  function mark(x,z,type,label,dy,dx){
-    mmMarker(g,type,mx(x),mz(z),1.15);
-    g.font='italic bold 12.5px Georgia,serif';g.textAlign='center';
-    g.fillStyle='#4a2f16';
-    g.shadowColor='rgba(247,227,186,0.95)';g.shadowBlur=4;
-    g.fillText(label,mx(x)+(dx||0),mz(z)+(dy||22));
-    g.shadowBlur=0;
-  }
-  mark(0,12,'clearing','Clareira',4,-46);
-  mark(13,-62,'fall','Cachoeira',-14,38);
-  mark(CAVE.x,CAVE.z,'cave','Caverna dos ursos');
-  mark(152,94,'crystal','Gruta dos Cristais');
-  mark(VILLAGE.x,VILLAGE.z,'village','Vila dos Cogumelos');
-  mark(2,-45,'lake','Lago grande',-18,-34);
-  mark(HIGH_LAKE.x,HIGH_LAKE.z,'lake','Lago do topo',-16,0);
-  houses.forEach(function(h){if(h.done)mark(h.cx||h.x,h.cz||h.z,'house','Casinha');});
-  inkPlayerArrow(g,mx(player.pos.x),mz(player.pos.z),11,player.facing,'você');
-  inkCompass(g,S-40,52,17);
-  g.strokeStyle='rgba(107,68,35,0.65)';g.lineWidth=2;
-  g.strokeRect(7,7,S-14,S-14);
-  g.strokeStyle='rgba(107,68,35,0.35)';g.lineWidth=1;
-  g.strokeRect(12,12,S-24,S-24);
-}
 function renderNotebook(){
-  drawWorldMap();
   var clima=weather.mode==='storm'?'tempestade':
     (weather.mode==='rain'?'chuvinha suave':
     (weather.mode==='rainbow'?'arco-íris no céu':'céu limpo'));
@@ -5157,9 +5265,33 @@ function drawMiniMap(){
    caderninho, fecha no X vermelho, no Esc ou tocando fora */
 var mapFullEl=document.getElementById('mapFull'),
     mapFullCanvas=document.getElementById('mapFullCanvas'),
-    mapFullOpen=false,mapFullZoom=0,mapFullMode='parchment',
-    mapFullViews=[278,175,105,62],
-    mapTopViews=[64,42,27,17];
+    mapFullOpen=false,mapFullMode='parchment',
+    /* camera do mapa grandao: abre seguindo o personagem onde ele
+       esta; arrastar ou fazer pinca solta o seguir e navega livre,
+       e o botaozinho de mira volta para ele */
+    mapCamX=0,mapCamZ=0,mapViewR=130,mapFollow=true;
+function mapLimits(){return mapFullMode==='top'?[13,85]:[36,290];}
+function mapDefaultView(){return mapFullMode==='top'?42:130;}
+function mapScalePx(){
+  return Math.max(window.innerWidth,window.innerHeight)/(2*mapViewR);
+}
+function clampMapCam(){
+  var lim=mapLimits();
+  mapViewR=clamp(mapViewR,lim[0],lim[1]);
+  mapCamX=clamp(mapCamX,-295,295);
+  mapCamZ=clamp(mapCamZ,-295,295);
+}
+function syncMapButtons(){
+  var lim=mapLimits();
+  document.getElementById('btnMapZoomIn').disabled=mapViewR<=lim[0]+0.5;
+  document.getElementById('btnMapZoomOut').disabled=mapViewR>=lim[1]-0.5;
+  var bf=document.getElementById('btnMapFollow');
+  bf.classList.toggle('on',mapFollow);
+  bf.setAttribute('aria-pressed',mapFollow?'true':'false');
+}
+function mapCenterOnPlayer(){
+  mapCamX=player.pos.x;mapCamZ=player.pos.z;
+}
 function drawFullMap(){
   if(!mapFullOpen)return;
   if(mapFullMode==='top'){drawTopView();return;}
@@ -5172,10 +5304,11 @@ function drawFullMap(){
   var g=mapFullCanvas.getContext('2d');
   g.setTransform(dpr,0,0,dpr,0,0);
   parchmentBase(g,Math.max(W,H));
-  var viewR=mapFullViews[mapFullZoom];
+  if(mapFollow)mapCenterOnPlayer();
+  clampMapCam();
+  var viewR=mapViewR;
   var scale=Math.max(W,H)/(2*viewR);
-  var cx=player.pos.x,cz=player.pos.z;
-  if(viewR>=MM_R){cx=0;cz=0;}
+  var cx=mapCamX,cz=mapCamZ;
   function fx(x){return W/2+(x-cx)*scale;}
   function fz(z){return H/2+(z-cz)*scale;}
   /* recorte da base de pergaminho no zoom atual */
@@ -5222,8 +5355,7 @@ function drawFullMap(){
   inkCompass(g,52,74,20);
   g.strokeStyle='rgba(107,68,35,0.55)';g.lineWidth=2;
   g.strokeRect(8,8,W-16,H-16);
-  document.getElementById('btnMapZoomIn').disabled=mapFullZoom>=mapFullViews.length-1;
-  document.getElementById('btnMapZoomOut').disabled=mapFullZoom<=0;
+  syncMapButtons();
 }
 
 /* vista de cima em pixel art, que nem a fazendinha da referencia:
@@ -5244,9 +5376,11 @@ function drawTopView(){
     topCanvas.width=lw;topCanvas.height=lh;
   }
   var g=topCanvas.getContext('2d');
-  var viewR=mapTopViews[mapFullZoom];
+  if(mapFollow)mapCenterOnPlayer();
+  clampMapCam();
+  var viewR=mapViewR;
   var unit=Math.max(lw,lh)/(2*viewR);
-  var cx=player.pos.x,cz=player.pos.z;
+  var cx=mapCamX,cz=mapCamZ;
   function fx(x){return lw/2+(x-cx)*unit;}
   function fz(z){return lh/2+(z-cz)*unit;}
   function fs(v){return v*unit;}
@@ -5435,23 +5569,23 @@ function drawTopView(){
     g.beginPath();g.arc(fx(v.x)-r*0.3,fz(v.z)-r*0.25,r*0.2,0,Math.PI*2);g.fill();
     g.beginPath();g.arc(fx(v.x)+r*0.35,fz(v.z)+r*0.3,r*0.16,0,Math.PI*2);g.fill();
   });
-  /* ele, no meio, chapeu de cogumelo com setinha do olhar */
-  var pr=fs(0.85);
+  /* ele onde esta de verdade, chapeu de cogumelo com setinha */
+  var pr=fs(0.85),ppx=fx(player.pos.x),ppy=fz(player.pos.z);
   g.fillStyle='rgba(52,66,34,0.45)';
-  g.beginPath();g.ellipse(lw/2+pr*0.3,lh/2+pr*0.42,pr,pr*0.72,0,0,Math.PI*2);g.fill();
+  g.beginPath();g.ellipse(ppx+pr*0.3,ppy+pr*0.42,pr,pr*0.72,0,0,Math.PI*2);g.fill();
   g.fillStyle='#c93a2a';
-  g.beginPath();g.arc(lw/2,lh/2,pr,0,Math.PI*2);g.fill();
+  g.beginPath();g.arc(ppx,ppy,pr,0,Math.PI*2);g.fill();
   g.fillStyle='#fff3d6';
   [[-0.38,-0.3,0.24],[0.36,-0.42,0.18],[0.08,0.34,0.26],[-0.5,0.3,0.15]]
   .forEach(function(sp){
-    g.beginPath();g.arc(lw/2+sp[0]*pr,lh/2+sp[1]*pr,sp[2]*pr,0,Math.PI*2);g.fill();
+    g.beginPath();g.arc(ppx+sp[0]*pr,ppy+sp[1]*pr,sp[2]*pr,0,Math.PI*2);g.fill();
   });
   var fx2=Math.sin(player.facing),fz2=Math.cos(player.facing);
   g.fillStyle='#ffd94d';g.strokeStyle='#7a4a12';g.lineWidth=1.4;
   g.beginPath();
-  g.moveTo(lw/2+fx2*pr*1.75,lh/2+fz2*pr*1.75);
-  g.lineTo(lw/2+fz2*pr*0.55+fx2*pr*0.95,lh/2-fx2*pr*0.55+fz2*pr*0.95);
-  g.lineTo(lw/2-fz2*pr*0.55+fx2*pr*0.95,lh/2+fx2*pr*0.55+fz2*pr*0.95);
+  g.moveTo(ppx+fx2*pr*1.75,ppy+fz2*pr*1.75);
+  g.lineTo(ppx+fz2*pr*0.55+fx2*pr*0.95,ppy-fx2*pr*0.55+fz2*pr*0.95);
+  g.lineTo(ppx-fz2*pr*0.55+fx2*pr*0.95,ppy+fx2*pr*0.55+fz2*pr*0.95);
   g.closePath();g.fill();g.stroke();
   if(nightW>0.02){
     g.fillStyle='rgba(20,26,64,'+(nightW*0.42)+')';g.fillRect(0,0,lw,lh);
@@ -5461,8 +5595,7 @@ function drawTopView(){
   mg.setTransform(1,0,0,1,0,0);
   mg.imageSmoothingEnabled=false;
   mg.drawImage(topCanvas,0,0,mapFullCanvas.width,mapFullCanvas.height);
-  document.getElementById('btnMapZoomIn').disabled=mapFullZoom>=mapTopViews.length-1;
-  document.getElementById('btnMapZoomOut').disabled=mapFullZoom<=0;
+  syncMapButtons();
 }
 function setMapMode(mode){
   mapFullMode=mode;
@@ -5473,14 +5606,16 @@ function setMapMode(mode){
   document.getElementById('mapFullTitle').textContent=
     mode==='top'?'A floresta vista de cima':'Mapa da floresta';
   document.getElementById('mapFullHint').textContent=mode==='top'
-    ?'Você é o chapéu de cogumelo no meio · + aproxima · ✕ fecha'
-    :'Toca no + para aproximar de você · Esc ou ✕ fecha';
+    ?'Você é o chapéu de cogumelo · arrasta e pinça para navegar'
+    :'Arrasta para navegar · pinça aproxima · \u25ce volta para você';
+  mapViewR=mapDefaultView();
   drawFullMap();
   rustle(0.06,0.3,1700);
 }
 function openFullMap(){
   initAudio();begin();
-  mapFullOpen=true;mapFullZoom=0;
+  mapFullOpen=true;
+  mapFollow=true;mapCenterOnPlayer();mapViewR=mapDefaultView();
   mapFullEl.classList.add('open');
   drawFullMap();
   rustle(0.07,0.35,1500);
@@ -5490,9 +5625,6 @@ function closeFullMap(){
   mapFullEl.classList.remove('open');
 }
 document.getElementById('miniMapWrap').addEventListener('click',function(e){
-  e.preventDefault();openFullMap();
-});
-document.getElementById('worldMap').addEventListener('click',function(e){
   e.preventDefault();openFullMap();
 });
 document.getElementById('btnMapParchment').addEventListener('click',function(e){
@@ -5506,13 +5638,87 @@ document.getElementById('btnMapFullClose').addEventListener('click',function(e){
 });
 document.getElementById('btnMapZoomIn').addEventListener('click',function(e){
   e.preventDefault();
-  var maxZoom=(mapFullMode==='top'?mapTopViews:mapFullViews).length-1;
-  if(mapFullZoom<maxZoom){mapFullZoom++;drawFullMap();rustle(0.05,0.25,2100);}
+  mapViewR/=1.45;clampMapCam();drawFullMap();rustle(0.05,0.25,2100);
 });
 document.getElementById('btnMapZoomOut').addEventListener('click',function(e){
   e.preventDefault();
-  if(mapFullZoom>0){mapFullZoom--;drawFullMap();rustle(0.05,0.25,1800);}
+  mapViewR*=1.45;clampMapCam();drawFullMap();rustle(0.05,0.25,1800);
 });
+document.getElementById('btnMapFollow').addEventListener('click',function(e){
+  e.preventDefault();
+  mapFollow=true;mapCenterOnPlayer();drawFullMap();rustle(0.06,0.3,2000);
+});
+/* navegar no mapa grandao: arrastar com um dedo (ou mouse) e
+   pinca com dois dedos para aproximar e afastar, com o zoom
+   ancorado no meio da pinca. Mexeu no mapa, ele para de seguir;
+   a mira ou dois toques voltam para o personagem. */
+(function(){
+  var pts={},rafPending=false;
+  function redraw(){
+    if(rafPending)return;rafPending=true;
+    requestAnimationFrame(function(){rafPending=false;drawFullMap();});
+  }
+  function zoomAt(px,py,factor){
+    var W=window.innerWidth,H=window.innerHeight,s0=mapScalePx();
+    var wx=mapCamX+(px-W/2)/s0,wz=mapCamZ+(py-H/2)/s0;
+    mapViewR*=factor;clampMapCam();
+    var s1=mapScalePx();
+    mapCamX=wx-(px-W/2)/s1;mapCamZ=wz-(py-H/2)/s1;
+    clampMapCam();
+  }
+  mapFullCanvas.addEventListener('pointerdown',function(e){
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    if(mapFullCanvas.setPointerCapture)
+      try{mapFullCanvas.setPointerCapture(e.pointerId);}catch(err){}
+  });
+  mapFullCanvas.addEventListener('pointermove',function(e){
+    var prev=pts[e.pointerId];
+    if(!prev)return;
+    var ids=Object.keys(pts);
+    if(ids.length>=2){
+      var other=null;
+      ids.forEach(function(id){if(+id!==e.pointerId)other=pts[id];});
+      if(other){
+        var d0=Math.hypot(prev.x-other.x,prev.y-other.y);
+        var mx0=(prev.x+other.x)/2,my0=(prev.y+other.y)/2;
+        pts[e.pointerId]={x:e.clientX,y:e.clientY};
+        var d1=Math.hypot(e.clientX-other.x,e.clientY-other.y);
+        var mx1=(e.clientX+other.x)/2,my1=(e.clientY+other.y)/2;
+        if(d0>8&&d1>8){
+          mapFollow=false;
+          zoomAt(mx1,my1,d0/d1);
+          var sc=mapScalePx();
+          mapCamX-=(mx1-mx0)/sc;mapCamZ-=(my1-my0)/sc;
+          clampMapCam();redraw();
+        }
+        return;
+      }
+    }
+    var dx=e.clientX-prev.x,dy=e.clientY-prev.y;
+    pts[e.pointerId]={x:e.clientX,y:e.clientY};
+    if(Math.abs(dx)+Math.abs(dy)>0){
+      mapFollow=false;
+      var sc2=mapScalePx();
+      mapCamX-=dx/sc2;mapCamZ-=dy/sc2;
+      clampMapCam();redraw();
+    }
+  });
+  ['pointerup','pointercancel'].forEach(function(ev){
+    mapFullCanvas.addEventListener(ev,function(e){
+      delete pts[e.pointerId];
+    });
+  });
+  mapFullCanvas.addEventListener('wheel',function(e){
+    e.preventDefault();
+    mapFollow=false;
+    zoomAt(e.clientX,e.clientY,Math.exp(e.deltaY*0.0012));
+    redraw();
+  },{passive:false});
+  mapFullCanvas.addEventListener('dblclick',function(e){
+    e.preventDefault();
+    mapFollow=true;mapCenterOnPlayer();drawFullMap();
+  });
+})();
 window.addEventListener('keydown',function(e){
   if(e.code==='Escape'&&mapFullOpen)closeFullMap();
 });
@@ -5980,19 +6186,29 @@ if(window.__hlMark)window.__hlMark('scene'); /* cena inteira montada */
       return {page:miniInvEl.getAttribute('data-tab')==='build'?'build':'bag',el:miniInvEl};
     return null;
   }
-  function syncRail(){
+  var railTimer=null;
+  function syncRail(again){
     var cur=currentPage();
     if(!cur){rail.classList.remove('show');return;}
+    rail.classList.add('show');
     var r=cur.el.getBoundingClientRect();
-    rail.style.left=Math.max(2,r.left-42)+'px';
-    rail.style.top=Math.max(8,Math.min(r.top+58,window.innerHeight-262))+'px';
+    var rh=rail.offsetHeight||239;
+    /* fitas na lateral direita do livro: a base da fita entra
+       22px por baixo da borda da pagina e a ponta colorida fica
+       para fora, encaixada igual ao modelo do kit */
+    rail.style.left=Math.max(2,Math.min(r.right-22,window.innerWidth-58))+'px';
+    rail.style.top=Math.max(6,Math.min(r.top+64,r.bottom-rh-8,
+      window.innerHeight-rh-6))+'px';
+    /* a pagina ainda esta abrindo (animacao): recoloca as fitas
+       no lugar certo quando ela assenta, sem ficar torto */
+    if(!again){clearTimeout(railTimer);
+      railTimer=setTimeout(function(){syncRail(true);},340);}
     rail.querySelectorAll('.bookTab').forEach(function(b){
       var on=b.getAttribute('data-page')===cur.page;
       b.classList.toggle('on',on);
       if(on)b.setAttribute('aria-current','page');
       else b.removeAttribute('aria-current');
     });
-    rail.classList.add('show');
   }
   rail.querySelectorAll('.bookTab').forEach(function(b){
     b.addEventListener('click',function(e){
