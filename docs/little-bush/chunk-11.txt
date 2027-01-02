@@ -626,17 +626,21 @@ function glowTexture(inner,outer){
 }
 var glowTex=glowTexture('rgba(255,246,220,1)','rgba(255,190,110,0.35)');
 var glowGroup=new THREE.Group(); scene.add(glowGroup);
-var sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffb877,transparent:true,opacity:0.5,depthWrite:false,depthTest:false,fog:false,blending:THREE.AdditiveBlending}));
+/* sol e lua moram no fundo do céu (perto da esfera de 580, longe de
+   árvore, casa e montanha) e testam profundidade: o que estiver na
+   frente tampa eles, nada de atravessar o cenário na visão */
+var sunSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xffb877,transparent:true,opacity:0.5,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
 sunSprite.renderOrder=2;
-sunSprite.position.copy(sunDir).multiplyScalar(500); sunSprite.scale.set(155,155,1);
+sunSprite.position.copy(sunDir).multiplyScalar(545); sunSprite.scale.set(238,238,1);
 glowGroup.add(sunSprite);
-var moonSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xdfe8ff,transparent:true,opacity:0,depthWrite:false,depthTest:false,fog:false,blending:THREE.AdditiveBlending}));
-moonSprite.renderOrder=2; moonSprite.scale.set(90,90,1); glowGroup.add(moonSprite);
+var moonSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:glowTex,color:0xdfe8ff,transparent:true,opacity:0,depthWrite:false,fog:false,blending:THREE.AdditiveBlending}));
+moonSprite.renderOrder=2; moonSprite.scale.set(144,144,1); glowGroup.add(moonSprite);
 var moonDisc=new THREE.Group();
-var moonFaceMat=new THREE.MeshBasicMaterial({color:0xf2f5ff,transparent:true,opacity:0,depthWrite:false,depthTest:false,fog:false});
+moonDisc.scale.setScalar(1.62); /* mais longe, mesmo tamanho na tela */
+var moonFaceMat=new THREE.MeshBasicMaterial({color:0xf2f5ff,transparent:true,opacity:0,depthWrite:false,fog:false});
 var moonFace=new THREE.Mesh(new THREE.CircleGeometry(15,36),moonFaceMat);
 moonFace.renderOrder=2;moonDisc.add(moonFace);
-var moonCraterMat=new THREE.MeshBasicMaterial({color:0xc3cfe8,transparent:true,opacity:0,depthWrite:false,depthTest:false,fog:false});
+var moonCraterMat=new THREE.MeshBasicMaterial({color:0xc3cfe8,transparent:true,opacity:0,depthWrite:false,fog:false});
 [[-5,4,3.4],[4.5,-2.5,2.6],[1.5,7,2],[7,5.5,1.7],[-2,-6.5,2.3]].forEach(function(cr){
   var crater=new THREE.Mesh(new THREE.CircleGeometry(cr[2],20),moonCraterMat);
   crater.position.set(cr[0],cr[1],0.4);crater.renderOrder=2;moonDisc.add(crater);
@@ -1049,7 +1053,10 @@ function groundAt(x,z){
   var g=terrainH(x,z);
   for(var i=0;i<platforms.length;i++){
     var p=platforms[i],dx=x-p.x,dz=z-p.z;
-    if(dx*dx+dz*dz<p.r*p.r&&p.top>g)g=p.top;
+    if(p.hw!==undefined){ /* plataforma retangular girada (varanda do templo) */
+      var lx=dx*p.cos-dz*p.sin,lz=dx*p.sin+dz*p.cos;
+      if(Math.abs(lx)<p.hw&&Math.abs(lz)<p.hd&&p.top>g)g=p.top;
+    }else if(dx*dx+dz*dz<p.r*p.r&&p.top>g)g=p.top;
   }
   return g;
 }
@@ -1873,13 +1880,4 @@ function recInst(mesh,idx){
       var lx=lay[0]*Math.cos(yaw)-lay[2]*Math.sin(yaw);
       var lz=lay[0]*Math.sin(yaw)+lay[2]*Math.cos(yaw);
       dummy.position.set(
-        p.x+(lx+rand(-0.28,0.28))*s,
-        p.y+(lay[1]+rand(-0.22,0.22))*s,
-        p.z+(lz+rand(-0.28,0.28))*s);
-      dummy.rotation.set(rand(0,3),rand(0,3),rand(0,3));
-      var bs=s*lay[3]*rand(0.88,1.14);
-      dummy.scale.set(bs*rand(0.92,1.12),bs*0.84,bs*rand(0.92,1.12));
-      dummy.updateMatrix();
-      blobs.setMatrixAt(ci,dummy.matrix);
-      /* baixo da copa em sombra fechada, topo pegando o sol */
-      var shade
+        p.x+(lx+r
