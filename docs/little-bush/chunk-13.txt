@@ -1,4 +1,234 @@
-.x,dhz=hz-v.z,dhh=Math.hypot(dhx,dhz);
+',
+   'Quando eu crescer, vou ser igualzinho a você, {nome}.']},
+ {n:'Lalá',c:'Tudo vira musiquinha!',l:[
+   'Oi, guardião! Sou a Lalá! Eu canto tudo: o almoço, a corrida e até o boa noite!',
+   'A Lili toca flautinha e eu canto junto. A pracinha vira show!',
+   'Quer ouvir minha musiquinha do Fagulha? Ele dorme no estábulo, dorme sem fazer barulho...'],
+  ch:['{nome}, canta comigo? Lá, lá, lá, a vila é tão bonita!',
+   'Inventei uma musiquinha nova hoje, {nome}! Quer ouvir?'],
+  rp:['Isso vira musiquinha, {nome}! Lá, lá, lá!',
+   'Hehe! Canta de novo, {nome}, canta de novo!']},
+ {n:'Seu Troco',c:'Conta certa, amizade longa.',l:[
+   'Seu Troco, guardião, o contador da feirinha. Eu conto frutinha, geleia e até vagalume.',
+   'A Melina vende e eu conto. Ninguém sai da feirinha sem o troco certinho.',
+   'Fico aqui no meu cantinho contando. Hoje já contei trezentas frutinhas!'],
+  ch:['{nome}, hoje a feirinha vendeu quarenta geleias. Eu contei!',
+   'Um, dois, três... desculpa, {nome}, eu conto sem perceber.'],
+  rp:['Conta fechada, {nome}. Isso aí tá certinho.',
+   'Anotei no caderninho, {nome}. Número bom esse.']},
+ {n:'Dona Ondina',c:'Patinho bem cuidado nada feliz.',l:[
+   'Oi, guardião! Dona Ondina, a guardiã do laguinho. Os patinhos me conhecem pelo nome.',
+   'Eu conto os patinhos todo dia: um, dois, três, quatro. Se faltar um, eu procuro.',
+   'A Flor adora passear aqui comigo. A gente conversa com os patos e eles respondem, quá!'],
+  ch:['{nome}, os patinhos nadaram em fila hoje. Que bonitinhos!',
+   'O laguinho tá calminho hoje, {nome}. Dia bom pra passear.'],
+  rp:['Que bom ouvir isso, {nome}. Os patinhos concordam, quá!',
+   'Passa aqui no fim da tarde, {nome}. O lago fica douradinho.']}
+];
+(function buildVillageExtras(){
+  var seedN=2027;
+  function rnd(){ seedN=(seedN*16807)%2147483647; return (seedN-1)/2147483646; }
+  var capCols=['#c93a2a','#f0a8bc','#c9a8e0','#e88bb0','#b83226',
+    '#d98a3e','#7d8c46','#4a6fa5','#bc6a80','#a06a3c','#8a6a4a','#b3a58f'];
+  var clothCols=[0xf28bb4,0x7ac4c9,0xf2b84e,0xc9a7eb,0xf49b7a,
+    0x9ed48a,0xbc6a80,0x4a7d8c,0xd98a3e,0x8a5a9e];
+  var kinds=[
+    {outfit:'topSkirt',s:0.9},{outfit:'vest',s:0.98},
+    {outfit:'topSkirt',s:0.84,flor:true},{outfit:'tunic',s:0.78},
+    {outfit:'dress',s:0.96,cane:true,body:'#dcc39e'},
+    {outfit:'vest',s:1.0,beard:true,cane:true,body:'#dcc39e'},
+    {outfit:'topSkirt',s:0.96,flor:true},{outfit:'tunic',s:0.82}
+  ];
+  var roles=[];
+  /* os 6 primeiros cuidam das plantacoes: um jardineiro em cada
+     hortinha, regando, afofando e colhendo o dia todo */
+  for(var i=0;i<14;i++){
+    if(i<6&&H_gardens[i])
+      roles.push({mode:'garden',garden:H_gardens[i],speed:0.85+rnd()*0.3});
+    else
+      roles.push({mode:'ring',radius:[13.5,21,29][i%3],
+        angle:rnd()*Math.PI*2,dir:i%2?1:-1,speed:0.75+rnd()*0.5});
+  }
+  [-150,-90,-30,20,88,140].forEach(function(deg,i){
+    /* a radial de 140 graus aponta pra montanha: para antes da encosta */
+    roles.push({mode:'radial',angle:deg*Math.PI/180,
+      r:10+i*3.4,dir:i%2?1:-1,speed:0.8+rnd()*0.4,
+      maxR:deg===140?23:31});
+  });
+  [[-5.5,7.5],[6.2,8.4],[-9,-6.5]].forEach(function(tp){
+    roles.push({mode:'talk',x:tp[0]-0.65,z:tp[1],face:Math.PI/2});
+    roles.push({mode:'talk',x:tp[0]+0.65,z:tp[1],face:-Math.PI/2});
+  });
+  for(var ki=0;ki<4;ki++)
+    roles.push({mode:'ring',radius:6.4,angle:ki/4*Math.PI*2+0.5,
+      dir:1,speed:2.0,kid:true});
+  roles.push({mode:'stand',x:-6.1,z:-6.1,face:0.9});
+  roles.push({mode:'stand',x:19.5,z:-25.5,face:2.4});
+  roles.forEach(function(role,i){
+    var kind=kinds[i%kinds.length];
+    if(role.kid)kind=i%2?{outfit:'tunic',s:0.72}
+      :{outfit:'topSkirt',s:0.74,flor:true};
+    if(role.mode==='garden') /* jardineiro adulto, sem bengala */
+      kind=i%2?{outfit:'vest',s:0.98}
+        :{outfit:'topSkirt',s:0.92,flor:i%4===0};
+    var cfg={outfit:kind.outfit,cane:!!kind.cane,beard:!!kind.beard,
+      flor:!!kind.flor,body:kind.body,
+      cap:capCols[Math.floor(rnd()*capCols.length)],
+      cloth:clothCols[Math.floor(rnd()*clothCols.length)]};
+    var built=H_buildExtraVillager(cfg);
+    var s=kind.s*(0.94+rnd()*0.12);
+    built.g.scale.setScalar(0.78*s);
+    scene.add(built.g);
+    /* regadorzinho na maozinha do jardineiro */
+    if(role.mode==='garden'){
+      var can=new THREE.Group();
+      can.position.set(0,-0.52,0.06);can.rotation.x=0.25;
+      built.armR.add(can);
+      var canMat=H_extraMat(0x7ac4c9,0.55);
+      var canBody=new THREE.Mesh(A_VILLAGER_ELL_GEO,canMat);
+      canBody.scale.set(0.11,0.1,0.11);canBody.castShadow=true;can.add(canBody);
+      var spout=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.03,0.24,7),canMat);
+      spout.position.set(0,0.03,0.16);spout.rotation.x=1.05;can.add(spout);
+      var canTop=new THREE.Mesh(A_VILLAGER_ELL_GEO,H_extraMat(0x4a7d8c,0.6));
+      canTop.scale.set(0.05,0.035,0.05);canTop.position.y=0.1;can.add(canTop);
+    }
+    var x,z;
+    if(role.mode==='garden'){
+      var gd=role.garden;
+      x=gd.x+Math.sin(gd.yaw)*2.0; z=gd.z+Math.cos(gd.yaw)*2.0;
+    }else if(role.mode==='ring'){
+      x=VILLAGE.x+Math.cos(role.angle)*role.radius;
+      z=VILLAGE.z+Math.sin(role.angle)*role.radius;
+    }else if(role.mode==='radial'){
+      x=VILLAGE.x+Math.cos(role.angle)*role.r;
+      z=VILLAGE.z+Math.sin(role.angle)*role.r;
+    }else{
+      x=VILLAGE.x+role.x; z=VILLAGE.z+role.z;
+    }
+    var home=villageHouses.length?
+      villageHouses[(i*3+1)%villageHouses.length]:null;
+    var person=H_extraPeople[i%H_extraPeople.length];
+    villageExtras.push({g:built.g,armL:built.armL,armR:built.armR,
+      legL:built.legL,legR:built.legR,head:built.head,
+      role:role,x:x,z:z,heading:rnd()*6.28,phase:rnd()*6.28,
+      scale:s,cane:!!kind.cane,home:home,atHome:false,
+      spread:0.54,
+      /* personalidade propria, igual aos 16 cidadaos com nome */
+      name:person.n,lines:person.l,chatLines:person.ch,
+      replyLines:person.rp,catchLine:person.c,lineI:0,
+      talkT:0,giftCd:20+rnd()*60,chatPartner:null,chatSpeaking:false,
+      state:'idle',gardenT:rnd()*3,gardenSpot:0,gardening:false});
+  });
+})();
+var H_gardenSpots=[[-1.5,1.95],[-0.5,2.0],[0.5,2.0],[1.5,1.95],
+  [2.35,0.6],[2.35,-0.7],[1.2,-1.95],[-0.2,-2.0],
+  [-1.4,-1.95],[-2.35,-0.6],[-2.35,0.7]];
+function H_updateVillageExtras(dt){
+  var distVillage=Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z);
+  var far=distVillage>98&&!patrol;
+  villageDucks.forEach(function(d){
+    d.g.visible=!far;
+    if(far)return;
+    d.a+=dt*d.speed;
+    var a=d.a+d.phase;
+    var x=d.cx+Math.cos(a)*d.r,z=d.cz+Math.sin(a)*d.r;
+    d.g.position.set(x,d.cy+0.1+Math.sin(elapsed*2.2+d.phase*3)*0.035,z);
+    d.g.rotation.y=Math.atan2(-Math.sin(a)*Math.sign(d.speed),
+      Math.cos(a)*Math.sign(d.speed));
+    d.g.rotation.z=Math.sin(elapsed*2.6+d.phase*2)*0.05;
+  });
+  var night=nightW>0.55;
+  villageExtras.forEach(function(v){
+    if(far){ v.g.visible=false; return; }
+    var moving=false,speed=0;
+    v.gardening=false;
+    if(v.giftCd>0)v.giftCd-=dt;
+    if(night&&v.talkT>0)v.talkT=0;
+    if(night&&v.home){
+      /* noite: volta pra casinha e some la dentro */
+      if(v.atHome){ v.g.visible=false; return; }
+      var dxh=v.home.outX-v.x,dzh=v.home.outZ-v.z;
+      var dh=Math.hypot(dxh,dzh);
+      if(dh<0.55){ v.atHome=true; v.g.visible=false; return; }
+      v.heading=angleLerp(v.heading,Math.atan2(dxh,dzh),1-Math.exp(-5*dt));
+      speed=2.1*v.scale; moving=true;
+      v.x+=Math.sin(v.heading)*speed*dt;
+      v.z+=Math.cos(v.heading)*speed*dt;
+    }else{
+      if(v.atHome){
+        v.atHome=false;
+        if(v.home){ v.x=v.home.outX; v.z=v.home.outZ; }
+        if(v.role.mode==='ring')
+          v.role.angle=Math.atan2(v.z-VILLAGE.z,v.x-VILLAGE.x);
+      }
+      v.g.visible=true;
+      var role=v.role;
+      if(v.talkT>0){
+        /* conversando com o jogador: para, vira pra ele e acena */
+        v.talkT-=dt;
+        v.heading=angleLerp(v.heading,
+          Math.atan2(player.pos.x-v.x,player.pos.z-v.z),
+          1-Math.exp(-6*dt));
+      }else if(v.chatPartner){
+        /* batendo papo com o vizinho: chega pertinho e fica de frente */
+        var dxC=v.chatPartner.x-v.x,dzC=v.chatPartner.z-v.z;
+        var distC=Math.hypot(dxC,dzC);
+        v.heading=angleLerp(v.heading,Math.atan2(dxC,dzC),
+          1-Math.exp(-6*dt));
+        if(distC>1.2){
+          speed=1.35*v.scale; moving=true;
+          v.x+=Math.sin(v.heading)*speed*dt;
+          v.z+=Math.cos(v.heading)*speed*dt;
+        }
+      }else if(role.mode==='garden'){
+        /* cuidando da plantacao: anda pela beirinha do canteiro,
+           para num cantinho, rega/afofa/colhe um pouquinho e
+           segue pro proximo cantinho, o dia todo */
+        var gd=role.garden;
+        var sp=H_gardenSpots[v.gardenSpot%H_gardenSpots.length];
+        var txg=gd.x+(Math.cos(gd.yaw)*sp[0]+Math.sin(gd.yaw)*sp[1]);
+        var tzg=gd.z+(-Math.sin(gd.yaw)*sp[0]+Math.cos(gd.yaw)*sp[1]);
+        var dxg=txg-v.x,dzg=tzg-v.z,dg=Math.hypot(dxg,dzg);
+        if(dg>0.22){
+          v.heading=angleLerp(v.heading,Math.atan2(dxg,dzg),
+            1-Math.exp(-5*dt));
+          speed=role.speed*v.scale; moving=true;
+          v.x+=Math.sin(v.heading)*speed*dt;
+          v.z+=Math.cos(v.heading)*speed*dt;
+          v.gardenT=2.6+((v.gardenSpot*37)%10)*0.35;
+        }else{
+          v.gardening=true;
+          /* de frente pras plantinhas, cuidando delas */
+          v.heading=angleLerp(v.heading,
+            Math.atan2(gd.x-v.x,gd.z-v.z),1-Math.exp(-5*dt));
+          v.gardenT-=dt;
+          if(v.gardenT<=0)v.gardenSpot++;
+        }
+      }else if(role.mode==='ring'){
+        role.angle+=dt*role.dir*role.speed/Math.max(role.radius,1);
+        /* no setor da montanha o anel encolhe pra nao entrar na encosta */
+        var rEff=role.radius;
+        while(rEff>8&&insideMountain(
+          VILLAGE.x+Math.cos(role.angle)*rEff,
+          VILLAGE.z+Math.sin(role.angle)*rEff,2))rEff-=1;
+        var tx=VILLAGE.x+Math.cos(role.angle)*rEff;
+        var tz=VILLAGE.z+Math.sin(role.angle)*rEff;
+        v.heading=Math.atan2(tx-v.x,tz-v.z);
+        v.x=tx; v.z=tz; moving=true; speed=role.speed;
+      }else if(role.mode==='radial'){
+        role.r+=dt*role.dir*role.speed;
+        var maxR=role.maxR||31;
+        if(role.r>maxR){role.r=maxR;role.dir=-1;}
+        if(role.r<8){role.r=8;role.dir=1;}
+        var rx=VILLAGE.x+Math.cos(role.angle)*role.r;
+        var rz=VILLAGE.z+Math.sin(role.angle)*role.r;
+        v.heading=Math.atan2(rx-v.x,rz-v.z);
+        v.x=rx; v.z=rz; moving=true; speed=role.speed;
+      }else{
+        /* dupla de conversa e quem fica num cantinho volta pra
+           ele depois de bater papo com um vizinho */
+        var hx=VILLAGE.x+role.x,hz=VILLAGE.z+role.z;
+        var dhx=hx-v.x,dhz=hz-v.z,dhh=Math.hypot(dhx,dhz);
         if(dhh>0.3){
           v.heading=angleLerp(v.heading,Math.atan2(dhx,dhz),
             1-Math.exp(-5*dt));
@@ -2927,6 +3157,10 @@ function applyPerfLevel(level,announce){
   }
   if(postMat&&postMat.uniforms.uBloom)
     postMat.uniforms.uBloom.value=(fx.glow&&L<3)?1:0; /* bloom sai no alivio fundo */
+  /* truque 06: oclusao de contato cheia ate o leve 2, metade no
+     leve 3 e fora no leve 4 (4 amostras de profundidade por pixel) */
+  if(postMat&&postMat.uniforms.uAO)
+    postMat.uniforms.uAO.value=L>=4?0:(L>=3?0.5:1);
   /* contorno de tinta e o passe mais caro do pos-processo: no alivio
      fundo ele enfraquece (menos amostragens uteis) antes de sumir */
   if(postMat&&postMat.uniforms.inkAmt)
@@ -2954,9 +3188,16 @@ function applyPerfLevel(level,announce){
       }
     }
   }catch(e){}
-  shaftGroup.visible=L<4;
+  /* ordem de corte da cena-realista-17: feixe de luz primeiro
+     (leve 2), particula decorativa depois (leve 3, junto do
+     bloom), reflexo da agua e detalhe de longe por ultimo;
+     beleza de perto fica */
+  shaftGroup.visible=L<2;
   mistGroup.visible=fx.fog&&L<4;
-  pollen.visible=fx.glow&&L<4;
+  pollen.visible=fx.glow&&L<3;
+  /* reflexo da agua (truque 12) enfraquece no leve 3+ */
+  if(typeof vistaAnim!=='undefined'&&vistaAnim.waterMats)
+    vistaAnim.waterMats.forEach(function(m){m.envMapIntensity=L>=3?0.25:1.15;});
   if(announce&&L>=2&&!life.perfMsg){
     life.perfMsg=true;
     showBuildMsg('O jogo aliviou os gráficos sozinho para rodar lisinho aqui.',5200);

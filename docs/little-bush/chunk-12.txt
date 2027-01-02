@@ -1,4 +1,126 @@
-shelf.position.set(Math.sin(sma)*0.42,smy,Math.cos(sma)*0.42);
+=0.58+0.42*((lay[1]-4.0)/1.35)+rand(-0.05,0.07);
+      tmpColor.setHex(autumn?autumnTints[Math.floor(Math.random()*autumnTints.length)]
+                            :tints[Math.floor(Math.random()*tints.length)]);
+      tmpColor.multiplyScalar(clamp(shade,0.5,1.08));
+      blobs.setColorAt(ci,tmpColor);ht.parts.push(recInst(blobs,ci));ci++;
+    }
+  });
+  /* raiz e galho ficam debaixo da copa: nao lancam sombra (a copa
+     ja faz a sombra da arvore) e saem do passe de sombra */
+  [trunks,blobs].forEach(function(m){m.castShadow=true;});
+  [trunks,roots,branches,blobs].forEach(function(m){
+    m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;scene.add(m);
+  });
+  if(blobs.instanceColor)blobs.instanceColor.needsUpdate=true;
+
+  /* pinheiros nos morros: tronco e três camadas de agulhas */
+  /* pinheiros altos emoldurando a trilha e o lago, como nas telas;
+     os sorteados tambem respeitam distancia deles e das outras arvores */
+  var pineFrame=[[-17,-27],[19,-29],[-21,-11],[23,-17],[-15,27],[17,29],[-26,6],[27,2],[-19,-38],[24,-40]];
+  var pines=pineFrame.map(function(sp){return {x:sp[0],z:sp[1],y:terrainH(sp[0],sp[1])};})
+    .concat(spaceOut(
+      scatter(150,48,150,function(x,z){return lakeDist(x,z)<1.3;})
+        .concat(scatter(118,150,188,function(x,z){return lakeDist(x,z)<1.3;}))
+        .concat(scatter(145,188,234,function(x,z){return lakeDist(x,z)<1.3;}))
+        .concat(scatter(115,234,272,function(x,z){return lakeDist(x,z)<1.3;})),
+      8.5,285,pineFrame.concat(heroSeed).concat(pts)));
+  var pineTrunks=new THREE.InstancedMesh(trunkGeo,trunkMat,pines.length);
+  var tierGeo=new THREE.ConeGeometry(1,1,10,2); tierGeo.translate(0,0.5,0);
+  (function(){
+    var p=tierGeo.attributes.position;
+    for(var i=0;i<p.count;i++){
+      var x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      var jag=1+0.14*Math.sin(Math.atan2(z,x)*7+y*5.0);
+      p.setXYZ(i,x*jag,y,z*jag);
+    }
+    tierGeo.computeVertexNormals();
+  })();
+  var pineMat=addSway(new THREE.MeshStandardMaterial({map:pineTex,alphaTest:0.36,side:THREE.DoubleSide,roughness:0.96,flatShading:true}),0.075);
+  var tiers=new THREE.InstancedMesh(tierGeo,pineMat,pines.length*3);
+  tiers.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:pineTex,alphaTest:0.36});
+  var tierLayout=[[2.05,3.5,1.55],[1.6,3.1,3.35],[1.08,2.7,5.0]]; /* raio, altura, base */
+  var ti2=0;
+  pines.forEach(function(p,i){
+    var s=rand(1.35,2.65),yaw=rand(0,6.28); /* pinheiros altos */
+    var ht={x:p.x,z:p.z,y:p.y,r:0.5*s,parts:[],group:null,cd:0,hits:0,felled:false,scale:s};
+    harvestTrees.push(ht);
+    dummy.position.set(p.x,p.y-0.15,p.z);dummy.rotation.set(rand(-0.03,0.03),yaw,rand(-0.03,0.03));
+    dummy.scale.set(s*0.72,s*0.62,s*0.72);dummy.updateMatrix();
+    pineTrunks.setMatrixAt(i,dummy.matrix);ht.parts.push(recInst(pineTrunks,i));
+    ht.collider={x:p.x,z:p.z,r:0.5*s};colliders.push(ht.collider);
+    for(var t2=0;t2<3;t2++){
+      var lay=tierLayout[t2];
+      dummy.position.set(p.x,p.y+lay[2]*s,p.z);
+      dummy.rotation.set(0,yaw+t2*0.7,0);
+      dummy.scale.set(lay[0]*s,lay[1]*s,lay[0]*s);dummy.updateMatrix();
+      tiers.setMatrixAt(ti2,dummy.matrix);
+      tmpColor.setHex(tints[Math.floor(Math.random()*tints.length)]);
+      tmpColor.multiplyScalar(0.66+t2*0.17+rand(-0.04,0.05));
+      tiers.setColorAt(ti2,tmpColor);ht.parts.push(recInst(tiers,ti2));ti2++;
+    }
+  });
+  [pineTrunks,tiers].forEach(function(m){
+    m.castShadow=true;m.receiveShadow=true;m.instanceMatrix.needsUpdate=true;scene.add(m);
+  });
+  if(tiers.instanceColor)tiers.instanceColor.needsUpdate=true;
+
+  /* árvores-herói perto da clareira, balançando de verdade */
+  var heroSpots=[[-8.5,7,2.6],[9,5,2.55],[-13,-6,2.25],[14.5,-11,2.2],[-7,-19,1.95],[10,-24,1.9],[-11,15,2.15],[12,16,2.1],[-16,-16,2.45],[18,-22,2.4]];
+  var heroDepth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:canopyTex,alphaTest:0.42});
+  heroSpots.forEach(function(sp,idx){
+    var x=sp[0],z=sp[1],y=terrainH(x,z),g=new THREE.Group();
+    g.scale.setScalar(sp[2]||1);
+    g.rotation.y=rand(0,6.28);
+    var trunk=new THREE.Mesh(trunkGeo,trunkMat);
+    trunk.scale.set(1.25,1.28,1.25);trunk.castShadow=true;trunk.receiveShadow=true;g.add(trunk);
+    for(var r=0;r<4;r++){
+      var root=new THREE.Mesh(rootGeo,trunkMat);
+      root.rotation.y=r*1.57+rand(-0.35,0.35);
+      root.scale.setScalar(rand(1.05,1.45));root.castShadow=true;g.add(root);
+    }
+    for(var b=0;b<6;b++){
+      var br=new THREE.Mesh(branchGeo,trunkMat);
+      br.position.y=b<3?3.1:3.9;
+      br.rotation.set(rand(0.6,1.05),b*1.05+idx,rand(-0.2,0.2));
+      br.scale.setScalar(b<3?1.35:1.05);
+      br.castShadow=true;g.add(br);
+    }
+    var crown=new THREE.Group();crown.position.y=4.35;
+    for(var c=0;c<15;c++){
+      var ring=c===0?0:(c<6?1:2);
+      var ang=c*2.4+idx,rad=ring===0?0:(ring===1?rand(1.15,1.7):rand(1.8,2.45));
+      var cm=new THREE.MeshStandardMaterial({map:canopyTex,alphaTest:0.42,side:THREE.DoubleSide,roughness:0.95,flatShading:true});
+      cm.color.setHex(tints[(idx+c)%tints.length]);
+      cm.color.multiplyScalar(ring===0?1.05:(ring===1?0.92:0.72)+rand(-0.04,0.05));
+      var blob=new THREE.Mesh(blobGeo,cm);
+      blob.customDepthMaterial=heroDepth;
+      blob.position.set(Math.cos(ang)*rad,(ring===0?1.55:(ring===1?rand(0.75,1.25):rand(-0.15,0.45))),Math.sin(ang)*rad);
+      var bs=ring===0?1.3:(ring===1?rand(0.82,1.02):rand(0.62,0.84));
+      blob.scale.set(bs*rand(0.92,1.12),bs*0.84,bs*rand(0.92,1.12));
+      blob.rotation.set(rand(0,3),rand(0,3),rand(0,3));
+      blob.castShadow=true;blob.receiveShadow=true;crown.add(blob);
+    }
+    /* cipos pendurados e vagalumes na copa, como na imagem */
+    for(var vn=0;vn<6;vn++){
+      var vine=new THREE.Mesh(new THREE.ConeGeometry(0.1,rand(1.2,2.3),5),
+        new THREE.MeshStandardMaterial({map:canopyTex,alphaTest:0.4,side:THREE.DoubleSide,roughness:1,flatShading:true}));
+      var va2=rand(0,Math.PI*2);
+      vine.position.set(Math.cos(va2)*rand(1.5,2.4),3.7,Math.sin(va2)*rand(1.5,2.4));
+      vine.rotation.x=Math.PI;g.add(vine);
+    }
+    for(var ff=0;ff<6;ff++){
+      var dot=new THREE.Mesh(new THREE.SphereGeometry(0.045,6,5),
+        new THREE.MeshBasicMaterial({color:0xffe9a0}));
+      dot.position.set(rand(-2.4,2.4),rand(4.1,6.3),rand(-2.4,2.4));
+      g.add(dot);
+    }
+    /* cogumelos de prateleira grudados no tronco, vermelhos e azuis */
+    for(var sm=0;sm<5;sm++){
+      var sma=rand(0,Math.PI*2),smy=rand(0.9,2.7);
+      var shelf=new THREE.Mesh(new THREE.SphereGeometry(rand(0.16,0.3),10,6,0,Math.PI*2,0,Math.PI/2),
+        new THREE.MeshStandardMaterial({color:sm%2?0x53c8d8:0xc93a3a,
+          emissive:sm%2?0x1a7a8a:0x6e1a12,emissiveIntensity:0.55,roughness:0.6,flatShading:true}));
+      shelf.position.set(Math.sin(sma)*0.42,smy,Math.cos(sma)*0.42);
       shelf.scale.set(1,0.45,1);
       shelf.rotation.y=sma;g.add(shelf);
     }
@@ -400,15 +522,19 @@ var TOP_LAKE={x:-148,z:148,r:11.5,top:0};
   });
 })();
 
-/* raios de sol volumétricos falsos entre as árvores */
+/* raios de sol volumétricos falsos entre as árvores
+   cena-realista-17 truque 10: os 7 feixes moravam so perto da
+   clareira (x -26..16) e o resto da floresta ficava sem; agora o
+   grupo anda com o jogador numa grade de 10 m (sem nadar na tela),
+   os mesmos 7 planos, custo igual: 7 desenhos transparentes.
+   E o primeiro corte do orcamento: sai no leve 2 (applyPerfLevel) */
 var shaftGroup=new THREE.Group();scene.add(shaftGroup); var shaftMat=null;
 (function(){
   var mat=shaftMat=new THREE.MeshBasicMaterial({color:0xffcf96,transparent:true,opacity:0.038,
     blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
   for(var i=0;i<7;i++){
     var p=new THREE.Mesh(new THREE.PlaneGeometry(rand(2.4,4.6),30),mat);
-    var x=rand(-26,16),z=rand(-24,16);
-    p.position.set(x,terrainH(x,z)+11,z);
+    p.position.set(rand(-24,20),11,rand(-22,18));
     p.rotation.set(0.42,rand(0,3.14),0.62);
     p.renderOrder=5;shaftGroup.add(p);
   }
@@ -777,9 +903,17 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   lakeTex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   if('colorSpace' in lakeTex&&THREE.SRGBColorSpace)lakeTex.colorSpace=THREE.SRGBColorSpace;
   vistaAnim.lakeTex=lakeTex;
-  var waterMat=new THREE.MeshPhongMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,emissiveIntensity:0.26,
-      shininess:240,specular:0xffe2b0,bumpMap:waterTex,bumpScale:0.32,
+  /* cena-realista-17 truque 12: a agua era Phong (brilho do sol e
+     um veu rosado pintado, sem refletir o ceu). Material padrao com
+     rugosidade baixa reflete o ambiente do ceu (truque 07) com
+     fresnel de verdade: de raspao espelha a margem e o por do sol,
+     de cima ve o fundo e o peixe. Sem espelho planar (dobraria o
+     desenho). Custo: o mesmo desenho, shader um pouco maior;
+     no leve 3+ o reflexo enfraquece (applyPerfLevel) */
+  var waterMat=new THREE.MeshStandardMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,emissiveIntensity:0.18,
+      roughness:0.14,metalness:0,envMapIntensity:1.15,bumpMap:waterTex,bumpScale:0.25,
       transparent:true,opacity:0.84,vertexColors:true});
+  vistaAnim.waterMats=[waterMat];
   /* superficie com fisica: malha em aneis que sobe e desce em ondas,
      abre ondinhas em volta de quem nada e recebe o impulso do
      mergulho, em vez de um disco chapado parado */
@@ -1328,9 +1462,11 @@ var skyFlock=new THREE.Group(),skyBirds=[];
   stream.position.set(FALL_X,HIGH_LAKE.y-0.04,-76);stream.renderOrder=3;
   scene.add(stream);
   /* o lago do topo do planalto: agua clara e rasa, areia na margem */
-  var highWater=new THREE.Mesh(discGeometry(14,52,HIGH_LAKE),
-    new THREE.MeshPhongMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,
-      emissiveIntensity:0.4,shininess:220,specular:0xffe2b0,transparent:true,opacity:0.9,vertexColors:true}));
+  var highWaterMat=new THREE.MeshStandardMaterial({map:lakeTex,color:0xd6f0ff,emissive:0x14425e,
+      emissiveIntensity:0.24,roughness:0.14,metalness:0,envMapIntensity:1.15,
+      transparent:true,opacity:0.9,vertexColors:true});
+  vistaAnim.waterMats.push(highWaterMat);
+  var highWater=new THREE.Mesh(discGeometry(14,52,HIGH_LAKE),highWaterMat);
   highWater.rotation.x=-Math.PI/2;
   highWater.scale.set(HIGH_LAKE.rx*1.13,HIGH_LAKE.rz*1.13,1);
   highWater.position.set(HIGH_LAKE.x,HIGH_LAKE.y,HIGH_LAKE.z);
@@ -6363,6 +6499,72 @@ var fx={shadows:true,glow:true,fog:true,sound:true,pixel:false,ink:false,pixelin
 document.getElementById('btnTechClose').addEventListener('click',function(){
   document.getElementById('techPanel').classList.remove('open');
 });
+/* cena-realista-17: medicao honesta no aparelho do jogador. Cada
+   truque novo liga sozinho na mesma camera e no mesmo lugar,
+   desenha quadros de verdade e o custo sai em ms/quadro contra a
+   base sem ele. Os truques antigos nao tem interruptor: o painel
+   diz isso em vez de inventar numero */
+(function(){
+  var btn=document.getElementById('btnTrickMeasure');
+  var out=document.getElementById('trickMeasure');
+  if(!btn||!out)return;
+  btn.addEventListener('click',function(){
+    if(btn.disabled)return;
+    btn.disabled=true;btn.textContent='medindo…';
+    var gl=renderer.getContext();
+    var saved={
+      ao:postMat?postMat.uniforms.uAO.value:1,
+      bloom:postMat?postMat.uniforms.uBloom.value:1,
+      shaft:shaftGroup.visible,
+      leaf:leafSunK.value,
+      water:(vistaAnim.waterMats||[]).map(function(m){return m.envMapIntensity;})
+    };
+    function setAll(ao,shaft,water,leaf,bloom){
+      if(postMat){postMat.uniforms.uAO.value=ao;postMat.uniforms.uBloom.value=bloom;}
+      shaftGroup.visible=shaft;
+      leafSunK.value=leaf;
+      (vistaAnim.waterMats||[]).forEach(function(m){m.envMapIntensity=water;});
+    }
+    var steps=[
+      ['base sem os novos',function(){setAll(0,false,0,0,0);}],
+      ['06 oclusão',function(){setAll(1,false,0,0,0);}],
+      ['10 feixe',function(){setAll(0,true,0,0,0);}],
+      ['12 reflexo da água',function(){setAll(0,false,1.15,0,0);}],
+      ['13 luz na folha',function(){setAll(0,false,0,Math.max(saved.leaf,0.8),0);}],
+      ['16 bloom',function(){setAll(0,false,0,0,1);}]
+    ];
+    var results=[],idx=0;
+    function measureStep(){
+      if(idx>=steps.length){
+        setAll(saved.ao,saved.shaft,1.15,saved.leaf,saved.bloom);
+        (vistaAnim.waterMats||[]).forEach(function(m,i){m.envMapIntensity=saved.water[i];});
+        var base=results[0][1];
+        out.textContent=results.map(function(r,i){
+          var d=r[1]-base;
+          return r[0]+': '+r[1].toFixed(2).replace('.',',')+' ms'+
+            (i?' ('+(d>=0?'+':'')+d.toFixed(2).replace('.',',')+')':'')+
+            ' · '+Math.round(1000/Math.max(r[1],0.01))+' fps';
+        }).join(' · ')+'. Medido agora, nesta câmera e neste aparelho.';
+        btn.disabled=false;btn.textContent='medir de novo';
+        return;
+      }
+      var step=steps[idx++];
+      step[1]();
+      out.textContent='Medindo '+step[0]+'…';
+      setTimeout(function(){
+        var i;
+        for(i=0;i<2;i++)renderFrame();
+        gl.finish();
+        var t0=performance.now();
+        for(i=0;i<10;i++)renderFrame();
+        gl.finish();
+        results.push([step[0],(performance.now()-t0)/10]);
+        setTimeout(measureStep,30);
+      },30);
+    }
+    measureStep();
+  });
+})();
 fxPanel.addEventListener('click',function(e){
   var row=e.target.closest('[data-fx]');if(!row)return;
   var name=row.getAttribute('data-fx');initAudio();
@@ -7668,6 +7870,8 @@ function updateDayCycle(dt){
   cirrusMat.color.copy(cloudTopMat.color);
   cirrusMat.opacity=(1-nightW)*0.2+0.03;
   if(shaftMat)shaftMat.opacity=L(A.shaft,B.shaft);
+  leafSunK.value=(1-nightW)*clamp(sun.intensity/3.1,0,1);
+  if(postMat&&postMat.uniforms.uNight)postMat.uniforms.uNight.value=nightW;
   pollen.material.opacity=L(A.pollen,B.pollen);
   sunSprite.material.opacity=L(A.sunSp,B.sunSp);
   moonSprite.material.opacity=nightW*0.9;
@@ -7876,10 +8080,16 @@ function updateAmbient(dt){
     b.wings.forEach(function(w){w.pivot.rotation.z=w.side*flap;});
     b.g.position.y+=Math.sin(elapsed*3+b.ph)*dt*0.35;
   });
-  /* raios de sol tremulando de leve entre as arvores */
-  if(shaftMat)shaftMat.opacity*=0.8+0.2*Math.sin(elapsed*0.65);
+  /* raios de sol tremulando de leve entre as arvores, seguindo o
+     jogador numa grade de 10 m; dentro da caverna eles apagam */
+  if(shaftMat){
+    shaftMat.opacity*=0.8+0.2*Math.sin(elapsed*0.65);
+    var caveD=Math.hypot(player.pos.x-CAVE.x,player.pos.z-CAVE.z);
+    if(caveD<CAVE.r+8)shaftMat.opacity*=clamp((caveD-CAVE.r)/8,0,1);
+  }
   shaftGroup.rotation.z=Math.sin(elapsed*0.11)*0.02;
-  shaftGroup.position.x=Math.sin(elapsed*0.09)*0.8;
+  shaftGroup.position.set(Math.round(player.pos.x/10)*10+Math.sin(elapsed*0.09)*0.8,
+    player.pos.y,Math.round(player.pos.z/10)*10);
   mistLayers.forEach(function(ml){
     ml.m.position.x=ml.x+Math.sin(elapsed*0.07+ml.phase)*4.5+elapsed*0.12%(9)-4.5;
     ml.m.position.z=ml.z+Math.cos(elapsed*0.055+ml.phase*1.4)*3;
@@ -10509,7 +10719,7 @@ function A_buildVillager(def){
      bem encaixadas e opacas pra todo mundo — fêmea nova/adulta de
      top mostrando a barriguinha e saia rodada, vestido comprido
      com xale só nas idosas, rapaz de colete aberto e bermuda,
-     criança de tuniquinha e bermuda. O Vô Micélio, chefe da vila,
+     criança de tuniquinha e bermuda. O Vô Adão, chefe da vila,
      é o único de capa: capa longa mais baixinha, cipós por cima
      dos ombros encostando nele, cabeça levantada sem pescoço,
      bermudinha de folhas bem menorzinha e mais baixinha e barba
@@ -10749,7 +10959,7 @@ function A_buildVillager(def){
      Idosa: vestido comprido de folhas com xale de folhas.
      Rapaz adulto/velho: colete de folhas aberto e bermuda de folhas.
      Criança: tuniquinha de folhas e bermuda de folhas.
-     O Vô Micélio usa a capa de folhas e uma bermudinha de folhas. */
+     O Vô Adão usa a capa de folhas e uma bermudinha de folhas. */
   var wearsCapeOnly=def.outfit==="capa";
   var femaleNow=opts.sex?opts.sex==="femea":!!def.female;
   var outfitKind=wearsCapeOnly?"capa"
@@ -11058,7 +11268,7 @@ function A_buildVillager(def){
     windLeaves.push({g:pivot,bx:0.07,phase:rand(0,7),amp:0.95,minX:-0.04});
   }
   if(outfitKind==="capa"){
-    /* Vô Micélio: capa longa de folhas nas costas e bermudinha
+    /* Vô Adão: capa longa de folhas nas costas e bermudinha
        de folhas, sem pescoço */
     cape(0.12,def.strong?0.54:0.45);
     shorts(def.strong);
@@ -11152,7 +11362,7 @@ function A_buildVillager(def){
   })();
   /* cabecinha maiorzinha e mais pra frente, com o rostinho bem
      visível: olhinhos grandes, nariginho de botão e bochechas */
-  /* cabeça levantada, bem visível fora do peito; a do Vô Micélio
+  /* cabeça levantada, bem visível fora do peito; a do Vô Adão
      sobe sem pescoço, encostando direto no tronco forte */
   if(!def.strong) inner.add(ell(0.075,0.10,0.07,M.body,0,0.89,0.02));
   var head=new THREE.Group();
@@ -16152,7 +16362,7 @@ var H_templeAnim=null;
   colliders.push({x:mx+bellW.x,z:mz+bellW.z,r:1.0,top:topY+3});
 
   /* o monge cogumelo meditando na varanda, parecido com o
-     aldeao chefe (Vô Micelio): capa de folhas, barba branca,
+     aldeao chefe (Vô Adão): capa de folhas, barba branca,
      cajado e porte de velho sabio -- mas com a roupa de folha
      em tons claros, a peca da cintura maiorzinha e uma parte
      diagonal pelo peito tipo kimono, so uma metade, do ombro
@@ -17143,7 +17353,7 @@ function H_dismountStep(v,dt){
 
 /* ---------- vila dos aldeoes cogumelo ----------
    Os 16 cidadaos recriados e aprovados pelo Paulo no arquivo
-   separado, agora no jogo: a familia do Vo Micelio (chefe da
+   separado, agora no jogo: a familia do Vô Adão (chefe da
    vila, o unico de capa), os vizinhos Nina e Dona Cora e os 6
    novos (Melina, Rufino, Flor, Pipo, Dona Zefa e Seu Bento).
    Roupas de folhas e cipos bem encaixadas e opacas: femea
@@ -17203,8 +17413,8 @@ var _talkV=new THREE.Vector3();
      ele responde quando puxam assunto com ele. {nome} vira o
      nome de quem esta conversando com ele. */
   var defs=[
-    {name:'Vô Micélio',dx:0,dz:2.5,s:1.26,staff:true,elder:true,defender:true,strong:true,warrior:true,beard:true,sex:'macho',age:'velho',body:'#dcc39e',cap:0x8a6a4a,outfit:'capa',lines:[
-      'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Micélio, chefe da vila, marido da Lamela, pai do Zé e vô da Bia, do Beto e da Lili.',
+    {name:'Vô Adão',dx:0,dz:2.5,s:1.26,staff:true,elder:true,defender:true,strong:true,warrior:true,beard:true,sex:'macho',age:'velho',body:'#dcc39e',cap:0x8a6a4a,outfit:'capa',lines:[
+      'Bem-vindo à Vila dos Cogumelos, guardião. Eu sou o Vô Adão, chefe da vila, marido da Lamela, pai do Zé e vô da Bia, do Beto e da Lili.',
       'Shh... o Fagulha tá dormindo no estábulo dele. Não acorda o bichinho, hmm.',
       'Senta um pouquinho comigo, guardião. A pracinha fica bonita a essa hora. Hmm, hmm!',
       'Quando a tempestade vem, a gente se esconde embaixo das folhas grandes.',
@@ -17222,7 +17432,7 @@ var _talkV=new THREE.Vector3();
       'O cajado concorda com você. Ele quase nunca concorda com ninguém.',
       'Devagar e sempre, {nome}. É assim que cogumelo velho chega longe.']},
     {name:'Dona Lamela',dx:-7,dz:-4,s:1.0,elder:true,sex:'femea',age:'velho',apron:true,cloth:'#8a5a9e',body:'#dcc39e',cap:0xb8a6b8,female:true,lines:[
-      'Oi, oi! Eu sou a Dona Lamela, esposa do Vô Micélio e vó da Bia, do Beto e da Lili. Quer uma frutinha?',
+      'Oi, oi! Eu sou a Dona Lamela, esposa do Vô Adão e vó da Bia, do Beto e da Lili. Quer uma frutinha?',
       'Minha casinha é aquela de chapéu vermelho. Não repara a bagunça!',
       'Se ouvir uivo de lobo, vem pra vila. Aqui ninguém mexe com a gente.',
       'O Brumel com chapéu de cogumelo... você é quase um de nós, sabia?'],
@@ -17239,7 +17449,7 @@ var _talkV=new THREE.Vector3();
     {name:'Tico',dx:5.5,dz:-5,s:0.82,satchel:true,warrior:true,sex:'macho',age:'novo',cloth:'#f2b84e',cap:0xc93a2a,lines:[
       'Eu sou o Tico, filho do Tio Teo e primo da Bia, do Beto e da Lili! Eu coleciono esporos dourados, igualzinho a você!',
       'Eu sou o condutor da patrulha! Vou montado no Fagulha segurando as rédeas.',
-      'Já achei três. Três! O Vô Micélio achou um só, hehe.',
+      'Já achei três. Três! O Vô Adão achou um só, hehe.',
       'A cachoeira faz um barulhão lá longe. Um dia eu vou nadar lá.',
       'Corre comigo? Eu sou rapidinho nas perninhas curtas!',
       'Hmm! Quer dizer... oi! Às vezes eu falo que nem aldeão antigo.'],
@@ -17269,7 +17479,7 @@ var _talkV=new THREE.Vector3();
       'Hmm, hmm... quer dizer, que bom, que bom!',
       'Conta mais, {nome}. Eu adoro ouvir você.']},
     {name:'Zé Esporo',dx:-8,dz:5,s:0.98,defender:true,warrior:true,sex:'macho',age:'adulto',cloth:'#5d7a3e',cap:0xb83226,lines:[
-      'Zé Esporo, ao seu dispor. Filho do Vô Micélio com a Dona Lamela e pai da Bia, do Beto e da Lili. Eu cuido da horta da vila.',
+      'Zé Esporo, ao seu dispor. Filho do Vô Adão com a Dona Lamela e pai da Bia, do Beto e da Lili. Eu cuido da horta da vila.',
       'Fruta boa é fruta dividida. Passa aqui quando a bolsa estiver vazia.',
       'O tatu dorme ali perto. Casco duro, coração mole.',
       'Trabalho de aldeão é assim: colhe, planta, conversa, repete.',
@@ -17300,7 +17510,7 @@ var _talkV=new THREE.Vector3();
       'Hmm, hmm! Quer dizer... que legal!',
       'Quando eu crescer, vou ser igualzinha a você, {nome}.']},
     {name:'Tio Teo',dx:-3,dz:8.5,s:1.02,satchel:true,elder:true,defender:true,warrior:true,sex:'macho',age:'velho',cloth:'#7a5636',body:'#dcc39e',cap:0xb3a58f,lines:[
-      'Tio Teo, irmão mais novo do Vô Micélio, tio de todo mundo e pai do Tico. Viajante da floresta, já andei até o lago grande!',
+      'Tio Teo, irmão mais novo do Vô Adão, tio de todo mundo e pai do Tico. Viajante da floresta, já andei até o lago grande!',
       'Lá tem uma gruta com cristais que brilham. Bonito demais da conta.',
       'O vento aqui sopra sempre pro mesmo lado. A gente se orienta por ele.',
       'Se um dia for até o topo da cachoeira, me conta como é lá de cima.',
@@ -17345,13 +17555,13 @@ var _talkV=new THREE.Vector3();
      reply:[
       'Pode deixar comigo, {nome}. Eu conserto!',
       'Hmm, hmm. Anotado, {nome}.',
-      'Isso aí o Vô Micélio ia gostar de ouvir, {nome}.',
+      'Isso aí o Vô Adão ia gostar de ouvir, {nome}.',
       'Se quebrar, eu arrumo. Se não quebrar, eu arrumo também, hehe.']},
     {name:'Dona Cora',dx:-9.5,dz:1.5,s:1.0,elder:true,cane:true,sex:'femea',age:'velho',cloth:'#bc6a80',body:'#dcc39e',cap:0xa89a8c,female:true,lines:[
       'Ora, que visita boa! Eu sou a Dona Cora, vizinha antiga da família e amiga da Dona Lamela.',
       'Minhas florzinhas estão lindas essa estação. Cuido delas todo dia cedinho.',
       'A vila cresceu, com casinha nova e gente nova, mas continua aconchegante.',
-      'Não sou parente de ninguém aqui, mas a família do Vô Micélio me adotou de coração.',
+      'Não sou parente de ninguém aqui, mas a família do Vô Adão me adotou de coração.',
       'Leva uma florzinha pra viagem, guardião. Pra enfeitar o caminho.'],
      chat:[
       '{nome}, minhas florzinhas estão lindas essa estação, não estão?',
@@ -18113,7 +18323,7 @@ var H_extraPeople=[
  {n:'Seu Salvador',c:'Chá de erva boa cura até tristeza.',l:[
    'Bom dia, guardião! Seu Salvador, o das ervinhas. Hortelã, sálvia e capim cheiroso é comigo mesmo.',
    'Tá com a barriga ruim? Chá de hortelã. Tá triste? Chá de capim cheiroso. Tá só de visita? Chá também!',
-   'Minha hortinha é a farmacinha da vila. O Vô Micélio aprova, viu?'],
+   'Minha hortinha é a farmacinha da vila. O Vô Adão aprova, viu?'],
   ch:['{nome}, colhi hortelã fresquinha hoje. Passa lá em casa que sai um chazinho.',
    'A sálvia tá cheirosa que só, {nome}. Cheira daqui da rua!'],
   rp:['Isso aí pede um chazinho pra comemorar, {nome}.',
@@ -18185,7 +18395,7 @@ var H_extraPeople=[
  {n:'Tiana',c:'Recado dado é recado entregue.',l:[
    'Oi, guardião! Sou a Tiana, levo recado de casinha em casinha aqui na vila.',
    'Ando por essas ruas o dia todo. Se alguém procura alguém, eu acho rapidinho.',
-   'O Vô Micélio manda recado por mim quando a voz dele tá cansada. É uma honra, viu?'],
+   'O Vô Adão manda recado por mim quando a voz dele tá cansada. É uma honra, viu?'],
   ch:['{nome}, tem recado pra alguém? Eu entrego no caminho!',
    'Entreguei três recados hoje, {nome}. A vila tá toda avisada.'],
   rp:['Recado recebido, {nome}! Já vou espalhar a notícia boa.',
@@ -18195,7 +18405,7 @@ var H_extraPeople=[
    'Galho bom vira cerquinha. Galho torto vira brinquedo pras crianças. Nada se perde!',
    'Depois da tempestade eu trabalho dobrado. Mas a vila fica limpinha, ó.'],
   ch:['{nome}, recolhi uma braçada de galhos hoje. A rua tá um brinco!',
-   'Achei um galho em forma de cajado, {nome}. Vou dar pro Vô Micélio.'],
+   'Achei um galho em forma de cajado, {nome}. Vou dar pro Vô Adão.'],
   rp:['Isso aí, {nome}. Arrumado e confirmado.',
    'Pois é, {nome}. Quem limpa o caminho, anda melhor.']},
  {n:'Celina',c:'Esporinho que aprende vira cogumelo sábio.',l:[
@@ -18300,234 +18510,4 @@ var H_extraPeople=[
    'Um dia eu vou ser guerreiro igual ao Zé Esporo. Um dia... quando eu crescer um pouquinho.'],
   ch:['{nome}, você corre comigo? Juntos a gente é mais corajoso!',
    'Ouvi um barulho no mato, {nome}... era só o vento, né? Era, né?'],
-  rp:['Uau, {nome}! Você é muito corajoso!',
-   'Quando eu crescer, vou ser igualzinho a você, {nome}.']},
- {n:'Lalá',c:'Tudo vira musiquinha!',l:[
-   'Oi, guardião! Sou a Lalá! Eu canto tudo: o almoço, a corrida e até o boa noite!',
-   'A Lili toca flautinha e eu canto junto. A pracinha vira show!',
-   'Quer ouvir minha musiquinha do Fagulha? Ele dorme no estábulo, dorme sem fazer barulho...'],
-  ch:['{nome}, canta comigo? Lá, lá, lá, a vila é tão bonita!',
-   'Inventei uma musiquinha nova hoje, {nome}! Quer ouvir?'],
-  rp:['Isso vira musiquinha, {nome}! Lá, lá, lá!',
-   'Hehe! Canta de novo, {nome}, canta de novo!']},
- {n:'Seu Troco',c:'Conta certa, amizade longa.',l:[
-   'Seu Troco, guardião, o contador da feirinha. Eu conto frutinha, geleia e até vagalume.',
-   'A Melina vende e eu conto. Ninguém sai da feirinha sem o troco certinho.',
-   'Fico aqui no meu cantinho contando. Hoje já contei trezentas frutinhas!'],
-  ch:['{nome}, hoje a feirinha vendeu quarenta geleias. Eu contei!',
-   'Um, dois, três... desculpa, {nome}, eu conto sem perceber.'],
-  rp:['Conta fechada, {nome}. Isso aí tá certinho.',
-   'Anotei no caderninho, {nome}. Número bom esse.']},
- {n:'Dona Ondina',c:'Patinho bem cuidado nada feliz.',l:[
-   'Oi, guardião! Dona Ondina, a guardiã do laguinho. Os patinhos me conhecem pelo nome.',
-   'Eu conto os patinhos todo dia: um, dois, três, quatro. Se faltar um, eu procuro.',
-   'A Flor adora passear aqui comigo. A gente conversa com os patos e eles respondem, quá!'],
-  ch:['{nome}, os patinhos nadaram em fila hoje. Que bonitinhos!',
-   'O laguinho tá calminho hoje, {nome}. Dia bom pra passear.'],
-  rp:['Que bom ouvir isso, {nome}. Os patinhos concordam, quá!',
-   'Passa aqui no fim da tarde, {nome}. O lago fica douradinho.']}
-];
-(function buildVillageExtras(){
-  var seedN=2027;
-  function rnd(){ seedN=(seedN*16807)%2147483647; return (seedN-1)/2147483646; }
-  var capCols=['#c93a2a','#f0a8bc','#c9a8e0','#e88bb0','#b83226',
-    '#d98a3e','#7d8c46','#4a6fa5','#bc6a80','#a06a3c','#8a6a4a','#b3a58f'];
-  var clothCols=[0xf28bb4,0x7ac4c9,0xf2b84e,0xc9a7eb,0xf49b7a,
-    0x9ed48a,0xbc6a80,0x4a7d8c,0xd98a3e,0x8a5a9e];
-  var kinds=[
-    {outfit:'topSkirt',s:0.9},{outfit:'vest',s:0.98},
-    {outfit:'topSkirt',s:0.84,flor:true},{outfit:'tunic',s:0.78},
-    {outfit:'dress',s:0.96,cane:true,body:'#dcc39e'},
-    {outfit:'vest',s:1.0,beard:true,cane:true,body:'#dcc39e'},
-    {outfit:'topSkirt',s:0.96,flor:true},{outfit:'tunic',s:0.82}
-  ];
-  var roles=[];
-  /* os 6 primeiros cuidam das plantacoes: um jardineiro em cada
-     hortinha, regando, afofando e colhendo o dia todo */
-  for(var i=0;i<14;i++){
-    if(i<6&&H_gardens[i])
-      roles.push({mode:'garden',garden:H_gardens[i],speed:0.85+rnd()*0.3});
-    else
-      roles.push({mode:'ring',radius:[13.5,21,29][i%3],
-        angle:rnd()*Math.PI*2,dir:i%2?1:-1,speed:0.75+rnd()*0.5});
-  }
-  [-150,-90,-30,20,88,140].forEach(function(deg,i){
-    /* a radial de 140 graus aponta pra montanha: para antes da encosta */
-    roles.push({mode:'radial',angle:deg*Math.PI/180,
-      r:10+i*3.4,dir:i%2?1:-1,speed:0.8+rnd()*0.4,
-      maxR:deg===140?23:31});
-  });
-  [[-5.5,7.5],[6.2,8.4],[-9,-6.5]].forEach(function(tp){
-    roles.push({mode:'talk',x:tp[0]-0.65,z:tp[1],face:Math.PI/2});
-    roles.push({mode:'talk',x:tp[0]+0.65,z:tp[1],face:-Math.PI/2});
-  });
-  for(var ki=0;ki<4;ki++)
-    roles.push({mode:'ring',radius:6.4,angle:ki/4*Math.PI*2+0.5,
-      dir:1,speed:2.0,kid:true});
-  roles.push({mode:'stand',x:-6.1,z:-6.1,face:0.9});
-  roles.push({mode:'stand',x:19.5,z:-25.5,face:2.4});
-  roles.forEach(function(role,i){
-    var kind=kinds[i%kinds.length];
-    if(role.kid)kind=i%2?{outfit:'tunic',s:0.72}
-      :{outfit:'topSkirt',s:0.74,flor:true};
-    if(role.mode==='garden') /* jardineiro adulto, sem bengala */
-      kind=i%2?{outfit:'vest',s:0.98}
-        :{outfit:'topSkirt',s:0.92,flor:i%4===0};
-    var cfg={outfit:kind.outfit,cane:!!kind.cane,beard:!!kind.beard,
-      flor:!!kind.flor,body:kind.body,
-      cap:capCols[Math.floor(rnd()*capCols.length)],
-      cloth:clothCols[Math.floor(rnd()*clothCols.length)]};
-    var built=H_buildExtraVillager(cfg);
-    var s=kind.s*(0.94+rnd()*0.12);
-    built.g.scale.setScalar(0.78*s);
-    scene.add(built.g);
-    /* regadorzinho na maozinha do jardineiro */
-    if(role.mode==='garden'){
-      var can=new THREE.Group();
-      can.position.set(0,-0.52,0.06);can.rotation.x=0.25;
-      built.armR.add(can);
-      var canMat=H_extraMat(0x7ac4c9,0.55);
-      var canBody=new THREE.Mesh(A_VILLAGER_ELL_GEO,canMat);
-      canBody.scale.set(0.11,0.1,0.11);canBody.castShadow=true;can.add(canBody);
-      var spout=new THREE.Mesh(new THREE.CylinderGeometry(0.018,0.03,0.24,7),canMat);
-      spout.position.set(0,0.03,0.16);spout.rotation.x=1.05;can.add(spout);
-      var canTop=new THREE.Mesh(A_VILLAGER_ELL_GEO,H_extraMat(0x4a7d8c,0.6));
-      canTop.scale.set(0.05,0.035,0.05);canTop.position.y=0.1;can.add(canTop);
-    }
-    var x,z;
-    if(role.mode==='garden'){
-      var gd=role.garden;
-      x=gd.x+Math.sin(gd.yaw)*2.0; z=gd.z+Math.cos(gd.yaw)*2.0;
-    }else if(role.mode==='ring'){
-      x=VILLAGE.x+Math.cos(role.angle)*role.radius;
-      z=VILLAGE.z+Math.sin(role.angle)*role.radius;
-    }else if(role.mode==='radial'){
-      x=VILLAGE.x+Math.cos(role.angle)*role.r;
-      z=VILLAGE.z+Math.sin(role.angle)*role.r;
-    }else{
-      x=VILLAGE.x+role.x; z=VILLAGE.z+role.z;
-    }
-    var home=villageHouses.length?
-      villageHouses[(i*3+1)%villageHouses.length]:null;
-    var person=H_extraPeople[i%H_extraPeople.length];
-    villageExtras.push({g:built.g,armL:built.armL,armR:built.armR,
-      legL:built.legL,legR:built.legR,head:built.head,
-      role:role,x:x,z:z,heading:rnd()*6.28,phase:rnd()*6.28,
-      scale:s,cane:!!kind.cane,home:home,atHome:false,
-      spread:0.54,
-      /* personalidade propria, igual aos 16 cidadaos com nome */
-      name:person.n,lines:person.l,chatLines:person.ch,
-      replyLines:person.rp,catchLine:person.c,lineI:0,
-      talkT:0,giftCd:20+rnd()*60,chatPartner:null,chatSpeaking:false,
-      state:'idle',gardenT:rnd()*3,gardenSpot:0,gardening:false});
-  });
-})();
-var H_gardenSpots=[[-1.5,1.95],[-0.5,2.0],[0.5,2.0],[1.5,1.95],
-  [2.35,0.6],[2.35,-0.7],[1.2,-1.95],[-0.2,-2.0],
-  [-1.4,-1.95],[-2.35,-0.6],[-2.35,0.7]];
-function H_updateVillageExtras(dt){
-  var distVillage=Math.hypot(player.pos.x-VILLAGE.x,player.pos.z-VILLAGE.z);
-  var far=distVillage>98&&!patrol;
-  villageDucks.forEach(function(d){
-    d.g.visible=!far;
-    if(far)return;
-    d.a+=dt*d.speed;
-    var a=d.a+d.phase;
-    var x=d.cx+Math.cos(a)*d.r,z=d.cz+Math.sin(a)*d.r;
-    d.g.position.set(x,d.cy+0.1+Math.sin(elapsed*2.2+d.phase*3)*0.035,z);
-    d.g.rotation.y=Math.atan2(-Math.sin(a)*Math.sign(d.speed),
-      Math.cos(a)*Math.sign(d.speed));
-    d.g.rotation.z=Math.sin(elapsed*2.6+d.phase*2)*0.05;
-  });
-  var night=nightW>0.55;
-  villageExtras.forEach(function(v){
-    if(far){ v.g.visible=false; return; }
-    var moving=false,speed=0;
-    v.gardening=false;
-    if(v.giftCd>0)v.giftCd-=dt;
-    if(night&&v.talkT>0)v.talkT=0;
-    if(night&&v.home){
-      /* noite: volta pra casinha e some la dentro */
-      if(v.atHome){ v.g.visible=false; return; }
-      var dxh=v.home.outX-v.x,dzh=v.home.outZ-v.z;
-      var dh=Math.hypot(dxh,dzh);
-      if(dh<0.55){ v.atHome=true; v.g.visible=false; return; }
-      v.heading=angleLerp(v.heading,Math.atan2(dxh,dzh),1-Math.exp(-5*dt));
-      speed=2.1*v.scale; moving=true;
-      v.x+=Math.sin(v.heading)*speed*dt;
-      v.z+=Math.cos(v.heading)*speed*dt;
-    }else{
-      if(v.atHome){
-        v.atHome=false;
-        if(v.home){ v.x=v.home.outX; v.z=v.home.outZ; }
-        if(v.role.mode==='ring')
-          v.role.angle=Math.atan2(v.z-VILLAGE.z,v.x-VILLAGE.x);
-      }
-      v.g.visible=true;
-      var role=v.role;
-      if(v.talkT>0){
-        /* conversando com o jogador: para, vira pra ele e acena */
-        v.talkT-=dt;
-        v.heading=angleLerp(v.heading,
-          Math.atan2(player.pos.x-v.x,player.pos.z-v.z),
-          1-Math.exp(-6*dt));
-      }else if(v.chatPartner){
-        /* batendo papo com o vizinho: chega pertinho e fica de frente */
-        var dxC=v.chatPartner.x-v.x,dzC=v.chatPartner.z-v.z;
-        var distC=Math.hypot(dxC,dzC);
-        v.heading=angleLerp(v.heading,Math.atan2(dxC,dzC),
-          1-Math.exp(-6*dt));
-        if(distC>1.2){
-          speed=1.35*v.scale; moving=true;
-          v.x+=Math.sin(v.heading)*speed*dt;
-          v.z+=Math.cos(v.heading)*speed*dt;
-        }
-      }else if(role.mode==='garden'){
-        /* cuidando da plantacao: anda pela beirinha do canteiro,
-           para num cantinho, rega/afofa/colhe um pouquinho e
-           segue pro proximo cantinho, o dia todo */
-        var gd=role.garden;
-        var sp=H_gardenSpots[v.gardenSpot%H_gardenSpots.length];
-        var txg=gd.x+(Math.cos(gd.yaw)*sp[0]+Math.sin(gd.yaw)*sp[1]);
-        var tzg=gd.z+(-Math.sin(gd.yaw)*sp[0]+Math.cos(gd.yaw)*sp[1]);
-        var dxg=txg-v.x,dzg=tzg-v.z,dg=Math.hypot(dxg,dzg);
-        if(dg>0.22){
-          v.heading=angleLerp(v.heading,Math.atan2(dxg,dzg),
-            1-Math.exp(-5*dt));
-          speed=role.speed*v.scale; moving=true;
-          v.x+=Math.sin(v.heading)*speed*dt;
-          v.z+=Math.cos(v.heading)*speed*dt;
-          v.gardenT=2.6+((v.gardenSpot*37)%10)*0.35;
-        }else{
-          v.gardening=true;
-          /* de frente pras plantinhas, cuidando delas */
-          v.heading=angleLerp(v.heading,
-            Math.atan2(gd.x-v.x,gd.z-v.z),1-Math.exp(-5*dt));
-          v.gardenT-=dt;
-          if(v.gardenT<=0)v.gardenSpot++;
-        }
-      }else if(role.mode==='ring'){
-        role.angle+=dt*role.dir*role.speed/Math.max(role.radius,1);
-        /* no setor da montanha o anel encolhe pra nao entrar na encosta */
-        var rEff=role.radius;
-        while(rEff>8&&insideMountain(
-          VILLAGE.x+Math.cos(role.angle)*rEff,
-          VILLAGE.z+Math.sin(role.angle)*rEff,2))rEff-=1;
-        var tx=VILLAGE.x+Math.cos(role.angle)*rEff;
-        var tz=VILLAGE.z+Math.sin(role.angle)*rEff;
-        v.heading=Math.atan2(tx-v.x,tz-v.z);
-        v.x=tx; v.z=tz; moving=true; speed=role.speed;
-      }else if(role.mode==='radial'){
-        role.r+=dt*role.dir*role.speed;
-        var maxR=role.maxR||31;
-        if(role.r>maxR){role.r=maxR;role.dir=-1;}
-        if(role.r<8){role.r=8;role.dir=1;}
-        var rx=VILLAGE.x+Math.cos(role.angle)*role.r;
-        var rz=VILLAGE.z+Math.sin(role.angle)*role.r;
-        v.heading=Math.atan2(rx-v.x,rz-v.z);
-        v.x=rx; v.z=rz; moving=true; speed=role.speed;
-      }else{
-        /* dupla de conversa e quem fica num cantinho volta pra
-           ele depois de bater papo com um vizinho */
-        var hx=VILLAGE.x+role.x,hz=VILLAGE.z+role.z;
-        var dhx=hx-v
+  rp:['Uau, {nome}! Você é muito corajoso!
